@@ -55,6 +55,13 @@ defn ask(conn, method, path)
   result.Ok({Status: [f.Value for f in fields if f.Name == ":status"][1], Body: body})
 end
 
+defn delta(before, after)
+  (** What the server's handshakes did between two of its Stats(). *)
+  {Handshakes: after.Handshakes - before.Handshakes, Resumed: after.Resumed - before.Resumed, Accepted: after.Accepted - before.Accepted,
+    Rejected: after.Rejected - before.Rejected, NotSent: after.NotSent - before.NotSent, Retry: after.Retries > before.Retries,
+    Token: after.Tokens > before.Tokens}
+end
+
 defn proxy(port)
   (** The relay of udp-proxy.py in front of the server, the server's datagrams held 50 ms. *)
   p = sys.Start("python3", args = ["-I", "udp-proxy.py", "0", "$port"])?
@@ -79,10 +86,17 @@ defn main()
   app = http.App() then http.Get("/count", counted) then http.Post("/pay", r -> http.Plain("paid"))
   fiber.Spawn(() -> http.Serve(app, listener = served, wrap = tls.Server(cert, key, tls.Open()?)?, http3 = h3))
   path = proxy(port)?
+  (* Why 0-RTT went or didn't, from both sides: the client's Early() (its ticket, what the ticket allows, 0-RTT sent,
+     what became of it, the session resumed) and the server's Stats() over the connection. *)
+  stats = h3.Quic.Stats()
   first = dialed(path.Port, q, false)?
   io.Print("first", ask(first, "GET", "/count")?)
   io.Print("ticket", first.Ticket(3))
+  io.Print("client", first.Early())
   first.Close(0)
+  now = h3.Quic.Stats()
+  io.Print("server", delta(stats, now))
+  stats = now
   for k in 1..2
     (* Both requests at once, before the handshake ends: in 0-RTT. *)
     again = dialed(path.Port, q, true)?
@@ -91,7 +105,11 @@ defn main()
     paid = fiber.Wait(paying)??
     late = ask(again, "POST", "/pay")?
     io.Print("early", k, got, paid.Status, "after the handshake", late, "ticket", again.Ticket(3))
+    io.Print("client", again.Early())
     again.Close(0)
+    now = h3.Quic.Stats()
+    io.Print("server", delta(stats, now))
+    stats = now
   end
   path.Stop()
   result.Ok(missing)

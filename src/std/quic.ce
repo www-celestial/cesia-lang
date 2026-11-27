@@ -176,6 +176,8 @@ defn loaded()
     TlsHandle: fn("ngtcp2_conn_get_tls_native_handle", ["ptr"], "ptr")?,
     OsslSsl: fn("ngtcp2_crypto_ossl_ctx_get_ssl", ["ptr"], "ptr")?,
     EarlyStatus: fn("SSL_get_early_data_status", ["ptr"], "i32")?,
+    Reused: fn("SSL_session_reused", ["ptr"], "i32")?,
+    GetSession: fn("SSL_get_session", ["ptr"], "ptr")?,
     GetData: fn("SSL_get_ex_data", ["ptr", "i32"], "ptr")?,
     NewSessionCallback: fn("SSL_CTX_sess_set_new_cb", ["ptr", "callback"], "void")?,
     SessionToBytes: fn("i2d_SSL_SESSION", ["ptr", "ptr"], "i32")?,
@@ -226,11 +228,17 @@ defn done(api, conn, u)
   (** The handshake ended. A client that sent 0-RTT asks OpenSSL whether the server took it, which OpenSSL says only
       now: if not, ngtcp2 forgets the streams of then, there and before the packets that follow, and the engine sends
       them again. *)
-  rejected = c.Get("u64", 16, u) == 1 and api.EarlyStatus(api.OsslSsl(api.TlsHandle(conn))) != 2
+  ssl = api.OsslSsl(api.TlsHandle(conn))
+  status = api.EarlyStatus(ssl)
+  rejected = c.Get("u64", 16, u) == 1 and status != 2
   if rejected
     api.EarlyRejected(conn)
   end
-  told(api.Events, {K: "ready", Id: idOf(u), Rejected: rejected})
+  (* What the handshake did, for Early() and Stats(): the session resumed or not, the early data that its ticket
+     allows (0: none), and what became of 0-RTT (SSL_EARLY_DATA_NOT_SENT, REJECTED, ACCEPTED). *)
+  session = api.GetSession(ssl)
+  most = if value.IsMissing(session) 0 else api.SessionEarly(session) end
+  told(api.Events, {K: "ready", Id: idOf(u), Rejected: rejected, Status: ["not sent", "rejected", "accepted"][status + 1], Resumed: api.Reused(ssl) == 1, Allows: most > 0})
 end
 
 defn ticket(api, ssl, session)
@@ -360,7 +368,7 @@ end
     socket may be read; Commands what the fibers of the streams ask; Closed a cell set once the endpoint closes; Secret
     the random bytes of its tokens; Calls the blocks of the calls, one of each, since no fiber switch comes between a call
     and the read of what it wrote. *)
-struct Engine { Api, Bio, Fd, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Local, Base, Calls, Serve, Remote, Origin }
+struct Engine { Api, Bio, Fd, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Local, Base, Calls, Serve, Remote, Origin, Stats }
 
 (** What the engine changes as it runs, passed from one of its functions to the next: Conns by number, Streams by
     key(conn, stream), Cids the number of the connection of each connection ID, Timers a heap of (time, connection),
@@ -373,7 +381,7 @@ struct State { Conns, Streams, Cids, Timers, Dirty, Deliver, Fresh, Next, Out, N
     handshake ends (a client's); Ready the streams with bytes to send; Opens the fibers that wait for one more stream;
     Closing the asked close; Shut once closed; Kept the close packet sent, again to each packet of the peer; Sids its
     streams; Cids its connection IDs; Due its time in the heap. *)
-struct Conn { Id, Ptr, Ssl, Octx, User, Ref, Peer, Accepted, Gone, Wait, Alpn, Spawned, Hs, Ready, Opens, Closing, Shut, Kept, Sids, Cids, Due, Told, Ticket }
+struct Conn { Id, Ptr, Ssl, Octx, User, Ref, Peer, Accepted, Gone, Wait, Alpn, Spawned, Hs, Ready, Opens, Closing, Shut, Kept, Sids, Cids, Due, Told, Ticket, Early }
 
 (** A stream: In the channel of what it read, Chunks the blocks of what it sends until acknowledged, each {Block, Addr,
     Start, Size}; Queued, Sent and Acked offsets of its sending side; Fin asked, FinSent; Waiters the writes waiting
@@ -457,7 +465,7 @@ defn engine(api, fd, ctx, alpn, server, validate, cc, remote)
     Cid1: c.Alloc(32), Cid2: c.Alloc(32), Cid3: c.Alloc(32), Token: c.Alloc(128), Ccerr: c.Alloc(40), Box: c.Alloc(8),
     Settings: c.Alloc(168), Params: c.Alloc(344), Done: c.Alloc(8), Random: c.Alloc(32), Versions: c.Alloc(8), Early: c.Alloc(256)}
   c.Set("u32", 0, 1, calls.Versions)
-  e = Engine(api, bio, fd, ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, at, sys.Now() - 1, calls, missing, remote, missing)
+  e = Engine(api, bio, fd, ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, at, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}))
   fiber.Spawn(() -> reading(e))
   result.Ok(e)
 end
@@ -534,7 +542,7 @@ cidBytes(block) = c.Load(8, c.Get("u64", 0, block), block)   (* The bytes of an 
 defn newConn(e, s, ptr, ssl, octx, user, ref, peer)
   (** The record of a connection just made, and its first time in the heap. *)
   id = c.Get("u64", 0, user)
-  conn = Conn(id, ptr, ssl, octx, user, ref, peer, fiber.Channel(), cell(false), fiber.Channel(size = 1), missing, false, false, [], [], missing, false, missing, dict.Dict(), [], -1, false, fiber.Channel(size = 1))
+  conn = Conn(id, ptr, ssl, octx, user, ref, peer, fiber.Channel(), cell(false), fiber.Channel(size = 1), missing, false, false, [], [], missing, false, missing, dict.Dict(), [], -1, false, fiber.Channel(size = 1), cell({Ticket: false, Allows: false, Sent: false, Status: "pending", Resumed: false}))
   s.Conns[id] = conn
   s.Hs += 1
   s
@@ -708,6 +716,11 @@ defn incoming(e, s, k, size)
   else if tokenSize > 0 and c.Get("u8", 0, c.Get("ptr", 72, hd)) == 54
     (* A token of NEW_TOKEN that this server gave on an earlier connection, an hour at most: no Retry. *)
     validated = api.VerifyRegular(c.Get("ptr", 72, hd), tokenSize, e.Secret, 32, remote, rsize, 3600 * second, s.Now) == 0
+    if validated
+      st = peek(e.Stats)
+      st.Tokens += 1
+      put(st, e.Stats)
+    end
   end
   if e.Validate and not validated
     return retry(e, s, k, hd, version, remote, rsize)
@@ -768,6 +781,9 @@ defn retry(e, s, k, hd, version, remote, rsize)
   end
   dcid = e.Calls.Cid3
   c.Store(c.Load(32, 32, hd), 0, dcid)
+  st = peek(e.Stats)
+  st.Retries += 1
+  put(st, e.Stats)
   s = room(e, s)
   out = s.Out + 1
   size = api.WriteRetry(e.Outs.Slots[out], slot, version, dcid, scid, hd, token, n)
@@ -829,7 +845,21 @@ defn event(e, s, ev)
     s.Conns[ev.Id] = conn
     s.Hs -= 1
     put(result.Ok(missing), conn.Wait)
+    seen = peek(conn.Early)
+    seen.Status = ev.Status
+    seen.Resumed = ev.Resumed
     if e.Server
+      seen.Allows = ev.Allows
+    end
+    put(seen, conn.Early)
+    if e.Server
+      st = peek(e.Stats)
+      st.Handshakes += 1
+      st.Resumed += if ev.Resumed 1 else 0 end
+      st.Accepted += if ev.Status == "accepted" 1 else 0 end
+      st.Rejected += if ev.Status == "rejected" 1 else 0 end
+      st.NotSent += if ev.Status == "not sent" 1 else 0 end
+      put(st, e.Stats)
       return token(e, s, conn)
     end
     return if ev.Rejected again(e, s, ev.Id) else s end
@@ -1656,7 +1686,7 @@ defn connection(e, conn)
   id = conn.Id
   told = cell(false)
   {Peer: conn.Peer, Alpn: conn.Alpn, Accept: () -> accept(conn.Accepted, told), Open: uni -> ask(e, {K: "open", Id: id, Uni: uni}),
-    Close: code -> closing(e, id, code, conn.Gone), Ended: () -> peek(conn.Gone) or peek(e.Closed)}
+    Close: code -> closing(e, id, code, conn.Gone), Ended: () -> peek(conn.Gone) or peek(e.Closed), Early: () -> peek(conn.Early)}
 end
 
 defn accept(accepted, told)
@@ -1732,8 +1762,10 @@ defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"]
       section 8.1): a Retry packet, which costs a round trip, spared to a client that comes back with the token it was
       given; validate = false saves it, only for tests. congestion is how fast it sends as the path allows: "bbr" (BBR,
       version 3, which measures the path and doesn't take each loss for congestion), "cubic" (RFC 9438) or "reno" (RFC
-      9002); BBR was the fastest on every link measured (the chapter HTTP). An Err when a file can't be read or the port
-      is taken. It needs OpenSSL, so it has no example here. *)
+      9002); BBR was the fastest on every link measured (the chapter HTTP). Its Stats() counts what its handshakes did:
+      {Handshakes, Resumed, Accepted, Rejected, NotSent, Retries, Tokens}, 0-RTT accepted, rejected or not sent, the
+      Retry packets sent and the clients that came with a token of NEW_TOKEN. An Err when a file can't be read or the
+      port is taken. It needs OpenSSL, so it has no example here. *)
   ctx = api.CtxNew(api.ServerMethod())
   if value.IsMissing(ctx)
     return failed("OpenSSL made no TLS context.")
@@ -1768,7 +1800,7 @@ defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"]
   end
   api.NonBlocking(fd, 1)
   e = engine(api, fd, ctx, protocols.Block, true, validate, congestion, missing)?
-  result.Ok({Port: e.Local.Port, Engine: e})
+  result.Ok({Port: e.Local.Port, Engine: e, Stats: () -> peek(e.Stats)})
 end
 
 defn tls13(api, ctx)
@@ -1781,8 +1813,10 @@ defn Serve(server, serve)
   (** Runs a listener of Server until Close: serve(conn) runs in a fiber of its own for each connection, and gets what
       Dial gives a client: Peer, the address of the client; Accept(), an Ok of the next stream that the client opened,
       or an Err once the connection ended; Open(uni), a stream of its own, one way with uni; Alpn, the protocol agreed;
-      and Close(code), which ends the connection with an application error code once its streams' bytes are
-      acknowledged. A connection that the client ended, or that went silent, is freed by the engine; Close of it does
+      Close(code), which ends the connection with an application error code once its streams' bytes are
+      acknowledged; and Early(), what its handshake did: {Ticket, Allows, Sent, Status, Resumed}, a client's ticket
+      used, the 0-RTT that the ticket allows, 0-RTT sent, then "accepted", "rejected" or "not sent" once the handshake
+      ended ("pending" before), and the TLS session resumed. A connection that the client ended, or that went silent, is freed by the engine; Close of it does
       nothing. *)
   e = server.Engine
   e.Serve = serve
@@ -1911,6 +1945,7 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   s.Dirty[1] = true
   conn = s.Conns[1]
   conn.Alpn = missing
+  put({Ticket: resumed.Ticket, Allows: resumed.Allows, Sent: resumed.Early, Status: "pending", Resumed: false}, conn.Early)
   task = fiber.Spawn(() -> run(e, s))
   if resumed.Early
     conn.Alpn = resumed.Alpn
@@ -1940,7 +1975,7 @@ defn resume(e, ssl, ptr, origin, early)
   api = e.Api
   kept = fiber.Recall(origin, sys.Now(), api.Tickets)
   if value.IsMissing(kept)
-    return {Early: false, Alpn: missing}
+    return {Early: false, Alpn: missing, Ticket: false, Allows: false}
   end
   fiber.Forget(origin, api.Tickets)
   n = text.ByteLength(kept.Session)
@@ -1952,7 +1987,7 @@ defn resume(e, ssl, ptr, origin, early)
   c.Free(box)
   c.Free(bytes)
   if value.IsMissing(session)
-    return {Early: false, Alpn: missing}
+    return {Early: false, Alpn: missing, Ticket: false, Allows: kept.Early}
   end
   api.SetSession(ssl, session)
   e.Api.SessionAlpn(session, e.Calls.Box, e.Calls.Done)
@@ -1968,7 +2003,7 @@ defn resume(e, ssl, ptr, origin, early)
       api.EarlyData(ssl, 1)
     end
   end
-  {Early: on, Alpn: alpn}
+  {Early: on, Alpn: alpn, Ticket: true, Allows: kept.Early}
 end
 
 defn ticketed(kept, timeout)

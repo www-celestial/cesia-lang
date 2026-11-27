@@ -1,6 +1,12 @@
 first {Status: "200", Body: "1 -"}
 ticket true
+client {Ticket: false, Allows: false, Sent: false, Status: "not sent", Resumed: false}
+server {Handshakes: 1, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 1, Retry: true, Token: false}
 early 1 {Status: "200", Body: "2 1"} 425 after the handshake {Status: "200", Body: "paid"} ticket true
+client {Ticket: true, Allows: true, Sent: true, Status: "accepted", Resumed: true}
+server {Handshakes: 1, Resumed: 1, Accepted: 1, Rejected: 0, NotSent: 0, Retry: false, Token: true}
 early 2 {Status: "200", Body: "3 1"} 425 after the handshake {Status: "200", Body: "paid"} ticket true
+client {Ticket: true, Allows: true, Sent: true, Status: "accepted", Resumed: true}
+server {Handshakes: 1, Resumed: 1, Accepted: 1, Rejected: 0, NotSent: 0, Retry: false, Token: true}
 Ok(missing)
 exit 0
