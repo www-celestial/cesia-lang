@@ -171,14 +171,31 @@ defn ready(response, headOnly, chunked, last = false, offer = "")
     Chunked: chunked, Close: closing}
 end
 
-defn answer(handle, request, left, chunked, last = false, offer = "")
+defn answer(handle, request, left, chunked, last = false, offer = "", failed = missing)
   (** The response of a handler to a request, ready to send, within left seconds, with the Alt-Svc line offer. A panic in
-      the handler stops its own fiber only, and answers 500. A handler that takes longer gets a 503, and the connection
-      closes while it runs on. *)
+      the handler stops its own fiber only, and answers 500, or what failed(error, request) gives (Caught). A handler
+      that takes longer gets a 503, and the connection closes while it runs on. *)
   match fiber.Wait(fiber.Spawn(() -> ready(if tooEarly(request) Plain("Too Early", status = 425) else handle(request) end, request.Method == "HEAD", chunked, last = last, offer = offer)), timeout = list.Max(0, left))
     result.Ok(done) -> done
-    result.Err(e) -> {Reply: failure(if e.Kind == "timeout" 503 else 500 end), Upgrade: missing, Stream: missing, Chunked: chunked, Close: true}
+    result.Err(e) -> {Reply: if e.Kind == "timeout" failure(503) else if value.IsMissing(failed) failure(500) else render(Caught(failed, e, request), closing = true) end,
+      Upgrade: missing, Stream: missing, Chunked: chunked, Close: true}
   end
+end
+
+defn Caught(failed, e, request)
+  (** The answer to a request whose handler stopped on a bug, e the Err of its fiber ({Message, Kind, File, Line}):
+      what failed(e, request) gives, a response, in a fiber of its own and within a second; the plain 500 when failed is
+      missing, stops on a bug itself, gives no response, or takes longer. What Serve's failed is called by, and std/http3
+      and std/live with it, so that a server tells a bug as it wants, in its log, and in its own answer.
+
+        Caught(missing, {Message: "boom"}, {}) --> {Status: 500, Body: "Internal Server Error"}
+        Caught((e, r) -> Plain("we know: $(e.Message)", status = 500), {Message: "boom"}, {}).Body --> "we know: boom" *)
+  plain = {Status: 500, Body: Reason(500)}
+  if value.IsMissing(failed)
+    return plain
+  end
+  got = fiber.Wait(fiber.Spawn(() -> failed(e, request)), timeout = 1)
+  if result.IsOk(got) and value.IsDict(got.Value) and value.IsInt(dict.Get("Status", got.Value)) got.Value else plain end
 end
 
 hexDigits = "0123456789abcdef"   (* The digits of the size of a chunk. *)
@@ -307,7 +324,7 @@ defn connection(handle, conn, buffer, options, deadline)
     request = parsed.Value.Request
     request.Peer = conn.Peer
     conn.Arm(0)
-    done = answer(handle, request, deadline - sys.Now(), parsed.Value.Chunked, offer = options.Offer)
+    done = answer(handle, request, deadline - sys.Now(), parsed.Value.Chunked, offer = options.Offer, failed = options.Failed)
     conn.Arm(options.Timeout)
     sent = conn.Write(done.Reply)
     if result.IsOk(sent) and not value.IsMissing(done.Stream)
@@ -388,7 +405,7 @@ defn inPieces(handle, conn, streamed, options, deadline)
   task = fiber.Spawn(() -> feeding(conn, streamed.First, streamed.Size, told, options.Timeout, start, pieces))
   request.Read = () -> piece(start, pieces)
   conn.Arm(0)
-  done = answer(handle, request, deadline - sys.Now() + streamed.Size / leastRate, streamed.Chunked, last = true, offer = options.Offer)
+  done = answer(handle, request, deadline - sys.Now() + streamed.Size / leastRate, streamed.Chunked, last = true, offer = options.Offer, failed = options.Failed)
   fiber.Cancel(task)
   _ = fiber.Wait(task)
   conn.Arm(options.Timeout)
@@ -494,7 +511,7 @@ defn waitForConnections(deadline)
   end
 end
 
-defn serve(handle, port, host, timeout, maxBody, wrap, listener, streams = missing, http3 = missing, webtransport = false)
+defn serve(handle, port, host, timeout, maxBody, wrap, listener, streams = missing, http3 = missing, webtransport = false, failed = missing)
   (** Serves the requests to handle until a stop signal, then lets those in progress end, each by its deadline.
       handle(request) receives {Method, Path, Query, Headers, Body, Peer}, Peer the address of the client as net.Peer
       gives it, and returns {Status, Body}, with optional headers, and
@@ -506,11 +523,11 @@ defn serve(handle, port, host, timeout, maxBody, wrap, listener, streams = missi
   offer = ""
   if not value.IsMissing(http3)
     quic = fiber.Spawn(() -> http3.Serve(r -> if tooEarly(r) Plain("Too Early", status = 425) else handle(r) end,
-      {Timeout: timeout, MaxBody: maxBody, Streams: streams, Date: () -> dateValue(), WebTransport: webtransport}))
+      {Timeout: timeout, MaxBody: maxBody, Streams: streams, Date: () -> dateValue(), WebTransport: webtransport, Failed: failed}))
     offer = headerLine({Name: "alt-svc", Value: "h3=\":$(http3.Port)\"; ma=86400"})
   end
   fiber.Spawn(() -> reaper(list.Max(0.01, list.Min(1.0, timeout / 2.0))))
-  acceptLoop(handle, listener, {Timeout: timeout, MaxBody: maxBody, Wrap: if value.IsMissing(wrap) tcp else wrap end, Streams: streams, Offer: offer})?
+  acceptLoop(handle, listener, {Timeout: timeout, MaxBody: maxBody, Wrap: if value.IsMissing(wrap) tcp else wrap end, Streams: streams, Offer: offer, Failed: failed})?
   net.Close(listener)
   waitForConnections(sys.Now() + timeout)
   if not value.IsMissing(quic)
@@ -1171,7 +1188,7 @@ end
       broken({Method: "GET", Path: "/", Query: "", Headers: [], Body: ""}).Status --> 500 *)
 Handler(a) = chain(router([r.Method for r in a.Routes], [r.Parts for r in a.Routes]), a, value.Len(a.Middleware))
 
-defn Serve(a, port = 8080, host = "127.0.0.1", timeout = DefaultTimeout, maxBody = DefaultMaxBody, wrap = missing, listener = missing, http3 = missing, webtransport = false)
+defn Serve(a, port = 8080, host = "127.0.0.1", timeout = DefaultTimeout, maxBody = DefaultMaxBody, wrap = missing, listener = missing, http3 = missing, webtransport = false, failed = missing)
   (** Serves an application until a stop signal, TERM, INT or HUP: then it accepts no more, lets the requests in progress
       end, each by its deadline, with a response that tells its client that the connection closes, and gives Ok. It listens
       on port, on this machine only unless host says otherwise. timeout is the seconds a connection has for each request,
@@ -1182,12 +1199,14 @@ defn Serve(a, port = 8080, host = "127.0.0.1", timeout = DefaultTimeout, maxBody
       net.Port, takes the place of port and host. http3, what http3.Server gives, serves HTTP/3 beside it, on UDP, with
       the same handlers: an application's routes don't change; webtransport lets the routes of std/live take
       WebTransport sessions there. A request that a proxy took in TLS's early data (Early-Data: 1, RFC 8470) and that
-      would change something, any method but GET, HEAD and OPTIONS, gets 425 Too Early, on either path.
+      would change something, any method but GET, HEAD and OPTIONS, gets 425 Too Early, on either path. failed(error,
+      request) is told of a handler that stopped on a bug, its Err {Message, Kind, File, Line}, and gives its answer
+      (Caught): a server writes it in its own log and answers its own 500; without it, the plain 500.
 
         l = net.Listen(0)!
         fiber.Spawn(() -> Serve(App() then Get("/", r -> Plain("hi")), listener = l))
         Fetch("http://localhost:$(net.Port(l))/").Value.Body --> "hi" *)
-  serve(Handler(a), port, host, timeout, maxBody, wrap, listener, streams = streams(a), http3 = http3, webtransport = webtransport)
+  serve(Handler(a), port, host, timeout, maxBody, wrap, listener, streams = streams(a), http3 = http3, webtransport = webtransport, failed = failed)
 end
 
 defn streams(a)

@@ -7,6 +7,7 @@
 use std/bug
 use std/dict
 use std/fiber
+use std/http
 use std/list
 use std/log
 use std/math
@@ -569,12 +570,12 @@ defn piece(st, state, size)
   end
 end
 
-defn answered(handle, request, timeout)
-  (** The response of the handler, within timeout seconds, as std/http gives it: a panic answers 500, a handler that
-      takes longer 503, and runs on alone. *)
+defn answered(handle, request, timeout, failed = missing)
+  (** The response of the handler, within timeout seconds, as std/http gives it: a panic answers 500, or what failed
+      gives (http.Caught), a handler that takes longer 503, and runs on alone. *)
   match fiber.Wait(fiber.Spawn(() -> handle(request)), timeout = list.Max(0, timeout))
     result.Ok(done) -> done
-    result.Err(e) -> {Status: if e.Kind == "timeout" 503 else 500 end, Body: if e.Kind == "timeout" "Service Unavailable" else "Internal Server Error" end}
+    result.Err(e) -> if e.Kind == "timeout" {Status: 503, Body: "Service Unavailable"} else http.Caught(failed, e, request) end
   end
 end
 
@@ -716,7 +717,7 @@ defn exchange(st, conn, handle, options, sessions)
     refuse(st, 400, options)
     return st.Free()
   end
-  response = answered(handle, request, deadline - sys.Now())
+  response = answered(handle, request, deadline - sys.Now(), failed = dict.Get("Failed", options))
   if dict.Has("Protocol", request) and dict.Has("Session", response) and response.Status >= 200 and response.Status < 300
     return session(st, conn, response, sessions, options)
   end
@@ -1005,7 +1006,7 @@ end
 
 defn serve(q, handle, options)
   (** Serves HTTP/3 until a stop signal, then lets each connection end its requests and waits for them, at most the
-      timeout of Serve and a second. options are std/http's: Timeout, MaxBody, Date, WebTransport. *)
+      timeout of Serve and a second. options are std/http's: Timeout, MaxBody, Date, WebTransport, Failed. *)
   state = fiber.Table(16)
   task = fiber.Spawn(() -> quic.Serve(q, conn -> connection(conn, handle, options, state)))
   _ = fiber.Receive(sys.Stops())

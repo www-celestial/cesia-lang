@@ -1,0 +1,49 @@
+(* A handler that stops on a bug, told to Serve's failed: its answer is failed's, with the error's kind, file and line;
+   a failed that stops on a bug itself, or gives no response, leaves the plain 500; the other requests go on. *)
+use std/http
+use std/net
+use std/sys
+use std/bug
+use std/fiber
+use std/io
+use std/result
+use std/text
+use std/value
+
+served = net.Listen(0)!   (* a port the system gives free *)
+port = net.Port(served)
+
+crlf = "$(text.Char(13))$(text.Char(10))"
+defn handle(r)
+  if r.Path == "/boom"
+    bug.Panic("broken")
+  else if r.Path == "/key"
+    {}.Missing
+  end
+  {Status: 200, Body: "fine"}
+end
+told = fiber.Channel()
+defn failed(e, r)
+  fiber.Send("$(e.Kind) $(e.File) $(e.Line) $(r.Path): $(e.Message)", told)
+  if r.Path == "/key"
+    bug.Panic("the hook too")
+  end
+  http.Plain("we know: $(e.Message)", status = 500)
+end
+
+defn get(path)
+  c = net.Connect("127.0.0.1", port)?
+  net.Write(c, "GET $path HTTP/1.1$(crlf)Host: a$(crlf)$crlf")?
+  reply = net.Read(c)?
+  net.Close(c)
+  lines = text.Split(crlf, reply)
+  result.Ok("$(lines[1]) | $(lines[value.Len(lines)])")
+end
+
+fiber.Spawn(() -> http.Serve(http.App() then http.AnyMethod("*", handle), listener = served, failed = failed))
+sys.Sleep(0)
+io.Print(get("/boom"))
+io.Print(fiber.Receive(told)!)
+io.Print(get("/key"))
+io.Print(fiber.Receive(told)!)
+io.Print(get("/next"))

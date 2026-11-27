@@ -36,7 +36,7 @@ Show(name, changes) = {Name: name, Changes: changes}
 inARow = 64   (* The changes that wait at most for the reply to an action. *)
 held = 0.1   (* The seconds that changes wait at most for the reply to an action. *)
 
-defn Route(pattern, screen, a, actions = {}, resume = 120, buffer = 1048576, same = missing, who = missing, client = missing)
+defn Route(pattern, screen, a, actions = {}, resume = 120, buffer = 1048576, same = missing, who = missing, client = missing, failed = missing)
   (** An application with the live screens of a path added, and live.js, the page's side, at the path and /live.js.
       screen(s) gives the shows of a screen, a list of Show, or an Err that the page gets; s is {Request, Ended}: the
       HTTP request of the page, its headers and cookies to tell who it is, and a channel that closes when the screen
@@ -55,8 +55,10 @@ defn Route(pattern, screen, a, actions = {}, resume = 120, buffer = 1048576, sam
       new) tells whether the request of a page that comes back is the one of the screen's page (its user, its shows):
       by default the same Cookie header and the same query. who(s), when given, is a text the page stamps its actions
       with: an action of another who is refused, as the next user of a browser sending the actions of the one before.
-      client is a value the page gets as it connects, its own settings. A page that says {Hello: 1}, the version
-      before, gets a screen that ends with its connection.
+      client is a value the page gets as it connects, its own settings. failed(name, error, s) is told of an action
+      that stopped on a bug, its Err {Message, Kind, File, Line}, as http.Serve's failed is of a handler: the page
+      learns only that it failed, as without it. A page that says {Hello: 1}, the version before, gets a screen that
+      ends with its connection.
 
         app = http.Handler(http.App() then Route("/live", s -> []))
         app({Method: "GET", Path: "/live/live.js", Query: "", Headers: [], Body: ""}).Status --> 200
@@ -65,7 +67,7 @@ defn Route(pattern, screen, a, actions = {}, resume = 120, buffer = 1048576, sam
         other = list.Append({Name: "origin", Value: "https://elsewhere.example"}, list.Append({Name: "host", Value: "shop.example"}, handshake))
         app({Method: "GET", Path: "/live", Query: "", Headers: other, Body: ""}).Status --> 403 *)
   o = {Screen: screen, Actions: actions, Resume: resume, Buffer: buffer, Same: if value.IsMissing(same) sameRequest else same end, Who: who,
-    Client: client, Kept: cell(dict.Dict()), Tickets: fiber.Table(100000)}
+    Client: client, Kept: cell(dict.Dict()), Tickets: fiber.Table(100000), Failed: failed}
   a then http.Get("$pattern/live.js", r -> {Status: 200, Body: script, Headers: [{Name: "content-type", Value: "text/javascript; charset=utf-8"}, {Name: "cache-control", Value: "no-cache"}]}) then http.Get(pattern, r -> http.SameOrigin(s -> opening(s, o), r))
     then http.Route("CONNECT", pattern, r -> http.SameOrigin(s -> transported(s, o), r))
     then http.Get("$pattern/ticket", r -> http.SameOrigin(s -> ticketed(s, o), r))
@@ -313,7 +315,7 @@ defn doing(sc, o)
     s = {Request: peek(sc.Request), Ended: sc.Ended, Key: if value.IsText(dict.Get("Key", p)) p.Key else missing end, Base: dict.Get("Base", p),
       Trace: if value.IsText(dict.Get("Trace", p)) and text.ByteLength(p.Trace) <= 64 p.Trace else missing end}
     other = value.IsText(sc.Who) and value.IsText(dict.Get("Who", p)) and p.Who != sc.Who
-    reply = if other json.Text({Ack: p.Id, Err: {Kind: "live", Status: 403, Message: "This action was asked by another account: it is not sent."}}) else acting(s, o.Actions, p.Act, p.Id, dict.Get("Args", p)) end
+    reply = if other json.Text({Ack: p.Id, Err: {Kind: "live", Status: 403, Message: "This action was asked by another account: it is not sent."}}) else acting(s, o.Actions, p.Act, p.Id, dict.Get("Args", p), failed = o.Failed) end
     tellScreen({Kind: "ack", Text: reply}, sc)
   end
 end
@@ -329,9 +331,10 @@ defn observed(d)
   end
 end
 
-defn acting(s, actions, name, id, args)
+defn acting(s, actions, name, id, args, failed = missing)
   (** Runs an action of the page in a fiber of its own, and gives its reply as JSON: {Ack, Ok} or {Ack, Err}. A panic
-      of the action is written in std/log, and the page learns only that it failed. *)
+      of the action is written in std/log, and told to failed(name, error, s) when given, in a fiber of its own; the
+      page learns only that it failed. *)
   f = if value.IsText(name) dict.Get(name, actions) else missing end
   if not value.IsFunction(f)
     return json.Text({Ack: id, Err: refused("This screen has no action $name.")})
@@ -341,6 +344,9 @@ defn acting(s, actions, name, id, args)
     return done.Value
   end
   log.Error("live: the action $name stopped", {Error: done.Error})
+  if value.IsSome(failed)
+    _ = fiber.Wait(fiber.Spawn(() -> failed(name, done.Error, s)), timeout = 1)
+  end
   json.Text({Ack: id, Err: refused("The action $name failed.")})
 end
 
