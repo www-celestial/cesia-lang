@@ -976,7 +976,7 @@ connexion et la ferme.
 ```cesia norun
 keep = http.Kept()
 for page in 1..10
-  http.Fetch("https://api.example/items?page=$page", secure = tls.Client(api), keep = keep)?   (* une connexion, une poignée de main *)
+  http.Fetch("https://api.example/items?page=$page", secure = tls.Client(api), keep = keep)?   (* one connection, one handshake *)
 end
 ```
 
