@@ -44,8 +44,7 @@
   the one of the next connection; its `Early()` says what its handshake did with 0-RTT, and a server's `Stats()`
   counts it: resumed, 0-RTT accepted, rejected or not sent, Retries, tokens); NEW_TOKEN spares a returning client its
   Retry, which is on by default (`validate`); a stream's `Last(bytes)` writes and ends it in one call, its `Early`
-  says that its bytes came in
-  0-RTT. Not on Windows yet. Cesia spoke OpenSSL's own QUIC first, whose NewReno grows its window
+  says that its bytes came in 0-RTT. Not on Windows yet. Cesia spoke OpenSSL's own QUIC first, whose NewReno grows its window
   too slowly when acknowledgements come together and which has no migration nor 0-RTT: the same functions, on
   ngtcp2 now (the book says why, with the numbers).
 - `std/http3`: HTTP/3 (RFC 9114) and QPACK (RFC 9204) without a dynamic table. `http.Serve(..., http3 = http3.Server(...))`
