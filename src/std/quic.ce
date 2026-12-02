@@ -118,9 +118,11 @@ defn loaded()
     CloseSocket: fn("BIO_closesocket", ["i32"], "i32")?,
     NewDgram: fn("BIO_new_dgram", ["i32", "i32"], "ptr")?,
     BioFree: fn("BIO_free", ["ptr"], "i32")?,
-    (* Batches of datagrams, each with its peer's address (OpenSSL 3.2): recvmmsg and sendmmsg where the system has them. *)
+    (* Batches of datagrams, each with its peer's address (OpenSSL 3.2): recvmmsg and sendmmsg where the system has them,
+       else one datagram a call (macOS). A batch is sent from an address, a number: from the datagram where the last
+       call stopped. *)
     Receive: fn("BIO_recvmmsg", ["ptr", "ptr", "u64", "u64", "u64", "ptr"], "i32")?,
-    Send: fn("BIO_sendmmsg", ["ptr", "ptr", "u64", "u64", "u64", "ptr"], "i32")?,
+    Send: fn("BIO_sendmmsg", ["ptr", "u64", "u64", "u64", "u64", "ptr"], "i32")?,
     SockInfo: fn("BIO_sock_info", ["i32", "i32", "ptr"], "i32")?,
     AddrNew: fn("BIO_ADDR_new", [], "ptr")?,
     AddrFree: fn("BIO_ADDR_free", ["ptr"], "void")?,
@@ -465,6 +467,8 @@ defn engine(api, fd, ctx, alpn, server, validate, cc, remote)
     Cid1: c.Alloc(32), Cid2: c.Alloc(32), Cid3: c.Alloc(32), Token: c.Alloc(128), Ccerr: c.Alloc(40), Box: c.Alloc(8),
     Settings: c.Alloc(168), Params: c.Alloc(344), Done: c.Alloc(8), Random: c.Alloc(32), Versions: c.Alloc(8), Early: c.Alloc(256)}
   c.Set("u32", 0, 1, calls.Versions)
+  c.Set("ptr", 0, outs.Msgs, calls.Box)
+  outs.At = c.Get("u64", 0, calls.Box)
   e = Engine(api, bio, fd, ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, at, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}))
   fiber.Spawn(() -> reading(e))
   result.Ok(e)
@@ -1227,13 +1231,19 @@ defn room(e, s)
 end
 
 defn sent(e, s)
-  (** Sends the datagrams of the batch, in one call where the system has sendmmsg. A datagram the socket had no room
-      for is lost, as on the way: ngtcp2 sends again what it carried. *)
-  if s.Out > 0
+  (** Sends the datagrams of the batch, in one call where the system has sendmmsg; where it hasn't (macOS), OpenSSL
+      sends one a call, and the next calls send the others. A datagram the socket had no room for is lost, as on the
+      way, and the batch's others with it: ngtcp2 sends again what they carried. *)
+  at = 0
+  while at < s.Out
     e.Api.ClearErrors()
-    e.Api.Send(e.Bio, e.Outs.Msgs, 40, s.Out, 0, e.Calls.Done)
-    s.Out = 0
+    n = if e.Api.Send(e.Bio, e.Outs.At + 40 * at, 40, s.Out - at, 0, e.Calls.Done) == 1 c.Get("u64", 0, e.Calls.Done) else 0 end
+    if n == 0
+      break
+    end
+    at += n
   end
+  s.Out = 0
   s
 end
 

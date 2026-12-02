@@ -3,7 +3,10 @@
    1, RFC 8470), and a POST, which would change something, gets 425 Too Early. A ticket serves once: the next early
    connection uses the ticket that the last one got, which Ticket() waits for. The path has a round trip (udp-proxy.py
    holds the server's datagrams 50 ms): on the machine's own link, with none, the server may end the handshake
-   before the client wrote its requests, which then go after it, as they should. *)
+   before the client wrote its requests, which then go after it, as they should. The ClientHello takes two datagrams
+   (its key share of ML-KEM, 1,216 bytes), sent by one call where the system has sendmmsg and by two where it hasn't
+   (macOS): sending only the first, as std/quic once did there, left the server without the keys of 0-RTT, so it
+   threw the requests away and the client sent them again after the handshake, unseen as early. *)
 use std/fiber
 use std/http
 use std/http3
