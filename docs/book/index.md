@@ -74,6 +74,8 @@ language.
     measure to the proof that it is solved: properties, the birthday bound, and the times beside Python.
 34. [How Cesia works](internals.md): the lexer, the parser, closures, values in memory, the hash trie of maps, the JIT,
     fibers and their scheduler, channels, the server on every core, the garbage collector and start-up, with their numbers.
+35. [Images](images.md): photos and drawings read, resized, cropped, turned, marked and written in the formats of the
+    web, without their place unless kept, by libvips in a worker that a hostile file can't leave.
 
 Appendices, to look things up:
 
@@ -82,7 +84,7 @@ Appendices, to look things up:
 - [cesia.toml](toml.md): every table and key of a project's file.
 - [Environment variables](env.md): those that Cesia reads.
 - [Error messages](messages.md): every message Cesia can print, where it comes from, and what to do.
-- [Modules for tools](tools.md): std/cesia, std/syntax, std/columns, std/sqlite3 and std/debug, which Cesia's own tools
+- [Modules for tools](tools.md): std/cesia, std/syntax, std/columns, std/sqlite3, std/vips and std/debug, which Cesia's own tools
   are written with.
 - [Words](glossary.md): the names of the ideas of this book, as programmers say them, each with its chapter.
 - [References](references.md): the papers, standards and books Cesia follows, each with what it took from them.

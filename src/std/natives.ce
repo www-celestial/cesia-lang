@@ -27,6 +27,7 @@ use std/io
 use std/path
 use std/sqlite3
 use std/test
+use std/vips
 
 (** io
     Writing out: Print shows values on the standard output. *)
@@ -79,6 +80,11 @@ use std/test
     SQLite's natives, which std/sql builds on: pools of connections, statements, cursors and scripts. Loaded at the first
     call, so that a program that doesn't use it never pays for it. Needs read and write on the path of a database, and never
     ffi. *)
+
+(** vips
+    std/image's engine: the format of bytes, and programs of steps run by a worker on libvips, behind the walls of a
+    sandbox. Loaded at the first call, so that a program that doesn't use it never pays for it. std/image is the way to
+    use it. *)
 
 (** log
     Structured logs: each event a line of JSON on the standard output, with its time in UTC, its level and its message,
@@ -1981,6 +1987,30 @@ use std/test
     An Ok of the version of the SQLite library, or an Err if there is none.
 
       text.StartsWith("3.", sqlite3.Version()?) --> true *)
+
+(** vips.Sniff(bytes)
+    The format of an image from its first bytes: "jpeg", "png", "gif", "webp", "avif", "heic", "jxl", "tiff" or
+    "svg", or missing.
+
+      vips.Sniff("GIF89a...") --> "gif"
+      vips.Sniff("plain words") --> missing *)
+
+(** vips.Run(sources, program, seconds)
+    Runs a program, a list of words that std/image writes, on sources, texts of bytes, in a worker: an Ok of its answer,
+    or an Err of {Kind: "image", Code, Message}. Past seconds (or missing: those of vips.Setup) the worker is stopped,
+    Code "time". A crashed worker is Code "crash", and the next call gets a new one.
+
+      vips.Run([], ["version"], 10) then result.IsOk() --> true *)
+
+(** vips.Setup(workers, threads, memory, pixels, seconds)
+    Sets the workers and the limits of every image, each missing to keep it: an Ok of missing. Idle workers stop.
+
+      vips.Setup(missing, missing, missing, missing, missing) --> result.Ok(missing) *)
+
+(** vips.Stats()
+    The workers now: {Workers, Busy, Waiting, Served, Restarts, Library, Sandbox}.
+
+      vips.Stats().Waiting --> 0 *)
 
 (** lapack.Name()
     The name of the LAPACK library found on this machine, or missing if there is none. The functions below then give

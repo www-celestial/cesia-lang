@@ -2,6 +2,28 @@
 
 ## 1.3.0
 
+### Images
+
+- `std/image`: images read, changed and written on libvips 8.15 or later, in a worker process walled in. Reads JPEG,
+  PNG, WebP, AVIF, JPEG XL, GIF, TIFF, HEIC and SVG, the format from the first bytes (`image.Type`); writes the first
+  seven (HEIC is read only: HEVC's patents). Steps as values that nothing decodes until a result runs them in one pass:
+  `Resize` (inside, cover with smart crop by attention or entropy, contain, fill; shrink-on-load when first), `Crop`,
+  `SmartCrop`, `Rotate`, `Flip`, `Srgb`, `Gray`, `Sharpen`, `Blur`, `Compose` (positions, opacity, blend modes, tiles),
+  `Text` (Pango), `New`, `FromPixels`, `Animate`, `Frames`; results `Encode` and `Save` (quality, an effort from 1 to 10
+  on every format, lossless, progressive), `Info`, `Metadata` (Exif, GPS decoded, XMP, IPTC, the ICC profile's name),
+  `Pixels`, `BlurHash`. A file keeps only its colour profile unless told; Exif and XMP lose their position unless `gps`
+  is kept too; the orientation of a phone's photo is always applied.
+- Limits checked from the header, before a pixel is decoded or made: `pixels` (100 million), `frames` (1,000), `seconds`
+  (30), memory (2 GiB a worker), set for all by `image.Setup` and for one by `image.Read`; `image.Stats` tells the
+  workers.
+- The worker, `cesia image-worker`, runs behind seccomp (x86-64 and arm64; no socket, no program, no process, no
+  executable memory, writes only to its answers), Landlock (the fonts, read only), limits of memory, descriptors and
+  core dumps, no new privileges; bytes through shared memory sealed against shrinking. A worker that crashes, runs out
+  of time or breaks a wall is an `Err` and is replaced. Tested: bombs, polyglots, hostile SVG (scripts, external images,
+  XXE, nested entities), metadata leaks, 18 forbidden calls in a walled process, and 200,000 fuzzed files.
+- Its engine, `lib/cesia_image.cmxs`, loads at the first call: a program that never uses an image pays nothing. It calls
+  libvips through libffi and adds no C. Linux only for now.
+
 ### OpenTelemetry
 
 - `std/otel`: a server's traces, metrics and logs sent to a collector of OpenTelemetry by OTLP over HTTP, protobuf
