@@ -854,20 +854,33 @@ let loop () =
     done
   with End_of_file -> exit 0
 
-(* What loads at its first use, loaded now, before the sandbox closes the files: the decoders and encoders of libheif
-   and their plugins, fontconfig's configuration and caches, Pango's fonts. *)
+(* The modules of libvips this worker needs, of those a distribution may build apart: HEIF (AVIF and HEIC, with libheif's
+   decoders and encoders, which it loads as it starts) and JPEG XL. The parent starts the worker with VIPSHOME on a
+   folder that doesn't exist, so that vips_init loads none of them: not ImageMagick's, Poppler's nor OpenSlide's, whose
+   loaders are blocked anyway, and whose libraries took 20 ms of each start (a worker starts in 40 ms, not 62). They come
+   from the folder of modules beside libvips itself, found by dladdr: struct Dl_info { fname; fbase; sname; saddr }. *)
+let modules () =
+  let info = cells 4 in
+  let found = int32 (Int64.of_int (c2 (Libc.fn "dladdr") (Vips.fn "vips_init") info)) <> 0 in
+  let file = if found && cell info 0 <> 0 then cstring (cell info 0) else "" in
+  free info;
+  if file <> "" then begin
+    let dir =
+      Printf.sprintf "%s/vips-modules-%d.%d" (Filename.dirname file) (c1 (Vips.fn "vips_version") 0)
+        (c1 (Vips.fn "vips_version") 1)
+    in
+    List.iter
+      (fun m ->
+         let path = Filename.concat dir m in
+         (* G_MODULE_BIND_LAZY; GModule runs the module's g_module_check_init, which registers its classes. *)
+         if Sys.file_exists path then ignore (t2 (Vips.fn "g_module_open") path 1))
+      [ "vips-heif.so"; "vips-jxl.so" ]
+  end
+
+(* What loads at its first use, loaded now, before the walls close the files: fontconfig's configuration and caches,
+   and a font of Pango's, by a text drawn once. The codecs need nothing: their libraries are loaded with libvips and its
+   modules, libheif's plugins as it starts. *)
 let warm () =
-  let one (suffix, fmt) =
-    try
-      let black = Vips.op "vips_black" ~fixed:3 [ `Out; `A (I 16); `A (I 16); `A (name "bands"); `A (I 3) ] in
-      let buf, n = Vips.write_to_buffer black suffix in
-      ignore (Vips.op (fst (loader fmt)) ~fixed:3 [ `A (P buf); `A (L n); `Out ]);
-      Vips.g_free buf
-    with Vips.Error _ -> ()
-  in
-  List.iter one
-    [ ".heif[compression=av1]", "avif"; ".jxl", "jxl"; ".webp", "webp"; ".gif", "gif"; ".png", "png"; ".tif", "tiff";
-      ".jpg", "jpeg" ];
   (try ignore (Vips.op "vips_text" ~fixed:2 [ `Out; `A (S "Warm"); `A (name "font"); `A (S "sans 12") ]) with Vips.Error _ -> ());
   Vips.release ();
   ignore (Vips.last_error ())
@@ -886,6 +899,7 @@ let start fd threads memory =
   (match Vips.open_library () with Ok () -> () | Error m -> fail ("libvips: " ^ m));
   (try
      if vcall (Vips.fn "vips_init") ~fixed:1 [ S "cesia" ] <> 0 then fail ("libvips: " ^ Vips.last_error ());
+     modules ();
      ignore (c1 (Vips.fn "vips_cache_set_max") 0);
      ignore (c1 (Vips.fn "vips_cache_set_max_mem") 0);
      ignore (c1 (Vips.fn "vips_cache_set_max_files") 0);

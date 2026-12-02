@@ -131,7 +131,7 @@ let read_answer poll ctx w =
 let environment () =
   let pass name = match Sys.getenv_opt name with Some v when v <> "" -> [ name ^ "=" ^ v ] | _ -> [] in
   Array.of_list
-    ([ "LC_ALL=C"; "MALLOC_ARENA_MAX=2"; Printf.sprintf "VIPS_DISC_THRESHOLD=%d" (!memory * 2); "VIPS_WARNING=0" ]
+    ([ "LC_ALL=C"; "MALLOC_ARENA_MAX=2"; "VIPSHOME=/nonexistent/cesia-image"; Printf.sprintf "VIPS_DISC_THRESHOLD=%d" (!memory * 2); "VIPS_WARNING=0" ]
      (* HOME for the fonts of the user, which fontconfig reads; CESIA_SANDBOX_LOG=1 logs each call the sandbox refuses. *)
      @ pass "HOME" @ pass "CESIA_SANDBOX_LOG")
 
