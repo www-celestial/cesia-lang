@@ -1510,19 +1510,21 @@ One process uses one core. `cesia run --workers N` serves on `N` processes, from
 1. The first process runs the program until it opens its listener, the socket that takes new connections. It then becomes
    the *supervisor*: it starts the workers, and serves nothing itself.
 2. Each worker is a `cesia run` of the same program, which gets that listener as its standard input, and accepts its
-   connections from it. Each has its own memory, fibers and values; what they share is the listener, and a file of
-   memory that the supervisor makes in its private folder and each worker maps (`src/sys/shared.ml`).
+   connections from it. Each has its own memory, fibers and values; what they share is the listener, the counts of
+   their connections, a file of a word each that the supervisor makes in its private folder, and, when the program
+   shares a table, a ring or a metric, a file of memory in the same folder that the first worker to need it makes and
+   each maps: the plugin `cesia_shared.cmxs` (`src/shared/shared.ml`), loaded then.
 3. On Linux, each worker watches the listener with `EPOLLEXCLUSIVE`, so a new connection wakes one worker, not all of
    them, which would race for it: the *thundering herd* problem. A woken worker took every connection that waited, so a
    burst of kept connections went to the first one or two awake (2 workers of 4 held all 256 connections of a load
    test). Now a worker takes a connection only while it holds no more than the others, give or take two: each writes
-   its count of sockets in the shared memory, and one ahead stops watching the listener for half a millisecond, four
+   its count of sockets in its word of the counts, and one ahead stops watching the listener for half a millisecond, four
    times at most, while the listener, *level-triggered* there, is told ready to the others as long as a connection
    waits. The 256 connections go 65, 65, 64 and 62.
 4. The tables and rings of std/fiber that a program shares by name (`fiber.Table(most, shared = name)`,
    `fiber.Ring(size, shared = name)`) and the counts of std/metrics live in that memory: a rate limit counts the
-   requests of every worker, under a lock that names its process and that the supervisor frees when a worker dies, as
-   nginx's master does; a key forgotten in one worker is forgotten in all, through a column that each worker writes alone;
+   requests of every worker, under a lock that names its process and that a waiting worker takes over when that process
+   died, as nginx frees the locks of a dead worker; a key forgotten in one worker is forgotten in all, through a column that each worker writes alone;
    a scrape of `/metrics` gives the sums of every worker. Words of the memory that all of them write, a lock or a count,
    change by the atomic operations of the processor (`cesia_shared_cas` and `cesia_shared_add` in `stubs.c`).
 5. A worker that ends is started again; one that ends within a second of its start waits first, 0.1 s, then twice as long

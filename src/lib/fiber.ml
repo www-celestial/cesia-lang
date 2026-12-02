@@ -167,28 +167,6 @@ let spawn (ctx : ctx) g =
   Queue.add (fun () -> start fiber (body task fiber g)) s.ready;
   Handle { kind = "task"; id; task = Some (Job task) }
 
-(* Calls g in this fiber as a fiber spawned and waited for would, within [timeout] seconds, without a fiber: its value in
-   an Ok, or the Err of the panic that stopped it, its trace that of the call alone; past the timeout, [late] runs in a
-   fiber of its own (it answers for the call, as a server's 503), and the call, when it ends, gives an Err of the kind
-   "timeout". The frames that the panic left are taken back, as the fiber's would be thrown away. *)
-let guarded ctx g ~timeout ~late =
-  let w = ctx.w and b = ctx.b and site = ctx.site and local = ctx.local and floor = ctx.floor in
-  let missed = ref false in
-  let stop = w.timer timeout (fun () -> missed := true; ignore (spawn ctx late)) in
-  let back () = stop (); ctx.b <- b; ctx.site <- site; ctx.local <- local; ctx.floor <- floor in
-  let failed e text kind at = w.on_panic ctx e; back (); Value.err w (panic_value w text kind at) in
-  ctx.floor <- b;
-  match Compile.call_back ctx g [||] with
-  | v -> back (); if !missed then Value.failure w "timeout" Messages.wait_timeout.text else Value.ok w v
-  | exception (Value.Kerr { text; kind; at; _ } as e) -> failed e text kind at
-  | exception e when !Runtime.stray e <> None ->
-    (match Runtime.stray_panic ctx e with
-     | Some (Value.Kerr { text; kind; at; _ } as p) -> failed p text kind at
-     | _ -> back (); raise e)
-  | exception (Value.Limit { what = ("nesting" | "memory") as what; _ } as e) ->
-    failed e (Messages.limit what).text (if what = "memory" then Math else Type) site
-  | exception e -> back (); raise e
-
 (* A timeout in seconds, or None for none. *)
 let seconds_arg ctx (v : Types.t) =
   match v with
@@ -480,15 +458,14 @@ let put c key v due =
   | Some e -> e.kept <- v; e.due <- due; e.written <- c.seq
   | None -> make_room c; Hashtbl.add c.held key { kept = v; due; written = c.seq }
 
-(* The name a table or a ring is shared by, given to [f]: [None] when it isn't (Runtime.shared_table and shared_ring). *)
+(* The name a table or a ring is shared by, given to [f] (Runtime.shared_table, shared_ring): [None] when it isn't. *)
 let shared_arg ctx name (a : Types.t array) f =
   match if Array.length a > 1 then a.(1) else Undef with
   | Undef | Missing -> None
   | Text shared -> f shared
   | v -> Runtime.fail ctx Type (Messages.need_text name (Value.describe v))
 
-(* fiber.Table(most, shared = name): a table of the process, or, in a worker of cesia run --workers, the one that every
-   worker of the server shares by that name. *)
+(* fiber.Table(most, shared = name): the process's own, or in a worker of cesia run --workers the server's by that name. *)
 let table ctx (a : Types.t array) =
   let most = match a.(0) with Int n when n >= 1 -> n | v -> Runtime.fail ctx Type (Messages.table_most (Value.describe v)) in
   let link = shared_arg ctx "Table" a (fun name -> !Runtime.shared_table name most) in
@@ -531,10 +508,7 @@ let push ctx (a : Types.t array) =
   let r = ring_arg ctx "Push" a.(1) in
   match r.shared with
   | Some l -> Int (l.push (Json.text ctx a.(0)))
-  | None ->
-    r.items.(r.pushed mod Array.length r.items) <- Value.share a.(0);
-    r.pushed <- r.pushed + 1;
-    Int r.pushed
+  | None -> r.items.(r.pushed mod Array.length r.items) <- Value.share a.(0); r.pushed <- r.pushed + 1; Int r.pushed
 
 let since_keys = Trie.names [| "Seq"; "Items" |]
 
@@ -605,14 +579,11 @@ let natives =
     "Remember", Native.nat ~params:[| "key"; "value"; "until"; "table"; "epoch" |] "Remember" 4 5 remember;
     "Forget", Native.nat ~params:[| "key"; "table" |] "Forget" 2 2 (fun ctx a ->
         let c = table_arg ctx "Forget" a.(1) and key = Native.text_arg ctx "Forget" a.(0) in
-        Hashtbl.remove c.held key;
-        Option.iter (fun l -> l.forget key) c.link;
-        Missing);
+        Hashtbl.remove c.held key; Option.iter (fun l -> l.forget key) c.link; Missing);
     "Empty", Native.nat ~params:[| "table" |] "Empty" 1 1 (fun ctx a ->
         let c = table_arg ctx "Empty" a.(0) in
         Hashtbl.reset c.held; c.sweep <- min c.most 1024;
-        (match c.link with Some l -> l.empty (); c.epoch <- l.emptied () | None -> c.epoch <- c.epoch + 1);
-        Missing);
+        (match c.link with Some l -> l.empty (); c.epoch <- l.emptied () | None -> c.epoch <- c.epoch + 1); Missing);
     "Epoch", Native.nat ~params:[| "table" |] "Epoch" 1 1 (fun ctx a -> Int (table_arg ctx "Epoch" a.(0)).epoch);
     "Admit", Native.nat ~params:[| "keys"; "rates"; "now"; "table" |] "Admit" 4 4 admit;
     "Ring", Native.nat ~params:[| "size"; "shared" |] "Ring" 1 2 ring;

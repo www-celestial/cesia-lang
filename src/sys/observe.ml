@@ -95,7 +95,7 @@ let natives ?(shared = lazy None) () =
   let families : (string, family) Hashtbl.t = Hashtbl.create 16 and order = ref [] and limits = Hashtbl.create 4 in
   (* in a worker of cesia run --workers, each count is also added in the workers' shared memory, and a scrape gives
      the sums of every worker *)
-  let cell kind name key = match Lazy.force shared with Some m -> m.series (if kind = "counter" then 1 else 2) (name ^ "\000" ^ key) | None -> -1 in
+  let cell kind name key = match Lazy.force shared with Some (m : cells) -> m.series (if kind = "counter" then 1 else 2) (name ^ "\000" ^ key) | None -> -1 in
   let bump c x = if c >= 0 then Option.iter (fun m -> m.bump c x) (Lazy.force shared) in
   (* The series of the last calls, by their kind and name (the same texts) and labels (the same keys, the same plain values):
      a route gives the same labels at each request, whose text and two lookups took a microsecond. *)

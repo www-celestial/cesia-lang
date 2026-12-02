@@ -1688,21 +1688,23 @@ modèle *pre-fork* des serveurs comme nginx, où les processus qui servent sont 
    connexions. Il devient alors le *supervisor* : il lance les workers (les processus qui servent), et ne sert rien
    lui-même.
 2. Chaque worker est un `cesia run` du même programme, qui reçoit ce listener comme entrée standard, et y accepte ses
-   connexions. Chacun a sa propre mémoire, ses fibers et ses valeurs ; ce qu'ils partagent, c'est le listener, et un
-   fichier de mémoire que le supervisor crée dans son dossier privé et que chaque worker projette en mémoire
-   (`src/sys/shared.ml`).
+   connexions. Chacun a sa propre mémoire, ses fibers et ses valeurs ; ce qu'ils partagent, c'est le listener, les
+   comptes de leurs connexions, un fichier d'un mot par worker que le supervisor crée dans son dossier privé, et, quand
+   le programme partage une table, un anneau ou une métrique, un fichier de mémoire dans le même dossier que le premier
+   worker qui en a besoin crée et que chacun projette en mémoire : le *plugin* `cesia_shared.cmxs`
+   (`src/shared/shared.ml`), chargé à ce moment-là.
 3. Sur Linux, chaque worker surveille le listener avec `EPOLLEXCLUSIVE`, donc une nouvelle connexion réveille un seul
    worker, et non tous, qui se la disputeraient : le problème du *thundering herd* (le troupeau qui se rue). Un worker
    réveillé prenait toutes les connexions qui attendaient, si bien qu'une rafale de connexions gardées allait au premier
    ou aux deux premiers réveillés (2 workers sur 4 tenaient les 256 connexions d'un test de charge). Désormais un worker
    ne prend une connexion que s'il n'en tient pas plus que les autres, à deux près : chacun écrit son nombre de sockets
-   dans la mémoire partagée, et celui qui est en avance cesse de surveiller le listener une demi-milliseconde, quatre
+   dans son mot des comptes, et celui qui est en avance cesse de surveiller le listener une demi-milliseconde, quatre
    fois au plus, pendant que le listener, *level-triggered* là (signalé prêt tant qu'une connexion attend), est signalé
    aux autres. Les 256 connexions se répartissent 65, 65, 64 et 62.
 4. Les tables et les anneaux de std/fiber qu'un programme partage par un nom (`fiber.Table(most, shared = name)`,
    `fiber.Ring(size, shared = name)`) et les comptes de std/metrics vivent dans cette mémoire : une limite de débit
-   compte les requêtes de tous les workers, sous un verrou qui porte le numéro de son processus et que le supervisor
-   libère quand un worker meurt, comme le fait le master de nginx ; une clé oubliée dans un worker l'est dans tous, par
+   compte les requêtes de tous les workers, sous un verrou qui porte le numéro de son processus et qu'un worker qui
+   l'attend reprend quand ce processus est mort, comme nginx libère les verrous d'un worker mort ; une clé oubliée dans un worker l'est dans tous, par
    une colonne que chaque worker est seul à écrire ; un scrape de `/metrics` donne les sommes de tous les workers. Les
    mots de cette mémoire que tous écrivent, un verrou ou un compte, changent par les opérations *atomiques* du
    processeur (une lecture et une écriture que rien ne coupe : `cesia_shared_cas` et `cesia_shared_add` dans `stubs.c`).

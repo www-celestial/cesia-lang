@@ -231,8 +231,7 @@ let create_ctx ?(stack = initial_stack) ?(fiber = false) ?(id = 0) w =
     cancelled = false;
     wake = (fun () -> false);
     w;
-    local = Missing;
-    floor = 0 }
+    local = Missing }
 
 (* Three stacks of [cap] entries. Under 4,096 they are left to the full checkpoints: OCaml's count of the heap walks its
    pools, and a server's fibers, which each grow their stacks at a request, paid a tenth of their time for it. From 4,096,
@@ -282,7 +281,7 @@ let backtrace ?(above = 0) ctx at =
     let first = Vec.get w.sites at in
     if first.sfn <> "" then lines := [ "in " ^ place first ]
   end;
-  let b = ref ctx.b and above = max above ctx.floor in
+  let b = ref ctx.b in
   while !b > above do
     let s = Vec.get w.sites ctx.i.(!b + 1) in
     if s.sfn <> "" then lines := ("called from " ^ place s) :: !lines;

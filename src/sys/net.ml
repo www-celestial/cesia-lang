@@ -8,12 +8,7 @@ type inherited = { listener : Unix.file_descr; at : string * int; path : string;
 
 (* The tables of the sockets, by their numbers: hashed and compared as numbers, not by OCaml's generic hash and
    compare, which every read and write of a server paid in C. *)
-module Ids = Hashtbl.Make (struct
-    type t = int
-
-    let equal = Int.equal
-    let hash x = x land max_int
-  end)
+module Ids = Hashtbl.Make (struct type t = int let equal = Int.equal let hash x = x land max_int end)
 
 type t = {
   poll : Poll.t;
@@ -489,78 +484,17 @@ let is_header ctx (a : Types.t array) =
     Value.of_bool (header_ok line at)
   | v -> Runtime.fail ctx Type (Messages.need_size "isHeader" (Value.describe v))
 
-(* The header lines of a response, each "name: value" and its line end, from its list of {Name, Value}: {Lines, Dated},
-   Dated when one of them is a Date; missing when a name or a value isn't a text or holds a line end, which std/http's
-   own path then writes or refuses. A server sends the same headers with many answers, the same texts each time: the
-   last four lists are kept by the addresses of their texts, which a text never changes, and one met again costs a
-   comparison of addresses where its lines were made and searched again. *)
-let head_keys = Trie.names [| "Lines"; "Dated" |]
-let name_field = Trie.hash (Text "Name"), Types.Text "Name"
-let value_field = Trie.hash (Text "Value"), Types.Text "Value"
-let heads = Array.make 4 ([||], Types.Missing)
-let next_head = ref 0
-
-let head_lines _ (a : Types.t array) : Types.t =
-  match a.(0) with
-  | Array l ->
-    let n = l.rows * l.cols in
-    let texts = Array.make (2 * n) "" in
-    let field h (k, name) = match Trie.find h k name with Text s -> Some s | _ -> None in
-    let rec read i =
-      i = n
-      || (match Value.elt l i with
-          | (Struct _ | Dict _) as h ->
-            (match field h name_field, field h value_field with
-             | Some nm, Some v -> texts.(2 * i) <- nm; texts.(2 * i + 1) <- v; read (i + 1)
-             | _ -> false)
-          | _ -> false)
-    in
-    let same (k, _) =
-      Array.length k = 2 * n
-      && (let rec eq j = j = 2 * n || (k.(j) == texts.(j) && eq (j + 1)) in eq 0)
-    in
-    if not (read 0) then Missing
-    else begin
-      match Array.find_opt same heads with
-      | Some (_, made) -> made
-      | None ->
-        if Array.exists (fun s -> String.contains s '\r' || String.contains s '\n') texts then Missing
-        else begin
-          let b = Buffer.create 256 and dated = ref false in
-          for i = 0 to n - 1 do
-            let nm = texts.(2 * i) in
-            if String.lowercase_ascii nm = "date" then dated := true;
-            Buffer.add_string b nm;
-            Buffer.add_string b ": ";
-            Buffer.add_string b texts.((2 * i) + 1);
-            Buffer.add_string b "\r\n"
-          done;
-          let made = Value.share (Trie.record head_keys [| Text (Buffer.contents b); Value.of_bool !dated |]) in
-          heads.(!next_head) <- (texts, made);
-          next_head := (!next_head + 1) land 3;
-          made
-        end
-    end
-  | _ -> Missing
-
 let header_keys = Trie.names [| "Name"; "Value" |]
 let request_keys = Trie.names [| "Method"; "Path"; "Query"; "Headers"; "Body" |]
-let peer_keys = Trie.names [| "Method"; "Path"; "Query"; "Headers"; "Body"; "Peer" |]
 let parsed_keys = Trie.names [| "Request"; "Rest"; "Close"; "Chunked" |]
 let needs_keys = Trie.names [| "Needs" |]
 
-(* Where part first starts in s between from and until, or -1: from one place of its first byte to the next. *)
+(* Where part first starts in s between from and until, or -1. *)
 let find part s from until =
   let m = String.length part in
   let rec at i k = k = m || (s.[i + k] = part.[k] && at i (k + 1)) in
-  let rec go i =
-    if i + m > until then -1
-    else
-      match String.index_from_opt s i part.[0] with
-      | Some j when j + m <= until -> if at j 1 then j else go (j + 1)
-      | _ -> -1
-  in
-  if m = 0 then from else go from
+  let rec go i = if i + m > until then -1 else if at i 0 then i else go (i + 1) in
+  go from
 
 let line_end s from until = find "\r\n" s from until
 
@@ -569,8 +503,7 @@ let line_end s from until = find "\r\n" s from until
    status that refuses it. Its line holds three words between single spaces and no line end; each header line holds a
    name, as is_header checks it, and its value, trimmed. A body comes with one content-length, of digits, no larger than
    [limit]; transfer-encoding is not implemented. Close says that the connection ends after it, as asked by HTTP/1.0 or by
-   connection: close; Chunked, that the client reads a chunked body, as HTTP/1.1 does. With a fourth argument, the
-   address of the client, the request holds it as its Peer, made with it rather than added to a copy. *)
+   connection: close; Chunked, that the client reads a chunked body, as HTTP/1.1 does. *)
 let request ctx (a : Types.t array) : Types.t =
   let s = Native.text_arg ctx "request" a.(0) in
   let int k = match a.(k) with Int i -> i | v -> Runtime.fail ctx Type (Messages.need_count "request" (Value.describe v)) in
@@ -623,10 +556,7 @@ let request ctx (a : Types.t array) : Types.t =
              Runtime.build ctx ((String.length s / 4) + (8 * Array.length items) + 32);
              let body = String.sub s body_at n and rest = String.sub s (body_at + n) (String.length s - body_at - n) in
              let close = version = "HTTP/1.0" || (match named "connection" with v :: _ -> String.lowercase_ascii v = "close" | [] -> false) in
-             let req =
-               if Array.length a > 3 then Trie.record peer_keys [| Text meth; Text path; Text query; list; Text body; a.(3) |]
-               else Trie.record request_keys [| Text meth; Text path; Text query; list; Text body |]
-             in
+             let req = Trie.record request_keys [| Text meth; Text path; Text query; list; Text body |] in
              Value.ok ctx.w (Trie.record parsed_keys [| req; Text rest; Value.of_bool close; Value.of_bool (version = "HTTP/1.1") |]))
     | _ -> fail 400
 
@@ -811,11 +741,7 @@ let http_natives n =
     "hold", Native.nat "hold" 2 2 (hold n);
     "reap", Native.nat "reap" 0 0 (reap n);
     "isHeader", Native.nat "isHeader" 2 2 is_header;
-    "headLines", Native.nat "headLines" 1 1 head_lines;
-    "guarded", Native.nat ~result:true "guarded" 3 3 (fun ctx a ->
-        let timeout = match a.(1) with Int i -> float_of_int i | Float x -> x | _ -> 0. in
-        Fiber.guarded ctx a.(0) ~timeout ~late:a.(2));
-    "request", Native.nat "request" 3 4 request;
+    "request", Native.nat "request" 3 3 request;
     "segments", Native.nat "segments" 1 1 segments;
     "router", Native.nat "router" 2 2 router;
     "dateLine", Native.nat "dateLine" 0 0 date;

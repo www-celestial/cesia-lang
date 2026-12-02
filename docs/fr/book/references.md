@@ -252,7 +252,7 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
 - NGINX. "Module ngx_http_limit_req_module" et "ngx_shmtx" (src/core/ngx_shmtx.c). <https://nginx.org/en/docs/http/ngx_http_limit_req_module.html>.
   Des limites de débit gardées dans une zone de mémoire partagée où chaque worker compte, sous un verrou qui nomme son
   processus et que le master libère quand un worker meurt : ce que fait une [fiber.Table] avec shared pour les workers
-  de `cesia run --workers`.
+  de `cesia run --workers`, où un worker qui attend le verrou d'un worker mort le reprend.
 
 ## La mémoire
 

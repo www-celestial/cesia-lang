@@ -208,7 +208,6 @@ and ctx = {
   mutable wake : unit -> bool;  (** while a spawned fiber is parked, what queues it again; fiber.Cancel calls it *)
   w : world;
   mutable local : t;  (** std/otel's context of the fiber: its span, a traceparent, or missing; a fiber spawned inherits it *)
-  mutable floor : int;  (** a panic's trace shows the frames above this base only: those of a call made as a fiber would *)
 }
 
 and site = {

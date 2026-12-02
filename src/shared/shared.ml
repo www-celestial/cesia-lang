@@ -115,7 +115,7 @@ let same_key s at key =
 
 let key_at s at =
   let len = s.w.{at} in
-  if len < 0 then None else Some (String.init len (fun i -> Array1.unsafe_get s.b ((8 * (at + 1)) + i)))
+  if len < 0 || len > key_bytes then None else Some (String.init len (fun i -> Array1.unsafe_get s.b ((8 * (at + 1)) + i)))
 
 let table s name most =
   let capacity = most + (most / 3) + 1 in
