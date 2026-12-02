@@ -141,6 +141,15 @@ send({id: 19, method: "textDocument/definition", params: {textDocument: {uri: ot
 got = next(buffer)
 buffer = got.Rest
 io.Print("definition:", got.Message.result.uri == other, short(got.Message.result.range))
+(* A file that imports names: Area and Box, which is geo.Rect, lead where geo has them, and their hover is theirs. *)
+braced = "file://$root/src/app/braced.ce"
+send({method: "textDocument/didOpen", params: {textDocument: {uri: braced, languageId: "cesia", version: 1, text: "use std/io\nuse src/geo {Area, Rect as Box}\n\nio.Print(Area(Box(2, 3)))\n"}}})
+buffer = marks(buffer)
+place(line, character) = {textDocument: {uri: braced}, position: {line: line, character: character}}   (** A place in braced.ce. *)
+buffer = ask(buffer, 24, "textDocument/definition", place(3, 10))
+buffer = ask(buffer, 25, "textDocument/definition", place(3, 15))
+buffer = ask(buffer, 26, "textDocument/hover", place(3, 10))
+buffer = ask(buffer, 27, "textDocument/hover", place(3, 15))
 buffer = ask(buffer, 17, "nothing/known", {})
 send({id: 18, method: "shutdown"})
 buffer = next(buffer).Rest

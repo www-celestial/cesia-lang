@@ -227,6 +227,19 @@ defn uses(defs)
   found
 end
 
+defn imports(defs)
+  (** The names that the braces of a file's uses import, under the name the code gives each, each [path, name] of its
+      package: use src/web {View as Form} gives {Form: ["src/web", "View"]}. *)
+  found = {}
+  for d in defs
+    if d.Kind == "import"
+      name = list.Last(text.Split(".", d.Signature))
+      found[d.Name] = [text.Slice(1, value.Len(d.Signature) - value.Len(name) - 1, d.Signature), name]
+    end
+  end
+  found
+end
+
 nameChar(c) = text.Code(c) >= 128 or regex.Test("^[A-Za-z0-9_]$", c)   (** Can the character be part of a name? *)
 
 defn wordAt(line, column)
@@ -366,6 +379,13 @@ defn target(state, doc, pos)
   parts = text.Split(".", w.Word)
   state = known(state, [doc.Path])
   packages = uses(state.Defs[doc.Path].List)
+  (* A name its braces import, as Form of use src/form {View as Form}, leads where its package has it: form.View. *)
+  imported = imports(state.Defs[doc.Path].List)
+  if not w.Dotted and dict.Has(parts[1], imported)
+    via = imported[parts[1]]
+    parts = list.Concat(["", via[2]], list.Skip(1, parts))
+    packages[""] = via[1]
+  end
   if not w.Dotted and dict.Has(parts[1], packages)
     used = packages[parts[1]]
     if value.Len(parts) == 1
