@@ -15,8 +15,13 @@ let linear v =
 
 let srgb v =
   let v = Float.max 0. (Float.min 1. v) in
-  if v <= 0.0031308 then int_of_float ((v *. 12.92 *. 255.) +. 0.5)
-  else int_of_float ((((1.055 *. (v ** (1. /. 2.4))) -. 0.055) *. 255.) +. 0.5)
+  if v <= 0.0031308 then
+    let scaled = v *. 12.92 *. 255. in
+    int_of_float (scaled +. 0.5)
+  else
+    let curved = 1.055 *. (v ** (1. /. 2.4)) in
+    let scaled = (curved -. 0.055) *. 255. in
+    int_of_float (scaled +. 0.5)
 
 let sign_pow v e = Float.copy_sign (Float.abs v ** e) v
 
@@ -31,9 +36,12 @@ let encode pixels width height cx cy =
       for x = 0 to width - 1 do
         let basis = norm *. cos (Float.pi *. float_of_int i *. float_of_int x /. float_of_int width) *. along_y in
         let at = 3 * ((y * width) + x) in
-        r := !r +. (basis *. table.(Char.code (String.get pixels at)));
-        g := !g +. (basis *. table.(Char.code (String.get pixels (at + 1))));
-        b := !b +. (basis *. table.(Char.code (String.get pixels (at + 2))))
+        let dr = basis *. table.(Char.code (String.get pixels at)) in
+        let dg = basis *. table.(Char.code (String.get pixels (at + 1))) in
+        let db = basis *. table.(Char.code (String.get pixels (at + 2))) in
+        r := !r +. dr;
+        g := !g +. dg;
+        b := !b +. db
       done
     done;
     let scale = 1. /. float_of_int (width * height) in
@@ -51,13 +59,17 @@ let encode pixels width height cx cy =
           (fun m (r, g, bl) -> Float.max m (Float.max (Float.abs r) (Float.max (Float.abs g) (Float.abs bl))))
           0. ac
       in
-      let q = max 0 (min 82 (int_of_float (Float.floor ((m *. 166.) -. 0.5)))) in
+      let scaled = m *. 166. in
+      let q = max 0 (min 82 (int_of_float (Float.floor (scaled -. 0.5)))) in
       base83 b q 1;
       float_of_int (q + 1) /. 166.
     end
   in
   let r, g, bl = factors.(0) in
   base83 b ((srgb r lsl 16) + (srgb g lsl 8) + srgb bl) 4;
-  let quant v = max 0 (min 18 (int_of_float (Float.floor ((sign_pow (v /. maximum) 0.5 *. 9.) +. 9.5)))) in
+  let quant v =
+    let scaled = sign_pow (v /. maximum) 0.5 *. 9. in
+    max 0 (min 18 (int_of_float (Float.floor (scaled +. 9.5))))
+  in
   Array.iter (fun (r, g, bl) -> base83 b ((quant r * 19 * 19) + (quant g * 19) + quant bl) 2) ac;
   Buffer.contents b

@@ -159,7 +159,12 @@ let with_alpha img = if Vips.has_alpha img then img else Vips.op "vips_bandjoin_
 (* The colour as the bands of the image take it: grey for one or two bands, without alpha when it has none. *)
 let colour_for img (c : float array) =
   let grey = Vips.bands img <= 2 in
-  let base = if grey then [| (0.2126 *. c.(0)) +. (0.7152 *. c.(1)) +. (0.0722 *. c.(2)) |] else [| c.(0); c.(1); c.(2) |] in
+  let base =
+    if grey then
+      let red = 0.2126 *. c.(0) and green = 0.7152 *. c.(1) and blue = 0.0722 *. c.(2) in
+      [| red +. green +. blue |]
+    else [| c.(0); c.(1); c.(2) |]
+  in
   if Vips.has_alpha img then Array.append base [| c.(3) |] else base
 
 let background img c = [ `A (name "background"); `A (P (Vips.doubles (colour_for img c))) ]
