@@ -233,11 +233,25 @@ and Fedora, `libvips42` on Debian and Ubuntu) and libffi.
 
 ## Speed
 
-A thumbnail of a photo of 1,600 x 1,200 pixels, 400 pixels wide, written as JPEG: [see the measures](#measures). What
-std/image adds to libvips is the trip to the worker and back, one copy of the bytes each way and the program's words; the
-decoding and encoding are libvips' own.
+A thumbnail of a photo of 12 megapixels (4,032 x 3,024, as a phone takes them), 400 pixels on its longest side, written
+as a JPEG of quality 75: [see the measures](#measures). What std/image adds to libvips is the start of its worker, the
+trip to the worker and back, one copy of the bytes each way and the program's words; the decoding and the encoding are
+libvips' own. Its workers run side by side: with fibers, four photos are made at once.
 
 ### Measures
 
-The numbers are those of the job that wrote std/image, on the machine of the project, pinned to four cores, median of 11
-runs each; [Speed](speed.md) tells how Cesia measures.
+| | libvips' commands, `vips` and `vipsthumbnail` | std/image |
+| --- | --- | --- |
+| one photo, a process of its own (`vips thumbnail`, `cesia run`) | 146 ms, 20.5 MiB | 138 ms, 24.8 MiB |
+| 40 photos in one process, 4 threads | 47.7 ms a photo, 35.7 MiB | 52.2 ms a photo, 40.4 MiB |
+| the same, both writing optimised Huffman tables | 50.2 ms a photo | 51.8 ms a photo |
+| 40 photos, 4 workers of a thread, by fibers | 48.9 ms a photo (its one process) | 18.9 ms a photo, 158 MiB |
+
+std/image writes its JPEGs with optimised Huffman tables, as sharp does by default: these thumbnails are 28 % smaller,
+3.6 KB rather than 5.0 KB, for about 3 ms more each. With the same setting, libvips' command and std/image take the same
+time (Mann-Whitney p = 0.11 on the time, 0.82 on the processor's time). A worker starts in 66 ms, of which libvips' own
+start takes 40, and holds about 40 MiB with libvips and its codecs.
+
+The numbers are those of the job that wrote std/image, on the machine of the project, pinned to four of its eight cores,
+median of 11 runs each, the two sides alternated, while the load went from 2.7 to 4.8; [Speed](speed.md) tells how Cesia
+measures.

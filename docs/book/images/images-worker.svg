@@ -31,9 +31,12 @@
   <text x="525" y="214" fill="#333">· limits: memory, time, pixels</text>
   <text x="525" y="232" fill="#333">· no core dump, not dumpable</text>
   <text x="525" y="258" fill="#962d22">a crash ends it, not your program</text>
-  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
-  <line x1="230" y1="85" x2="282" y2="85" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="455" y1="85" x2="522" y2="85" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="230" y1="215" x2="282" y2="215" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="455" y1="215" x2="502" y2="215" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="230" y1="85" x2="274" y2="85" stroke="#444" stroke-width="2"/>
+  <line x1="455" y1="85" x2="514" y2="85" stroke="#444" stroke-width="2"/>
+  <line x1="230" y1="215" x2="274" y2="215" stroke="#444" stroke-width="2"/>
+  <line x1="455" y1="215" x2="494" y2="215" stroke="#444" stroke-width="2"/>
+  <polygon points="272,80 282,85 272,90" fill="#444"/>
+  <polygon points="512,80 522,85 512,90" fill="#444"/>
+  <polygon points="272,210 282,215 272,220" fill="#444"/>
+  <polygon points="492,210 502,215 492,220" fill="#444"/>
 </svg>

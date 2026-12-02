@@ -7,14 +7,14 @@
   <text x="36" y="114" fill="#222">  then Resize(width = 400)</text>
   <text x="36" y="134" fill="#222">  then Encode("webp")</text>
   <text x="36" y="168" fill="#555">rien de décodé encore :</text>
-  <text x="36" y="186" fill="#555">une liste d’étapes, un programme</text>
+  <text x="36" y="186" fill="#555">des étapes, un programme</text>
   <text x="36" y="220" fill="#555">sa fiber attend ; les</text>
   <text x="36" y="238" fill="#555">autres continuent</text>
   <rect x="285" y="40" width="170" height="90" rx="8" fill="#fbf6e9" stroke="#b8860b"/>
   <text x="370" y="64" text-anchor="middle" font-weight="bold" fill="#7a5800">mémoire partagée</text>
   <text x="370" y="88" text-anchor="middle" fill="#333">les octets du fichier,</text>
   <text x="370" y="106" text-anchor="middle" fill="#333">ceux du nouveau en retour :</text>
-  <text x="370" y="124" text-anchor="middle" fill="#333">une copie dans chaque sens</text>
+  <text x="370" y="124" text-anchor="middle" fill="#333">une copie par sens</text>
   <rect x="285" y="170" width="170" height="90" rx="8" fill="#f5f5f5" stroke="#777"/>
   <text x="370" y="194" text-anchor="middle" font-weight="bold" fill="#333">un pipe</text>
   <text x="370" y="218" text-anchor="middle" fill="#333">le programme, puis</text>
@@ -30,10 +30,13 @@
   <text x="525" y="196" fill="#333">· Landlock : les polices, en lecture</text>
   <text x="525" y="214" fill="#333">· limites : mémoire, temps, pixels</text>
   <text x="525" y="232" fill="#333">· pas de core dump, illisible</text>
-  <text x="525" y="258" fill="#962d22">un crash le finit, pas votre programme</text>
-  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
-  <line x1="230" y1="85" x2="282" y2="85" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="455" y1="85" x2="522" y2="85" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="230" y1="215" x2="282" y2="215" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="455" y1="215" x2="502" y2="215" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+  <text x="525" y="258" fill="#962d22">un crash n’arrête que lui</text>
+  <line x1="230" y1="85" x2="274" y2="85" stroke="#444" stroke-width="2"/>
+  <line x1="455" y1="85" x2="514" y2="85" stroke="#444" stroke-width="2"/>
+  <line x1="230" y1="215" x2="274" y2="215" stroke="#444" stroke-width="2"/>
+  <line x1="455" y1="215" x2="494" y2="215" stroke="#444" stroke-width="2"/>
+  <polygon points="272,80 282,85 272,90" fill="#444"/>
+  <polygon points="512,80 522,85 512,90" fill="#444"/>
+  <polygon points="272,210 282,215 272,220" fill="#444"/>
+  <polygon points="492,210 502,215 492,220" fill="#444"/>
 </svg>
