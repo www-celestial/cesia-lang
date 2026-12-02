@@ -313,6 +313,35 @@ requests a second without them, 44,000 to 49,000 with [http.Logger], and 50,000 
 2026-11-07. Under `--workers`, each worker counts its own requests, and a scrape reads the
 counts of the worker that answers it; their log lines don't cut each other.
 
+### A handler that stops on a bug
+
+A handler that stops on a bug, as a key missing in a dictionary or a field read of `missing`, stops its own fiber only:
+the server answers `500 Internal Server Error` and goes on. `failed`, given to [http.Serve], is told of it:
+`failed(error, request)` gets the error of the fiber, `{Message, Kind, File, Line}`, and the request, and gives the
+answer. A server writes the bug where it keeps its errors (its log, a tracker of errors as Centauri's issues) and
+answers its own 500, with the number of the request to quote. It runs in a fiber of its own and has a second: a
+`failed` that stops on a bug itself, gives no response or takes longer leaves the plain 500, as without it.
+[http.Caught] is what calls it:
+
+```cesia
+use std/http
+told = (e, r) -> http.Plain("Sorry, we were told: $(e.File) line $(e.Line).", status = 500)
+http.Caught(told, {Message: "boom", Kind: "bug", File: "shop.ce", Line: 3}, {Path: "/stock"}).Body --> "Sorry, we were told: shop.ce line 3."
+http.Caught(missing, {Message: "boom"}, {}).Status --> 500
+```
+
+```cesia norun
+use std/log
+http.Serve(shop, failed = defn (e, r)
+  log.Error("a bug", {Path: r.Path, Error: e.Message, File: e.File, Line: e.Line})
+  http.Plain("Something went wrong on our side.", status = 500)
+end)
+```
+
+[std/http3] takes the same `failed`, and `live.Route` of [std/live] its own, `failed(name, error, s)`, for an action
+that stops on a bug ([Actions](#actions)). While no handler fails, it costs nothing: a value carried in the options of
+the server.
+
 ### OpenTelemetry
 
 [std/otel] sends what a server does to a collector of [OpenTelemetry](https://opentelemetry.io/), by its protocol, OTLP
@@ -723,7 +752,8 @@ missed, and the memory of a screen never grows with a slow page.
 `actions` maps names to functions `(s, args)`, `args` the values the page sent. An action's value goes back to the page
 as its reply: the value of an `Ok`, or any value that isn't an `Err`, confirms the action, and an `Err` undoes it. Each
 page's actions run one after the other, in the order it asked for them, each in a fiber of its own: a panic in one is
-written in [std/log], and the page learns only that the action failed. An action that the screen doesn't have, a page
+written in [std/log], told to `failed(name, error, s)` when `live.Route` has one (as a handler's, [A handler that stops
+on a bug](#a-handler-that-stops-on-a-bug)), and the page learns only that the action failed. An action that the screen doesn't have, a page
 that sends something else than `live.js` sends, are refused. The values a page sends are the page's: an action checks
 them, as a route checks a form.
 
