@@ -123,9 +123,12 @@ attacks = [
   ["<video poster=\"{{v}}\"></video>", bad, "<video poster=\"about:invalid#zCesiaz\"></video>"],
   ["<blockquote cite=\"{{v}}\"></blockquote>", bad, "<blockquote cite=\"about:invalid#zCesiaz\"></blockquote>"],
   ["<svg><a xlink:href=\"{{v}}\">x</a></svg>", bad, "<svg><a xlink:href=\"about:invalid#zCesiaz\">x</a></svg>"],
+  ["<svg><animate attributeName=\"href\" values=\"{{v}}\"/></svg>", bad, "<svg><animate attributeName=\"href\" values=\"about:invalid#zCesiaz\"/></svg>"],
+  ["<svg><set attributeName=\"href\" to=\"{{v}}\"/></svg>", bad, "<svg><set attributeName=\"href\" to=\"about:invalid#zCesiaz\"/></svg>"],
   ["<div data-url=\"{{v}}\"></div>", bad, "<div data-url=\"about:invalid#zCesiaz\"></div>"],
   ["<img srcset=\"{{v}}\">", "a.png 1x, javascript:alert(1) 2x", "<img srcset=\"a.png 1x, about:invalid#zCesiaz\">"],
   ["<img srcset=\"{{v}}\">", "a.png 1x onerror=alert(1)", "<img srcset=\"about:invalid#zCesiaz\">"],
+  ["<link rel=\"preload\" as=\"image\" imagesrcset=\"{{v}}\">", "a.png 1x, javascript:alert(1) 2x", "<link rel=\"preload\" as=\"image\" imagesrcset=\"a.png 1x, about:invalid#zCesiaz\">"],
   ["<meta http-equiv=\"refresh\" content=\"0; url={{v}}\">", bad, "<meta http-equiv=\"refresh\" content=\"0; url=about:invalid#zCesiaz\">"],
   ["<meta http-equiv=\"refresh\" content=\"{{v}}\">", "0;URL=javascript:alert(1)", "<meta http-equiv=\"refresh\" content=\"zCesiaz\">"],
   ["<iframe srcdoc=\"<p>{{v}}</p>\"></iframe>", "<script>alert(1)</script>", "<iframe srcdoc=\"<p>&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;</p>\"></iframe>"],
@@ -167,6 +170,18 @@ attacks = [
   ["<style>p { background: url({{v}}); }</style>", bad, "<style>p { background: url(about:invalid#zCesiaz); }</style>"],
   ["<style>p { background: url({{v}}); }</style>", "/a.png) } body { color: red", "<style>p { background: url(/a.png%29%20%7D%20body%20%7B%20color:%20red); }</style>"],
   ["<p style=\"background: url('{{v}}')\">x</p>", bad, "<p style=\"background: url('about:invalid#zCesiaz')\">x</p>"],
+  ["<a style=\"background: image-set('{{v}}' 1x)\">x</a>", "vbscript:alert(1337)", "<a style=\"background: image-set('about:invalid#zCesiaz' 1x)\">x</a>"],
+  ["<style>p { background: -webkit-image-set(\"a.png\" 1x, \"{{v}}\" 2x); }</style>", bad, "<style>p { background: -webkit-image-set(\"a.png\" 1x, \"about:invalid#zCesiaz\" 2x); }</style>"],
+  ["<style>p { background: image-set(linear-gradient(red, blue) 1x, \"{{v}}\" 2x); }</style>", bad, "<style>p { background: image-set(linear-gradient(red, blue) 1x, \"about:invalid#zCesiaz\" 2x); }</style>"],
+  ["<style>@import \"{{v}}\";</style>", bad, "<style>@import \"about:invalid#zCesiaz\";</style>"],
+  ["<style>@import /* x */ '{{v}}' screen;</style>", "data:text/css,p{}", "<style>@import /* x */ 'about:invalid#zCesiaz' screen;</style>"],
+  ["<style>@\\69mport \"{{v}}\";</style>", bad, "<style>@\\69mport \"about:invalid#zCesiaz\";</style>"],
+  ["<style>@import \"/css/site.css?v={{v}}\";</style>", "1 2&x", "<style>@import \"/css/site.css?v=1%202%26x\";</style>"],
+  ["<style>p { background: u\\72l({{v}}); }</style>", bad, "<style>p { background: u\\72l(about:invalid#zCesiaz); }</style>"],
+  ["<style>p { font-family: \"{{v}}\"; }</style>", "Times New Roman", "<style>p { font-family: \"Times New Roman\"; }</style>"],
+  ["<style>p:after { content: \"{{v}}\"; }</style>", "Note: open 10:30-18:00?", "<style>p:after { content: \"Note: open 10:30-18:00?\"; }</style>"],
+  ["<style>@import \"a.css\"; p:after { content: \"{{v}}\"; }</style>", "javascript:alert(1)", "<style>@import \"a.css\"; p:after { content: \"javascript:alert(1)\"; }</style>"],
+  ["<style>@import \"a.css\"</style><p style=\"content: '{{v}}'\">", "Note: 10:30", "<style>@import \"a.css\"</style><p style=\"content: 'Note: 10:30'\">"],
   ["<style>/* {{v}} */</style>", "*/ body { color: red } /*", "<style>/* \\2a \\2f  body { color: red } \\2f \\2a  */</style>"],
   ["<div {{v}}=\"x\">n</div>", "onclick", "<div zCesiaz=\"x\">n</div>"],
   ["<div {{v}}=\"x\">n</div>", "style", "<div zCesiaz=\"x\">n</div>"],
@@ -212,6 +227,8 @@ fuzzPlaces = [
   {T: "<script>/* {{v}} */</script>", R: "jscmt"}, {T: "<a onclick=\"f({{v}})\">", R: "jsonattr"}, {T: "<a onclick=\"f('{{v}}')\">", R: "jsstrattr"},
   {T: "<style>p { color: {{v}}; }</style>", R: "css"}, {T: "<style>p { content: \"{{v}}\"; }</style>", R: "cssstr"},
   {T: "<style>p { background: url({{v}}); }</style>", R: "cssurl"}, {T: "<p style=\"color: {{v}}\">", R: "cssattr"},
+  {T: "<style>@import \"{{v}}\";</style>", R: "cssurlstr"}, {T: "<style>p { background: image-set('{{v}}' 1x); }</style>", R: "cssurlstr"},
+  {T: "<style>@import \"/a.css?v={{v}}\";</style>", R: "component"},
   {T: "<div {{v}}=\"1\">", R: "name"}, {T: "<h{{v}}>", R: "tag"}, {T: "<iframe srcdoc=\"<p>{{v}}</p>\">", R: "srcdoc"},
   {T: "<meta http-equiv=\"refresh\" content=\"0; url={{v}}\">", R: "url"}]
 
@@ -257,6 +274,36 @@ defn oddEnd(t)
   math.Mod(text.ByteLength(t) - k, 2) == 1
 end
 
+defn cssUnescape(t)
+  (** A string of CSS as a browser reads it, apart from Template's own decoder: \ and 1 to 6 hexadecimal digits (and
+      one space after them) the character of that number, \ and another byte that byte. *)
+  bs = text.Bytes(t)
+  out = []
+  k = 1
+  while k <= value.Len(bs)
+    if bs[k] != 92 or k == value.Len(bs)
+      out = list.Append(text.FromBytes([bs[k]]), out)
+      k = k + 1
+    else
+      j = k + 1
+      code = 0
+      while j <= value.Len(bs) and j <= k + 6 and value.IsSome(text.ByteFind(text.FromBytes([bs[j]]), 1, "0123456789abcdefABCDEF"))
+        d = bs[j]
+        code = code * 16 + (if d <= 57 d - 48 else if d <= 70 d - 55 else d - 87 end)
+        j = j + 1
+      end
+      if j == k + 1
+        out = list.Append(text.FromBytes([bs[j]]), out)
+        k = j + 1
+      else
+        out = list.Append(text.Char(if code == 0 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF) 0xFFFD else code end), out)
+        k = if j <= value.Len(bs) and bs[j] == 32 j + 1 else j end
+      end
+    end
+  end
+  text.Join("", out)
+end
+
 defn allowed(rule, piece, v)
   (** May a value v come out as piece in a place of this rule? *)
   if rule == "text" or rule == "srcdoc"
@@ -295,6 +342,8 @@ defn allowed(rule, piece, v)
     return piece == "zCesiaz" or (piece == v and not has("<>\"'();{}\\@&`", piece) and not text.Contains("--", piece))
   else if rule == "cssstr"
     return not has("<>\"'\n\r", piece) and not oddEnd(piece)
+  else if rule == "cssurlstr"
+    return not has("<>\"'\n\r", piece) and not oddEnd(piece) and urlOk(cssUnescape(piece))
   else if rule == "cssurl"
     return not has("<>\"'() \\", piece) and urlOk(piece)
   else if rule == "name"

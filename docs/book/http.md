@@ -536,7 +536,8 @@ needs.
 
 But the text is not the only place a value lands. In `href="{{link}}"` a link `javascript:alert(1)` runs when it is
 clicked, and it holds none of those five characters; in `title={{t}}`, without quotes, a space ends the attribute and
-`x onmouseover=alert(1)` adds one; in a script, `<` is no danger but a quote or a line end is. [http.Template] escapes
+`x onmouseover=alert(1)` adds one; in a script, a quote or a line end ends a string, and `&lt;` is not read back as
+`<`, so HTML's escapes are both too few and wrong there. [http.Template] escapes
 each value for the place where it lands, as Go's `html/template` does, after the design of Samuel, Saxena and Song
 (*Context-Sensitive Auto-Sanitization*, CCS 2011, see [References](references.md#the-server-and-the-network)):
 
@@ -554,12 +555,12 @@ http.Template("<p style=\"color: {{color}}\">", {color: "red; background: url(//
 | the text, a `<title>`, a `<textarea>`, a comment | `&lt;`, `&gt;`, `&amp;`, `&quot;`, `&#39;`, as [http.Escape] writes them |
 | an attribute in quotes | the same |
 | an attribute without quotes | the same, and the bytes that would end it, a space, a tab, a line end, `=`, `` ` ``, as `&#32;`, `&#9;`, `&#10;`, `&#61;`, `&#96;`; an empty value as `""`, so that it doesn't take the next attribute |
-| a URL: `href`, `src`, `action`, `formaction`, `poster`, `cite`, `data`, `background`, `srcset`, `xlink:href`, the `url=` of a meta refresh, a CSS `url(...)`, and any attribute whose name holds `src`, `uri` or `url` | where its scheme is written, only `http`, `https`, `mailto`, `tel`, or none (a relative address); any other, `javascript:` in any case, with a tab or a line end inside or spaces before, `data:`, `vbscript:`, becomes `about:invalid#zCesiaz`, an address that opens nothing and loads nothing; in its query or fragment (after `?` or `#`), each byte but letters, digits and `-._~` as `%XX` |
+| a URL: `href`, `src`, `action`, `formaction`, `poster`, `cite`, `data`, `background`, `srcset`, `imagesrcset`, `xlink:href`, the `url=` of a meta refresh, the `values`, `from`, `to`, `by` of an SVG animation, a CSS `url(...)`, and any attribute whose name holds `src`, `uri` or `url` | where its scheme is written, only `http`, `https`, `mailto`, `tel`, or none (a relative address); any other, `javascript:` in any case, with a tab or a line end inside or spaces before, `data:`, `vbscript:`, becomes `about:invalid#zCesiaz`, an address that opens nothing and loads nothing; in its query or fragment (after `?` or `#`), each byte but letters, digits and `-._~` as `%XX` |
 | JavaScript: a `<script>`, an `onclick` or any `on...` attribute | a JSON value: a text a string, a number a number, a list an array, a map an object, missing `null`; `<`, `>`, `&` as `\u003c`, `\u003e`, `\u0026`, so that nothing in it ends the script |
 | a JavaScript string, `"..."`, `'...'`, or a template literal, `` `...` `` | its escapes: `\u0022`, `\u0027`, `\\`, `\n`, `\u003c`...; in a template literal `$`, `{` and `}` too, so that no `${...}` opens |
 | a regular expression of JavaScript, `/.../` | the same, and its own special characters, so that it matches itself |
 | CSS: a `<style>`, a `style` attribute | a plain value, a color, a size, a name, as it is; one with a quote, a parenthesis, `;`, `{`, `}`, `\`, `@`, `&`, `--`, `expression` or `-moz-binding` becomes `zCesiaz` |
-| a CSS string | its escapes: `\22 `, `\27 `, `\3c `... |
+| a CSS string | its escapes: `\22 `, `\27 `, `\3c `...; in a string that is a URL, that of an `@import` or inside an `image-set()` or `image()`, also what a URL gets: a scheme not allowed refused, its query as `%XX` |
 | an attribute's name, a tag's name | a plain name, never `on...`, `style` nor one of a URL's; a tag's name only digits, as in `<h{{level}}>`; else `zCesiaz` |
 
 `zCesiaz` and `about:invalid#zCesiaz` are what a refused value becomes: harmless where they land, and searched for, they
@@ -602,7 +603,9 @@ quotes, a refused name.
 
 Go's `html/template` escapes by place too, and Cesia's follows its design and its tests. It differs where the table
 says: Go refuses at `Execute` a template it can't follow, where Cesia refuses only the value; it lets a scheme be made
-across the template's text (above); it doesn't check the URLs inside a `srcdoc`, nor `tel:`. Jinja2 and Django escape
+across the template's text (above); it doesn't check the URLs inside a `srcdoc`, nor the values of an SVG animation
+(`<animate attributeName="href" values="javascript:...">`), nor `tel:`; and it takes every CSS string for a URL, so that `content: "{{t}}"` with
+`Open: 10:30` gives `#ZgotmplZ`, where Cesia checks only the strings that are URLs. Jinja2 and Django escape
 HTML only, the same in every place: with Jinja2 3.1.6 the page above gives
 `<a href="javascript:alert(1)" title=x onmouseover=alert(1)>`, two scripts that run.
 

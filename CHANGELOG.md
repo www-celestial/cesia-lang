@@ -263,7 +263,7 @@
 
 - `http.Template` escapes each value for the place where it lands, as Go's `html/template` does (Samuel, Saxena and
   Song, CCS 2011): the text, an attribute with or without quotes, a URL (`href`, `src`, `action`, `formaction`,
-  `srcset`, a meta refresh, a CSS `url()`...), a script or an `on...` attribute, a JavaScript string, template literal,
+  `srcset`, a meta refresh, an SVG animation's `values`, a CSS `url()`...), a script or an `on...` attribute, a JavaScript string, template literal,
   regular expression or comment, a style, a CSS string, an attribute's or a tag's name. The place of each `{{name}}` is
   found once per source, by reading it as a browser does (HTML's tokenizer, with its character references, its
   `<script>` escapes, JavaScript's strings and regular expressions, CSS's strings and `url()`), and kept: a page rendered
@@ -273,7 +273,8 @@
   compares every place with the old code). What changes was a hole: a URL whose scheme is not `http`, `https`,
   `mailto`, `tel` or none (`javascript:` in any case, with a tab, a line end or leading spaces, `data:`, `vbscript:`)
   becomes `about:invalid#zCesiaz`, also when the template's own text around the value completes the scheme
-  (`href="java{{x}}"`, `href="{{proto}}://..."`, which Go lets through); a value in a URL's query or fragment is
+  (`href="java{{x}}"`, `href="{{proto}}://..."`, which Go lets through), and in a CSS string that is a URL (that of an
+  `@import`, in an `image-set()` or `image()`); a value in a URL's query or fragment is
   percent-encoded (`tea & cake` gives `tea%20%26%20cake`); a value in a script is a JSON value (a text becomes a string in
   quotes, a number stays as it was), with `<`, `>` and `&` as `\u003c`...; inside a JavaScript or CSS string, their own
   escapes instead of HTML's, which a script never decodes; in an attribute without quotes, its spaces, `=` and `` ` ``

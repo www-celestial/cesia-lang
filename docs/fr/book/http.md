@@ -564,8 +564,8 @@ guillemets comme `&quot;` et `&#39;` : ce dont ont besoin le texte d'une page et
 
 Mais le texte n'est pas le seul endroit où tombe une valeur. Dans `href="{{link}}"`, un lien `javascript:alert(1)`
 s'exécute quand on clique, et il ne contient aucun de ces cinq caractères ; dans `title={{t}}`, sans guillemets, une
-espace termine l'attribut et `x onmouseover=alert(1)` en ajoute un ; dans un script, `<` n'est pas un danger, mais un
-guillemet ou une fin de ligne l'est. [http.Template] échappe chaque valeur pour la place où elle tombe (son *contexte*),
+espace termine l'attribut et `x onmouseover=alert(1)` en ajoute un ; dans un script, un guillemet ou une fin de ligne
+termine une chaîne, et `&lt;` n'y est pas relu comme `<` : les échappements de HTML y sont à la fois trop peu et faux. [http.Template] échappe chaque valeur pour la place où elle tombe (son *contexte*),
 comme le fait le `html/template` de Go, d'après le travail de Samuel, Saxena et Song (*Context-Sensitive
 Auto-Sanitization*, CCS 2011, voir les [Références](references.md#le-serveur-et-le-réseau)) :
 
@@ -583,12 +583,12 @@ http.Template("<p style=\"color: {{color}}\">", {color: "red; background: url(//
 | le texte, un `<title>`, un `<textarea>`, un commentaire | `&lt;`, `&gt;`, `&amp;`, `&quot;`, `&#39;`, comme les écrit [http.Escape] |
 | un attribut entre guillemets | pareil |
 | un attribut sans guillemets | pareil, et les octets qui le termineraient, une espace, une tabulation, une fin de ligne, `=`, `` ` ``, en `&#32;`, `&#9;`, `&#10;`, `&#61;`, `&#96;` ; une valeur vide en `""`, pour qu'elle ne prenne pas l'attribut suivant |
-| une URL : `href`, `src`, `action`, `formaction`, `poster`, `cite`, `data`, `background`, `srcset`, `xlink:href`, le `url=` d'un meta refresh, un `url(...)` de CSS, et tout attribut dont le nom contient `src`, `uri` ou `url` | là où s'écrit son scheme (le `https:` du début), seulement `http`, `https`, `mailto`, `tel`, ou aucun (une adresse relative) ; tout autre, `javascript:` dans n'importe quelle casse, avec une tabulation ou une fin de ligne dedans ou des espaces devant, `data:`, `vbscript:`, devient `about:invalid#zCesiaz`, une adresse qui n'ouvre et ne charge rien ; dans sa query ou son fragment (après `?` ou `#`), chaque octet sauf les lettres, les chiffres et `-._~` en `%XX` |
+| une URL : `href`, `src`, `action`, `formaction`, `poster`, `cite`, `data`, `background`, `srcset`, `imagesrcset`, `xlink:href`, le `url=` d'un meta refresh, les `values`, `from`, `to`, `by` d'une animation SVG, un `url(...)` de CSS, et tout attribut dont le nom contient `src`, `uri` ou `url` | là où s'écrit son scheme (le `https:` du début), seulement `http`, `https`, `mailto`, `tel`, ou aucun (une adresse relative) ; tout autre, `javascript:` dans n'importe quelle casse, avec une tabulation ou une fin de ligne dedans ou des espaces devant, `data:`, `vbscript:`, devient `about:invalid#zCesiaz`, une adresse qui n'ouvre et ne charge rien ; dans sa query ou son fragment (après `?` ou `#`), chaque octet sauf les lettres, les chiffres et `-._~` en `%XX` |
 | du JavaScript : un `<script>`, un `onclick` ou tout attribut `on...` | une valeur JSON : un texte une chaîne, un nombre un nombre, une liste un tableau, une map un objet, missing `null` ; `<`, `>`, `&` en `\u003c`, `\u003e`, `\u0026`, pour que rien dedans ne termine le script |
 | une chaîne de JavaScript, `"..."`, `'...'`, ou un template literal (une chaîne entre accents graves, `` `...` ``, où `${...}` insère du code) | ses échappements : `\u0022`, `\u0027`, `\\`, `\n`, `\u003c`... ; dans un template literal, `$`, `{` et `}` aussi, pour qu'aucun `${...}` ne s'ouvre |
 | une expression régulière de JavaScript, `/.../` | pareil, et ses propres caractères spéciaux, pour qu'elle se cherche elle-même |
 | du CSS : un `<style>`, un attribut `style` | une valeur simple, une couleur, une taille, un nom, telle quelle ; une valeur avec un guillemet, une parenthèse, `;`, `{`, `}`, `\`, `@`, `&`, `--`, `expression` ou `-moz-binding` devient `zCesiaz` |
-| une chaîne de CSS | ses échappements : `\22 `, `\27 `, `\3c `... |
+| une chaîne de CSS | ses échappements : `\22 `, `\27 `, `\3c `... ; dans une chaîne qui est une URL, celle d'un `@import` ou dans un `image-set()` ou un `image()`, aussi ce que reçoit une URL : un scheme non permis refusé, sa query en `%XX` |
 | le nom d'un attribut, le nom d'une balise | un nom simple, jamais `on...`, `style` ni celui d'une URL ; le nom d'une balise, seulement des chiffres, comme dans `<h{{level}}>` ; sinon `zCesiaz` |
 
 `zCesiaz` et `about:invalid#zCesiaz` sont ce que devient une valeur refusée : inoffensifs là où ils tombent, et si on les
@@ -635,7 +635,9 @@ script ne décode jamais), les espaces d'un attribut sans guillemets, un nom ref
 Le `html/template` de Go échappe aussi par place, et celui de Cesia suit son principe et ses tests. Il diffère là où le
 tableau le dit : Go refuse à `Execute` un template qu'il ne sait pas suivre, là où Cesia refuse seulement la valeur ; il
 laisse un scheme se former à travers le texte du template (plus haut) ; il ne vérifie ni les URL dans un `srcdoc`, ni
-`tel:`. Jinja2 et Django n'échappent que le HTML, de la même façon partout : avec Jinja2 3.1.6, la page plus haut donne
+les valeurs d'une animation SVG (`<animate attributeName="href" values="javascript:...">`), ni `tel:` ; et il prend toute chaîne de CSS pour une URL, si bien que
+`content: "{{t}}"` avec `Open: 10:30` donne `#ZgotmplZ`, là où Cesia ne vérifie que les chaînes qui sont des URL.
+Jinja2 et Django n'échappent que le HTML, de la même façon partout : avec Jinja2 3.1.6, la page plus haut donne
 `<a href="javascript:alert(1)" title=x onmouseover=alert(1)>`, deux scripts qui s'exécutent.
 
 ### Des requêtes d'un autre site

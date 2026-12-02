@@ -1496,7 +1496,7 @@ defn put(s, v)
     else if k == "js" jsValue(v, s)
     else if k == "jsstr" jsText(v, false)
     else if k == "css" cssValue(v)
-    else if k == "cssstr" cssText(v, false)
+    else if k == "cssstr" cssQuoted(v, s)
     else if k == "jstmpl" jsText(v, true)
     else if k == "jsre" jsRegexp(v, s)
     else if k == "jscmt" jsComment(v)
@@ -1563,28 +1563,43 @@ end
 controls = text.FromBytes([b for b in 0..32])   (* The bytes a browser skips at the start of a URL: C0 controls, space. *)
 
 defn urlOf(v, s)
-  (** A value in a URL: its scheme checked where it can still make one (with the template's text around it, s.Pre
-      and s.Post), escaped by its part (s.U): "start" and "open" (the scheme still open: "start" at its first value),
-      "path" (the scheme decided: as it is, the attribute escapes it), "query" (in the query or the fragment: each byte
-      but letters, digits and -._~ as %XX); s.Css for a url() of CSS, which takes no quote, space nor parenthesis. *)
-  u = s.U
-  if u == "start" or u == "open"
-    whole = "$(s.Pre)$v$(s.Post)"
-    if u == "start"
-      if not schemeOk(whole)
-        return refusedUrl
-      end
-    else
-      at = text.ByteFindAny(":/?#", 1, whole)
-      if value.IsSome(at) and text.Byte(at, whole) == 58
-        return refusedUrl
-      end
-    end
+  (** A value in a URL: its scheme checked where it can still make one (schemeHere), escaped by its part (s.U):
+      "start" and "open" (the scheme still open), "path" (the scheme decided: as it is, the attribute escapes it),
+      "query" (in the query or the fragment: each byte but letters, digits and -._~ as %XX); s.Css for a url() of CSS,
+      which takes no quote, space nor parenthesis. *)
+  if not schemeHere(v, s)
+    return refusedUrl
   end
-  if u == "query"
+  if s.U == "query"
     return percent(v, unreserved)
   end
   if s.Css percent(v, normal) else v end
+end
+
+defn schemeHere(v, s)
+  (** May a value stand where a URL's scheme is still open (s.U "start" at its first value, "open" after another),
+      with the template's text around it (s.Pre, s.Post)? At the start, its scheme must be allowed (schemeOk); after
+      another value, it may write no scheme at all: no : before a /, ? or #. Anywhere else, yes. *)
+  u = s.U
+  if u != "start" and u != "open"
+    return true
+  end
+  whole = "$(s.Pre)$v$(s.Post)"
+  if u == "start"
+    return schemeOk(whole)
+  end
+  at = text.ByteFindAny(":/?#", 1, whole)
+  value.IsMissing(at) or text.Byte(at, whole) != 58
+end
+
+defn cssQuoted(v, s)
+  (** A value in a string of CSS: the string's escapes. In a string that is a URL (of an @import, an image-set() or
+      an image(): s.U set), at its start a scheme not allowed is refused, and in its query or fragment each byte but
+      letters, digits and -._~ is written %XX, as in a url(). *)
+  if not schemeHere(v, s)
+    return refusedUrl
+  end
+  if s.U == "query" percent(v, unreserved) else cssText(v, false) end
 end
 
 (* The bytes a URL keeps as they are: those of RFC 3986 (unreserved), and its reserved ones but ', ( and ) too (normal,
@@ -1622,7 +1637,7 @@ defn srcsetOf(v, s)
   if u == "descriptor"
     return if value.IsMissing(text.ByteFindAny("0123456789.wxh ", 1, v, not = true)) v else refused end
   end
-  if u == "path" or u == "open"
+  if u == "path" or u == "query" or u == "open"
     at = text.ByteFindAny(":/?#", 1, "$(s.Pre)$v$(s.Post)")
     return if u == "open" and value.IsSome(at) and text.Byte(at, "$(s.Pre)$v$(s.Post)") == 58 refusedUrl else percent(v, inSrcset) end
   end
@@ -1849,7 +1864,7 @@ defn attrKind(name)
     "url"
   else if n == "style"
     "css"
-  else if n == "srcset"
+  else if n == "srcset" or n == "imagesrcset"
     "srcset"
   else if n == "srcdoc"
     "srcdoc"
@@ -1885,9 +1900,11 @@ rawElements = {script: "js", style: "css", textarea: "rcdata", title: "rcdata", 
    of the braces of the ${...} of template literals, X the escape of a script's text (<!-- and <script inside it),
    Js whether a script element is JavaScript and Tv its type as written, Dyn a value in that type, In the place inside
    the document of a srcdoc, Name the attribute's name as read, NameSlot a value in it, Class inside the [...] of a
-   regular expression, Skip a \ at the end of a text, which escapes the next byte. *)
+   regular expression, Skip a \ at the end of a text, which escapes the next byte, Tag the name of the tag being read,
+   Imp inside an @import of CSS (up to its ; or a brace), Set the depth of the parentheses of an image-set() or image()
+   of CSS (0 outside): there a string of CSS is a URL. *)
 begin = {S: "text", E: "", A: "", D: "", Fresh: false, U: "", P: "", Sub: "", J: "re", B: [], X: "", Js: true, Tv: "", Dyn: false, In: missing,
-  Name: "", NameSlot: false, Class: false, Skip: false}
+  Name: "", NameSlot: false, Class: false, Skip: false, Tag: "", Imp: false, Set: 0}
 
 (* A slot: the name of its value, the text it came from, its kind, the quotes it is inside (q, u, innermost first),
    and what its kind needs: U the part of a URL, Pre and Post the template's text around it in that URL or name, Css
@@ -1965,7 +1982,7 @@ defn patched(s, after, final)
     head = if "q" in s.D or "u" in s.D decodeHtml(text.ByteSlice(1, list.Min([12, text.ByteLength(after)]), after)) else after end
     out.PadR = (after == "" and not final) or (head != "" and value.IsSome(text.ByteFindAny("$(ident).", 1, text.ByteSlice(1, 1, head))))
   end
-  if (s.K == "url" or s.K == "name" or s.K == "srcset") and after != ""
+  if (s.K == "url" or s.K == "name" or s.K == "srcset" or s.K == "cssstr") and after != ""
     own = after
     if value.Len(s.D) > 0
       quote = s.D[1]
@@ -2063,6 +2080,13 @@ defn placed(c, before, afterSlot)
     s.K = "css"
   else if st == "cssdq" or st == "csssq"
     s.K = "cssstr"
+    s.U = c.U
+    s.Pre = if c.U == "start" or c.U == "open" c.P else "" end
+    s.Css = true
+    if c.U == "start" or c.U == "open"
+      out.U = "open"
+      out.P = ""
+    end
   else if st == "cssblock" or st == "cssline"
     s.K = "csscmt"
   else
@@ -2111,6 +2135,8 @@ defn valueStart(c, quote)
   out.J = "re"
   out.B = []
   out.Skip = false
+  out.Imp = false
+  out.Set = 0
   if a == "srcdoc"
     out.In = begin
   end
@@ -2172,6 +2198,7 @@ defn inValue(c, s, i, n)
   done.S = "tag"
   done.E = out.E
   done.Js = out.Js
+  done.Tag = out.Tag
   {C: done, I: if c.D == " " stop else stop + 1 end}
 end
 
@@ -2507,18 +2534,19 @@ end
 
 defn cssStep(c, t, i, n)
   (** One step of CSS outside a string, as Go's tCSS: a url( or src( starts a URL, a quote a string, /* or // a
-      comment. *)
+      comment. A string is a URL in an @import and in an image-set() or image(): its scheme is checked there, as in
+      a url(); elsewhere (content, font-family...) it is text. *)
   k = i
+  out = c
   while k <= n
-    at = text.ByteFindAny("(\"'/", k, t)
+    at = text.ByteFindAny("(\"'/)@;{}", k, t)
     if value.IsMissing(at) or at > n
-      return {C: c, I: n + 1}
+      return {C: out, I: n + 1}
     end
     b = text.Byte(at, t)
-    out = c
     if b == 40
-      head = text.Lower(text.Trim(text.ByteSlice(i, at - 1, t)))
-      if text.EndsWith("url", head) or text.EndsWith("src", head)
+      fn = cssFunction(text.ByteSlice(list.Max([k, at - 64]), at - 1, t))
+      if fn == "url" or fn == "src"
         j = text.ByteFindAny(spaces, at + 1, t, not = true)
         q = if value.IsSome(j) and j <= n text.Byte(j, t) else 0 end
         out.S = if q == 34 "cssdqurl" else if q == 39 "csssqurl" else "cssurl" end
@@ -2526,6 +2554,24 @@ defn cssStep(c, t, i, n)
         out.P = ""
         return {C: out, I: if q == 34 or q == 39 j + 1 else at + 1 end}
       end
+      if out.Set > 0 or fn == "image-set" or fn == "-webkit-image-set" or fn == "image"
+        out.Set += 1
+      end
+      k = at + 1
+    else if b == 41
+      if out.Set > 0
+        out.Set -= 1
+      end
+      k = at + 1
+    else if b == 64
+      (* an at-rule: its name read as a browser does, escapes decoded (@\69mport is an @import) *)
+      if text.StartsWith("import", text.Lower(decodeCss(text.ByteSlice(at + 1, list.Min([at + 48, n]), t))))
+        out.Imp = true
+      end
+      k = at + 1
+    else if b == 59 or b == 123 or b == 125
+      out.Imp = false
+      out.Set = 0
       k = at + 1
     else if b == 47
       next = if at + 1 <= n text.Byte(at + 1, t) else 0 end
@@ -2536,11 +2582,27 @@ defn cssStep(c, t, i, n)
       k = at + 1
     else
       out.S = if b == 34 "cssdq" else "csssq" end
+      out.U = if out.Imp or out.Set > 0 "start" else "" end
+      out.P = ""
       return {C: out, I: at + 1}
     end
   end
-  {C: c, I: n + 1}
+  {C: out, I: n + 1}
 end
+
+defn cssFunction(before)
+  (** The name of the function of CSS whose ( comes after the text before: its last name, CSS's escapes decoded
+      (u\72l( is a url( to a browser), in small letters, the spaces before the ( skipped as Go's endsWithCSSKeyword
+      does; "" when before ends with no name. *)
+  head = text.Lower(decodeCss(text.Trim(before)))
+  k = text.ByteLength(head)
+  while k >= 1 and isCssName(text.Byte(k, head))
+    k -= 1
+  end
+  text.ByteSlice(k + 1, text.ByteLength(head), head)
+end
+
+isCssName(b) = (b >= 97 and b <= 122) or (b >= 48 and b <= 57) or b == 45 or b == 95 or b >= 128   (* A byte of a name of CSS, in small letters. *)
 
 defn cssString(c, t, i, n)
   (** One step in a string of CSS or a url(...): up to its end, a \ skipping a byte; in a URL, its parts read from
@@ -2553,7 +2615,7 @@ defn cssString(c, t, i, n)
     out.Skip = false
     k = i + 1
   end
-  isUrl = st == "cssdqurl" or st == "csssqurl" or st == "cssurl"
+  isUrl = st == "cssdqurl" or st == "csssqurl" or st == "cssurl" or c.U != ""
   while k <= n
     at = text.ByteFindAny(ends, k, t)
     if value.IsMissing(at) or at > n
@@ -2692,6 +2754,7 @@ defn markup(c, s, i, n)
     end
     out.S = "tag"
     out.E = ""
+    out.Tag = ""
     return {C: out, I: at}
   end
   if st == "htmlcmt"
@@ -2727,7 +2790,7 @@ defn markup(c, s, i, n)
       return {C: out, I: n + 1}
     end
     out.S = "aftername"
-    out.A = kindFor(out.Name, c.E)
+    out.A = kindFor(out.Name, c.E, c.Tag)
     return {C: out, I: stop}
   end
   if st == "attrname"
@@ -2737,7 +2800,7 @@ defn markup(c, s, i, n)
       return {C: out, I: n + 1}
     end
     out.S = "aftername"
-    out.A = if c.NameSlot "" else kindFor(out.Name, c.E) end
+    out.A = if c.NameSlot "" else kindFor(out.Name, c.E, c.Tag) end
     return {C: out, I: stop}
   end
   if st == "aftername"
@@ -2764,12 +2827,15 @@ defn markup(c, s, i, n)
   {C: valueStart(c, " "), I: at}
 end
 
-defn kindFor(name, element)
-  (** The kind of an attribute of an element: a script's type and a meta's content have their own. *)
+defn kindFor(name, element, tag)
+  (** The kind of an attribute of an element: a script's type and a meta's content have their own; the values of an
+      animation of SVG (animate, set: values, from, to, by) are URLs, as one can set an href to javascript:. *)
   if element == "script" and name == "type"
     "scripttype"
   else if element == "meta" and name == "content"
     "metacontent"
+  else if tag in ["animate", "set", "animatemotion", "animatetransform"] and name in ["values", "from", "to", "by"]
+    "url"
   else
     k = attrKind(name)
     if k == "unsafe" "" else k end
@@ -2820,6 +2886,7 @@ defn htmlText(c, s, i, n)
       if isAlpha(b2)
         stop = text.ByteFindAny("$(spaces)/>", at + 2, s)
         out.E = ""
+        out.Tag = ""
         out.S = if value.IsMissing(stop) "tagname" else "tag" end
         return {C: out, I: if value.IsMissing(stop) n + 1 else stop end}
       end
@@ -2833,6 +2900,9 @@ defn htmlText(c, s, i, n)
       stop = text.ByteFindAny("$(spaces)/>", at + 1, s)
       name = text.Lower(text.ByteSlice(at + 1, if value.IsMissing(stop) n else stop - 1 end, s))
       out.E = if dict.Has(name, rawElements) or name == "meta" name else "" end
+      out.Tag = name
+      out.Imp = false
+      out.Set = 0
       out.Js = true
       out.S = if value.IsMissing(stop) "tagname" else "tag" end
       return {C: out, I: if value.IsMissing(stop) n + 1 else stop end}

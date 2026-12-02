@@ -7,7 +7,9 @@ use std/text
 
 (* A page of 20 invoices with http.Template, the time of one page in microseconds: the median of 21 rounds of 500
    pages. A row's template, rendered for each invoice, its link, number, client, total and state escaped where each
-   lands (an href, the text, a class). template.go (Go's html/template) and template.py (Jinja2) render the same page. *)
+   lands (an href, the text, a class). template.go (Go's html/template) and template.py (Jinja2) render the same page.
+   Then the first use of a source, which Template reads once to place its values: a row whose source is new each time,
+   and a whole page of 5 KB with 24 values in every kind of place. *)
 row = "<tr><td><a href=\"/invoices/{{id}}\">{{number}}</a></td><td>{{client}}</td><td class=\"n\">{{total}}</td><td><span class=\"{{state}}\">{{label}}</span></td></tr>"
 rows = [{id: "$(1000 + k)", number: "F-2026-$k", client: if math.Mod(k, 3) == 0 "O'Brien & Sons" else "Client $k" end, total: "$(k * 17).50",
   state: if math.Mod(k, 2) == 0 "paid" else "due" end, label: if math.Mod(k, 2) == 0 "Paid" else "Due" end} for k in 1..20]
@@ -24,3 +26,31 @@ for round in 1..21
   times = list.Append((sys.Now() - t0) / 500 * 1000000, times)
 end
 io.Print("template: $(math.Round(list.Sort(times)[11] * 10) / 10) us a page, $(text.ByteLength(page())) bytes")
+firsts = []
+for round in 1..21
+  t0 = sys.Now()
+  for k in 1..200
+    _ = http.Template("$row<!-- $round $k -->", rows[1])
+  end
+  firsts = list.Append((sys.Now() - t0) / 200 * 1000000, firsts)
+end
+io.Print("first use of a row's source: $(math.Round(list.Sort(firsts)[11] * 10) / 10) us")
+
+big = text.Join("", ["<!doctype html><html lang=\"{{lang}}\"><head><meta charset=\"utf-8\"><title>{{title}} - Shop</title>",
+  "<meta name=\"description\" content=\"{{about}}\"><link rel=\"canonical\" href=\"{{url}}\">",
+  "<style>body { color: {{ink}}; } .brand { background: url('/img/{{logo}}.png'); }</style></head><body>",
+  "<nav><a href=\"/\">Home</a> <a href=\"/invoices?page={{page}}\">Invoices</a> <a href=\"{{profile}}\" title={{name}}>{{name}}</a></nav>",
+  "<form action=\"/search\" method=get><input name=q value=\"{{q}}\" placeholder=\"{{hint}}\"><button>Find</button></form>",
+  text.Repeat(40, "<p class=\"row\">A line of the page that holds no value, as most of a page is.</p>\n"),
+  "<img src=\"/img/{{photo}}.jpg\" srcset=\"/img/{{photo}}@2x.jpg 2x\" alt=\"{{name}}\">",
+  "<button onclick=\"pay({{id}}, '{{ref}}')\">Pay</button><p style=\"width: {{width}}\">{{note}}</p>",
+  "<script>const state = {{state}}; const user = \"{{name}}\";</script></body></html>"])
+bigs = []
+for round in 1..11
+  t0 = sys.Now()
+  for k in 1..20
+    _ = http.Template("$big<!-- $round $k -->", {lang: "en", title: "Invoices"})
+  end
+  bigs = list.Append((sys.Now() - t0) / 20 * 1000000, bigs)
+end
+io.Print("first use of a page's source ($(text.ByteLength(big)) bytes): $(math.Round(list.Sort(bigs)[6] * 10) / 10) us")
