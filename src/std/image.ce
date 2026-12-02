@@ -372,12 +372,13 @@ defn Encode(format, img, quality = missing, effort = missing, lossless = false, 
       AVIF 50, JPEG XL 75; a quality makes a PNG of a palette); effort from 1 (fastest) to 10 (smallest file), on every
       format, the encoder's own default if missing; lossless for WebP, AVIF and JPEG XL. keep lists the metadata that
       stays: "profile" (the ICC colour profile) by default, and "exif", "gps", "xmp", "iptc": a file keeps no camera,
-      no date and no place unless asked, and Exif keeps its GPS position only with "gps" too. JPEG has no alpha: a clear
+      no date and no place unless asked, and Exif and XMP keep their GPS position only with "gps" too. JPEG has no alpha: a clear
       image is laid on background first. An animation stays one as GIF and WebP.
 
         logo = New(64, 64, "#3366cc")
         Encode("png", logo) then result.MapOk(Type) --> result.Ok("png")
         Encode("webp", logo, quality = 80, effort = 10) then result.MapOk(Type) --> result.Ok("webp")
+        Encode("avif", logo, quality = 60) then result.MapOk(Type) --> result.Ok("avif")
         Encode("heic", logo) then result.MapErr(it.Code) --> result.Err("format") *)
   needImage("Encode", img)
   needIn("Encode", "format", format, list.Concat(writable, ["heic"]))
