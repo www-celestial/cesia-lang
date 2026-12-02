@@ -234,7 +234,7 @@ and debug = {
   mutable test : ctx -> int -> string -> (bool, string) result;
       (** is a condition true at a site, or the error it gives: set by [Eval] *)
   mutable scope : int list;  (** the modules of the code run at the prompt, the last first *)
-  mutable typed_uses : (string * string) list;  (** the uses written at the prompt: alias and path *)
+  mutable typed_uses : (string * (string * string)) list;  (** the uses written at the prompt: alias, path and braces *)
   mutable main : string;  (** the path of the main file *)
   made : (string, t) Hashtbl.t;  (** code run in frames, made once as a function of their variables *)
   defined : (string, proto) Hashtbl.t;  (** the last function defined at the prompt under each name, for [Eval] *)

@@ -1,0 +1,4 @@
+import-renamed-gone.ce:4:5: Name "Rect" doesn't exist.
+  4 | r = Rect(1, 2)
+    |     ^
+exit 1

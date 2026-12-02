@@ -1,0 +1,27 @@
+(** Structs, methods, an interface, functions and values, for the tests of imports by name. *)
+
+struct Point { X, Y }   (** A point of the plane. *)
+
+Point.Of(d) = Point(d.X, d.Y)   (** The point of a dictionary with X and Y. *)
+
+(p Point) Sum() = p.X + p.Y   (** Its two coordinates added. *)
+
+interface Shape { Area() }   (** Something with an area. *)
+
+struct Rect { W, H }   (** A rectangle. *)
+
+(r Rect) Area() = r.W * r.H   (** Its area. *)
+
+Rect.Square(side) = Rect(side, side)   (** A square, as a rectangle. *)
+
+Total(s Shape) = s.Area()   (** The area of a shape. *)
+
+Twice(x) = 2 * x   (** Twice a number. *)
+
+Text(s) = "<$s>"   (** A label: its text between < and >. *)
+
+Unit = 1   (** One. *)
+
+Other() = 7   (** A name no test imports, read through the package. *)
+
+hidden() = 0

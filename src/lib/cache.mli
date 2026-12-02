@@ -24,8 +24,8 @@ val slot : key:string -> nesting:int -> fixed:(string -> bool) -> (string * stri
     another run. [used] is the module of each use of its files, in order; [package] the modules of a module's package. *)
 type place = { first : int; count : int; natives : int option; used : int array; package : int -> int array }
 
-(** What a use of a file says: the path, the alias, its place, and the names the file reads from it. *)
-type use = { upath : string; ualias : string; upos : Pos.t; unames : string list }
+(** What a use of a file says: the path, the alias, its place, the names the file reads from it, and those its braces list. *)
+type use = { upath : string; ualias : string; upos : Pos.t; unames : string list; uimports : string list }
 
 (** An entry that matches its slot, its uses read. *)
 type saved

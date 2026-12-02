@@ -1,0 +1,4 @@
+(* A name imported with as has only its new name: the old one names nothing here. *)
+use tests/lang/mods/figures {Rect as Box}
+
+r = Rect(1, 2)

@@ -1,0 +1,4 @@
+(* A method belongs to its struct's package: an imported struct takes none here. *)
+use tests/lang/mods/figures {Point}
+
+(p Point) Double() = 2 * p.X

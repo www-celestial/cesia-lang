@@ -1,0 +1,4 @@
+(* A parameter can't take the name of an import. *)
+use tests/lang/mods/figures {Rect as Box}
+
+f(Box) = Box

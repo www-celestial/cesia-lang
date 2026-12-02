@@ -1,0 +1,4 @@
+(* A struct of the file can't take the name of an import. *)
+use tests/lang/mods/figures {Point}
+
+struct Point { A }

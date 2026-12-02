@@ -1,0 +1,5 @@
+import-missing.ce:2:5: Module "figures" has no name "Pointe".
+  2 | use tests/lang/mods/figures {Pointe}
+    |     ^
+  Did you mean Point?
+exit 1

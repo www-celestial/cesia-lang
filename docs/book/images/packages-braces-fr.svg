@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="366" viewBox="0 0 840 366">
+<title>Ce qu&#x27;écrit un fichier avec des accolades, à côté de ce que Cesia lit : chaque nom importé comme son nom qualifié, le même programme</title>
+<style>
+text{font-family:system-ui, sans-serif;font-size:13px;fill:#1f2328}
+.c{font-family:ui-monospace, Menlo, Consolas, monospace;font-size:13px}
+.h{font-weight:600}
+.s{fill:#57606a}
+.k{fill:#3a5ad9;font-weight:600}
+</style>
+<rect width="840" height="366" fill="#fff"/>
+<text class="h" x="16" y="26">ce que le fichier écrit</text>
+<text class="s" x="16" y="44">les noms des accolades, écrits seuls</text>
+<text class="h" x="450" y="26">ce que Cesia lit</text>
+<text class="s" x="450" y="44">chacun avec son package : le même arbre</text>
+<text class="c" x="16" y="84">use std/check {<tspan class="k">Date as Day, Int, Record, Text</tspan>}</text>
+<text class="c" x="450" y="84">use std/check</text>
+<line x1="384.8" y1="80" x2="436" y2="80" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="3 3"/><polygon fill="#8c959f" points="442,80 434,76 434,84"/>
+<text class="c" x="16" y="118">use std/result {<tspan class="k">Err, Ok</tspan>}</text>
+<text class="c" x="450" y="118">use std/result</text>
+<line x1="213.2" y1="114" x2="436" y2="114" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="3 3"/><polygon fill="#8c959f" points="442,114 434,110 434,118"/>
+<text class="c" x="16" y="152"><tspan class="k">Record</tspan>({Client: <tspan class="k">Text</tspan>(1, 120)})</text>
+<text class="c" x="450" y="152"><tspan class="k">check.</tspan>Record({Client: <tspan class="k">check.</tspan>Text(1, 120)})</text>
+<line x1="260.0" y1="148" x2="436" y2="148" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="3 3"/><polygon fill="#8c959f" points="442,148 434,144 434,152"/>
+<text class="c" x="16" y="186"><tspan class="k">Day</tspan>()</text>
+<text class="c" x="450" y="186"><tspan class="k">check.</tspan>Date()</text>
+<line x1="65.0" y1="182" x2="436" y2="182" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="3 3"/><polygon fill="#8c959f" points="442,182 434,178 434,186"/>
+<text class="c" x="16" y="220"><tspan class="k">Ok</tspan>(i) -&gt; i.Client</text>
+<text class="c" x="450" y="220"><tspan class="k">result.</tspan>Ok(i) -&gt; i.Client</text>
+<line x1="158.6" y1="216" x2="436" y2="216" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="3 3"/><polygon fill="#8c959f" points="442,216 434,212 434,220"/>
+<text class="c" x="16" y="254">check.Read(Invoice, body)</text>
+<text class="c" x="450" y="254">check.Read(Invoice, body)</text>
+<line x1="221.0" y1="250" x2="436" y2="250" stroke="#8c959f" stroke-width="1.2" stroke-dasharray="3 3"/><polygon fill="#8c959f" points="442,250 434,246 434,254"/>
+<text class="s" x="450" y="272">absent des accolades : tel quel</text>
+<line x1="16" y1="298" x2="824" y2="298" stroke="#d0d7de"/>
+<text class="s" x="16" y="318">Le parser écrit la colonne de droite. Les vérifications, le compilateur et le JIT reçoivent ce programme,</text>
+<text class="s" x="16" y="336">si bien qu&#x27;un nom importé ne coûte rien quand le programme tourne.</text>
+</svg>

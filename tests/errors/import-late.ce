@@ -1,0 +1,4 @@
+(* A use that names what it imports comes before the code: its names are read alone from the top. *)
+use std/io
+io.Print(1)
+use tests/lang/mods/figures {Point}

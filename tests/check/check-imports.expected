@@ -1,0 +1,10 @@
+imports.ce:3:15: warning: Lower is imported and never read.
+  3 | use std/text {Lower, Upper as Up}
+    |               ^^^^^
+  Take it out of the braces of its use.
+imports.ce:6:3: warning: Box is imported and never read.
+  6 |   Rect as Box,
+    |   ^^^^
+  Take it out of the braces of its use.
+check: 0 errors, 2 warnings, in 1 file.
+exit 0

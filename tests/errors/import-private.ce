@@ -1,0 +1,2 @@
+(* A small name is private to its package: no file imports it. *)
+use tests/lang/mods/figures {hidden}

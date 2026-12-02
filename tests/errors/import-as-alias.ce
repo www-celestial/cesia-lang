@@ -1,0 +1,3 @@
+(* An import can't take the name of a package the file uses. *)
+use std/io as Io
+use tests/lang/mods/figures {Point as Io}

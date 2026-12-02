@@ -1,0 +1,4 @@
+import-qualified-pattern.ce:5:3: figures.Point is imported by its use: write Point.
+  5 |   figures.Point(a, b) -> a
+    |   ^
+exit 1

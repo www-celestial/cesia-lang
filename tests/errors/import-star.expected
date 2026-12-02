@@ -1,0 +1,4 @@
+import-star.ce:2:30: Expected a name, found *.
+  2 | use tests/lang/mods/figures {*}
+    |                              ^
+exit 1

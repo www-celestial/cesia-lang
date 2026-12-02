@@ -1,0 +1,5 @@
+import-clash.ce:3:29: "Rect" already names tests/lang/mods/figures.Rect, at line 2.
+  3 | use tests/lang/mods/shapes {Rect}
+    |                             ^
+  Give one of them another name with as.
+exit 1

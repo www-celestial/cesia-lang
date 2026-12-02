@@ -45,12 +45,14 @@ and node =
   | Set of { root : name; path : step array; value : expr }  (** write to a path *)
   | Destructure of pat * expr
   | Match of { subject : expr; arms : arm array }
-  | Use of { upath : string; ualias : string }
+  | Use of { upath : string; ualias : string; unamed : import list  (** use x {A, B as C}: names of x written alone *) }
   | Interface of iface  (** at the top of a file *)
   | Question of expr  (** e? *)
   | Bang of expr  (** e!: the value of an Ok, and an Err is a bug *)
   | Hook of hook  (** debugger hook: only exists with --debugger *)
 
+(** C of use x {B as C}: the code's C is x.B, as the parser writes it; read once the code names it. *)
+and import = { local : string; orig : string; ipos : pos; mutable read : bool }
 and hook = { mutable live : Bytes.t  (** per variable: surely assigned before this statement *) }
 and index = All | Ix of expr
 and arm = { pt : pat; guard : expr option; abody : expr }

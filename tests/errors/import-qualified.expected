@@ -1,0 +1,4 @@
+import-qualified.ce:4:5: figures.Point is imported by its use: write Point.
+  4 | p = figures.Point(1, 2)
+    |     ^
+exit 1

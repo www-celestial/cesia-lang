@@ -20,6 +20,9 @@ val file :
   lookup:(string -> Ast.binding option) ->
   spaces:(string * (string -> Ast.binding option)) list -> Ast.func -> Ast.layout
 
+(** The kinds a type names whatever the file defines or imports: Int, Float, Number, Bool, Text, Array, Dict, Function. *)
+val kinds : string list
+
 (** The fields of a constructor, which is how a struct looks once parsed, or [None] for another function. *)
 val struct_fields : Ast.func -> (string * Ast.expr) array option
 

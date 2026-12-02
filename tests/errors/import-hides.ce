@@ -1,0 +1,4 @@
+(* A name the file imports can't be given a value: Point would name two things. *)
+use tests/lang/mods/figures {Point}
+
+Point = 3

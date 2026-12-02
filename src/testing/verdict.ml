@@ -63,7 +63,7 @@ let rec is_literal (e : expr) =
 let is_test = Testing.is_test
 
 let rewrite (fn : func) =
-  let aliases = Array.to_list (Lazy.force fn.body) |> List.filter_map (fun (e : expr) -> match e.e with Use { upath; ualias } -> Some (ualias, upath) | _ -> None) in
+  let aliases = Array.to_list (Lazy.force fn.body) |> List.filter_map (fun (e : expr) -> match e.e with Use { upath; ualias; _ } -> Some (ualias, upath) | _ -> None) in
   let is_alias (e : expr) = match e.e with Var { text; _ } -> List.mem_assoc text aliases | _ -> false in
   (* pkg.Name, where pkg is the alias of a use of std/pkg. *)
   let names upath name (e : expr) =

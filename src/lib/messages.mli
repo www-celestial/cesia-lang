@@ -220,6 +220,14 @@ val not_installed : string -> t
 (** [use_dep upath]: [use deps/x/y], with no package. *)
 val use_dep : string -> t
 val no_name : string -> string -> t
+
+(** use x {B as C}: B missing (with a near name), x.B written, braces after code, C given a value, B as c, C never read. *)
+val import_missing : string -> string -> string option -> t
+val import_qualified : string -> string -> string -> t
+val import_late : t
+val import_hides : string -> string -> int -> t
+val import_capital : string -> string -> t
+val import_unread : string -> t
 val exit_code : string -> t
 val denied : string -> string option -> t
 

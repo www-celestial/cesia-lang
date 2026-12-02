@@ -1,0 +1,4 @@
+(* In a type too, an imported name is written alone. *)
+use tests/lang/mods/figures {Point}
+
+f(p figures.Point) = p.X

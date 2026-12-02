@@ -1,0 +1,4 @@
+import-hides.ce:4:1: Point is imported from tests/lang/mods/figures at line 2: choose another name here.
+  4 | Point = 3
+    | ^
+exit 1

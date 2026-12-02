@@ -101,7 +101,8 @@ let reads ctx a =
     Value.ok w (records w [| "Name"; "Line"; "Column" |] (List.map row found))
 
 (* The tree of a source with every position the same, so that two sources that differ only by their spaces, line ends and
-   comments give equal trees: what cesia fmt checks before it writes a file. *)
+   comments give equal trees: what cesia fmt checks before it writes a file. An imported name is in the tree as its
+   qualified form, the list of a use's braces left out: use x {B} then B is use x then x.B. *)
 let tree w src =
   let rec flat (tk : Lexer.token) =
     let t = match tk.t with TEXT parts -> Lexer.TEXT (List.map (function Lexer.Code c -> Lexer.Code (Array.map flat c) | p -> p) parts) | t -> t in
@@ -110,7 +111,8 @@ let tree w src =
   let toks = Lexer.tokens ~file:"" ~nesting:w.limits.nesting src in
   (* A source that doesn't read says where, while its tokens still have their places. *)
   ignore (Parser.program ~file:"" ~nesting:w.limits.nesting toks);
-  Parser.program ~file:"" ~nesting:w.limits.nesting (Array.map flat toks)
+  let fn = Parser.program ~file:"" ~nesting:w.limits.nesting (Array.map flat toks) in
+  Array.map (fun (e : Ast.expr) -> match e.e with Use u -> { e with e = Use { u with unamed = [] } } | _ -> e) (Lazy.force fn.body)
 
 let same_tree ctx a =
   let w = ctx.w in

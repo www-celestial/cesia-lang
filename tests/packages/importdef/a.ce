@@ -1,0 +1,4 @@
+(** A file that imports Point while another file of its package defines one. *)
+use tests/lang/mods/figures {Point}
+
+Made = Point(1, 2)   (** A point. *)

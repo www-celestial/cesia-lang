@@ -98,6 +98,19 @@
 
 ### Language
 
+- Imports by name: `use PATH {Name, Name as Other}` lists names of a package that the file then writes alone, each the
+  sugar of its qualified name: with `use std/check {Record, Text}`, `Record(...)` is `check.Record(...)`, in code, in
+  patterns, in types and in the holes of texts; `B as C` in the braces gives a name another, as when two packages give
+  one. The parser writes the qualified name in its place, so the checks, the compiler, the JIT and the cache of packages
+  get the program they got before, and an import costs nothing when the program runs; `cesia.SameTree` reads the two
+  forms as one program. A file has one spelling per name: the qualified form of a name its braces list is refused when it
+  loads, and so are a name the package lacks (the message names the nearest one it has), a private name, a name after
+  `as` without a capital, two imports or an import and a use that give one name, an import and a name the file or another
+  file of its package gives a value to, and braces after the first line of code. No `{*}`: a name added to a package would
+  break the files that took all of it. `cesia check` warns of an imported name the file never reads; `cesia fmt` sorts
+  the names of the braces by the name each takes from its package, keeps each `as`, and wraps them at 120 columns;
+  `cesia.Definitions` gives each import, `Kind: "import"`, which Cemacs's completion reads. Every `use x` and
+  `use x as y` reads and runs as before. The chapter Packages tells it in « Names one by one », in English and in French.
 - An `if` with nothing before its `else` is an error when the file loads, which says to write the value in parentheses or
   on a line of its own: a value that starts with a minus sign right after the condition was read as part of it, so that
   `if x < 0 -1 else 0 end` meant `if x < 0 - 1 (nothing) else 0 end`, and gave `missing` where -1 was meant, with no
