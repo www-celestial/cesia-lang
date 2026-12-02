@@ -157,6 +157,9 @@ let installed = folder_of
 let lock_file = "cesia.lock"
 let fingerprint src = "blake2:" ^ Digest.BLAKE256.to_hex (Digest.BLAKE256.string src)
 
+(* a file's, read by chunks as it is hashed: none of its bytes kept *)
+let fingerprint_file path = "blake2:" ^ Digest.BLAKE256.to_hex (Digest.BLAKE256.file path)
+
 (* The files of every table of a root's cesia.lock, read once: "std/csv/csv.ce blake2:...", the path from the root. A lock
    that doesn't read holds nothing, so that each file says it isn't installed. *)
 let known_locks = Hashtbl.create 4
@@ -201,7 +204,8 @@ let read_once root =
 let lock root = fst (read_once root)
 let label root folder = Hashtbl.find_opt (snd (read_once root)) folder
 
-let unchanged root path src =
+(* [print ()]: the file's fingerprint, asked only of a file of std/ or deps/ that cesia.lock holds *)
+let unchanged_as root path print =
   match installed root path with
   | None -> None
   | Some folder ->
@@ -209,10 +213,13 @@ let unchanged root path src =
     let path = absolute path in
     let from_root p = String.sub p (String.length root + 1) (String.length p - String.length root - 1) in
     match Hashtbl.find_opt lock path with
-    | Some print when String.equal print (fingerprint src) -> None
+    | Some locked when String.equal locked (print ()) -> None
     | Some _ -> Some (Messages.changed_by_hand (from_root path))
     | None ->
       let inside = Filename.concat root folder ^ "/" in
       if Hashtbl.fold (fun p _ seen -> seen || String.starts_with ~prefix:inside p) lock false then
         Some (Messages.changed_by_hand (from_root path))
       else Some (Messages.not_installed folder)
+
+let unchanged root path src = unchanged_as root path (fun () -> fingerprint src)
+let unchanged_print root path print = unchanged_as root path (fun () -> print)

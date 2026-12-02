@@ -54,6 +54,10 @@ val shown : string -> string
 (** [blake2:] and the 64 hexadecimal digits of the BLAKE2b-256 of a text: what cesia.lock keeps of a file. *)
 val fingerprint : string -> string
 
+(** The same of a file, read by chunks as it is hashed, none of its bytes kept: an engine's, megabytes that only the
+    fingerprint reads. *)
+val fingerprint_file : string -> string
+
 (** The fingerprints that the cesia.lock of a root gives the files of its std/ and deps/, by absolute path; none without one.
     Read once per root. *)
 val lock : string -> (string, string) Hashtbl.t
@@ -65,6 +69,9 @@ val label : string -> string -> string option
 (** Why a file of std/ or deps/ isn't as installed, from its text: changed by hand, or not installed; [None] when it is, or
     when it is a file of the project itself. *)
 val unchanged : string -> string -> string -> Messages.t option
+
+(** The same from the file's fingerprint, made once by the caller ([fingerprint_file]). *)
+val unchanged_print : string -> string -> string -> Messages.t option
 
 (** [installed root path]: the folder of std/ or deps/ that holds a file, from the root ([std/csv],
     [deps/someone/geometry], [deps/gitlab.com/x/y]), or [None] for a file of the project itself. *)

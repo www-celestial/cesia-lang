@@ -436,6 +436,11 @@
 
 ### Speed
 
+- A native package's engine is read once, by chunks, as its fingerprint is checked against `cesia.lock` (BLAKE2b-256 of
+  the file, the same as before), and never copied into the heap: it was read whole into a string, then hashed, before
+  the runtime mapped the file itself. A program's first call of Cepheus' engine (5.3 MB) takes 22.3 ms instead of 32.8
+  (-32 %) and its peak resident memory is 15.2 MB instead of 20.1 (medians of 21 rounds alternated on two cores of their
+  own, p < 0.001).
 - `cesia fmt`, `cesia check`, `cesia lsp`, `cesia pkg` and `cesia upgrade` keep their program in the cache of loaded
   packages, as `cesia run` keeps a program, under a key that no path can be: each was read from its source at every run.
   `cesia fmt --check` of a small file runs 5.7 million instructions instead of 10.1, and takes 3.56 ms of the processor

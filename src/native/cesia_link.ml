@@ -79,9 +79,10 @@ let link ctx ~label ~folder ~path (p : Package.native) =
     let found = if Package.is_dir dir then List.filter_map tag (List.sort compare (Array.to_list (Sys.readdir dir))) else [] in
     fail (Messages.engine_missing folder (!Engines.suffix ()) found)
   end;
-  let src = In_channel.with_open_bin path In_channel.input_all in
-  Option.iter fail (Package.unchanged ctx.w.root path src);
-  let print = Package.fingerprint src in
+  (* the file read once, by chunks, as it is hashed: the fingerprint that cesia.lock checks is the one kept, and none of
+     the engine's megabytes is copied into the heap (Cesia_sys.Plugin.load maps the file itself) *)
+  let print = Package.fingerprint_file path in
+  Option.iter fail (Package.unchanged_print ctx.w.root path print);
   let result =
     match Hashtbl.find_opt engines path with
     | Some (before, _) when before <> print -> fail (Messages.engine_changed shown)
