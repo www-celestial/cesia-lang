@@ -252,19 +252,20 @@ type field_cache = { cs : shape; ci : int }
 (* The same for a map: its keys last time, and the place of the name in them. *)
 type key_cache = { ck : keys; kc : int }
 
-(* The place of a key among the values of a map of one block, or -1, found once for each place of the code and kept: in
-   [whole] for keys that every map holding them has whole, whose address tells the place; in [grows] for keys that grow
-   in place, a place then good for a map of more values than it. Each kept place is read once, a single word replaced
-   at once: correct with several OCaml domains. *)
-let[@inline] place_of whole grows (keys : keys) vals h key =
-  let w = !whole and g = !grows in
-  if keys == w.ck then w.kc
-  else if keys == g.ck && g.kc < Trie.nvals vals then g.kc
+(* The place of a key among the values of a map of one block, or -1, found once for each place of the code and kept, a
+   single word replaced at once and read once: correct with several OCaml domains. Keys that every map holding them has
+   whole keep their place, which their address tells; keys that grow in place keep -1 - place, good for a map of more
+   values than it. *)
+let[@inline] place_of cache (keys : keys) vals h key =
+  let c = !cache in
+  let k = c.kc in
+  if keys == c.ck && k >= 0 then k
+  else if keys == c.ck && -1 - k < Trie.nvals vals then -1 - k
   else
     match keys.deep with
     | Flat ->
       let i = Trie.index keys (Trie.nvals vals) h key in
-      if i >= 0 then (if Trie.is_whole keys then whole := { ck = keys; kc = i } else grows := { ck = keys; kc = i });
+      if i >= 0 then cache := { ck = keys; kc = (if Trie.is_whole keys then i else -1 - i) };
       i
     | Deep _ -> -1
 
@@ -1338,11 +1339,11 @@ and index_read c e b ixs uses_end =
       match ixs with
       | [| Ix { e = Ltext k; _ } |] when not uses_end ->
         (* m["Name"] costs what m.Name costs. *)
-        let whole = ref no_key and grows = ref no_key and key = Text k in
+        let kept = ref no_key and key = Text k in
         let h = Trie.hash key in
         fun ctx ->
           let x = base ctx in
-          let i = match x with Dict { keys; vals; _ } -> place_of whole grows keys vals h key | _ -> -1 in
+          let i = match x with Dict { keys; vals; _ } -> place_of kept keys vals h key | _ -> -1 in
           if i >= 0 then (match x with Dict { vals; _ } -> Trie.vget vals i | _ -> Undef)
           else (ctx.site <- s; Arrays.read1 ctx x (Arrays.Key key))
       | [| Ix i |] when (not uses_end) && ty c i == TI ->
@@ -1528,12 +1529,12 @@ and field_read c e b name =
   let base = (match leaf c b with `L k -> (fun (ctx : ctx) -> ctx.v.(ctx.b + k)) | l -> leaf_value l) in
   let s = site c e.pos and pm = c.ver.owner.pm in
   (* A single immutable word, replaced at once: correct with several OCaml domains. *)
-  let cache = ref { cs = no_shape; ci = 0 } and whole = ref no_key and grows = ref no_key and key = Text name in
+  let cache = ref { cs = no_shape; ci = 0 } and kept = ref no_key and key = Text name in
   let h = Trie.hash key in
   fun ctx ->
     match base ctx with
     | Dict { keys; vals; _ } as x ->
-      let i = place_of whole grows keys vals h key in
+      let i = place_of kept keys vals h key in
       if i >= 0 then Trie.vget vals i else (ctx.site <- s; field_slow ctx pm x name)
     | Struct r ->
       let k = !cache in
@@ -1554,7 +1555,7 @@ and member_read c e b name ~shared =
   let base = (match leaf c b with `L k -> (fun (ctx : ctx) -> ctx.v.(ctx.b + k)) | l -> leaf_value l) in
   let s = site c e.pos and pm = c.ver.owner.pm in
   let cache = ref { ms = no_shape; mi = 0; mg = Undef; mr = 0 } and others = ref [] and vias = ref [] in
-  let whole = ref no_key and grows = ref no_key and key = Text name in
+  let kept = ref no_key and key = Text name in
   let h = Trie.hash key in
   let keep k =
     if !cache.ms == no_shape || !cache.ms == k.ms then cache := k
@@ -1592,7 +1593,7 @@ and member_read c e b name ~shared =
         if k.mi >= 0 then Trie.vget r.fields k.mi else Bound { g = k.mg; self = (if shared then Value.share x else x) }
       end
     | Dict { keys; vals; _ } as x ->
-      let i = place_of whole grows keys vals h key in
+      let i = place_of kept keys vals h key in
       if i >= 0 then Trie.vget vals i else (ctx.site <- s; map_member ctx pm x name)
     | v ->
       ctx.site <- s;
@@ -2906,11 +2907,11 @@ and set_name c root sp name value ~key =
   let h = Trie.hash k in
   let st = if key then Rkey name else Rfield name in
   (* [grown]: the keys of [n] that came here last, and what the name made of them. *)
-  let here = ref no_key and grows = ref no_key and grown = ref (no_key.ck, -1, no_key.ck) in
+  let here = ref no_key and grown = ref (no_key.ck, -1, no_key.ck) in
   fun ctx ->
     let y = v ctx in
     let x = read ctx in
-    let i = match x with Dict ({ d_owned = true; _ } as d) -> place_of here grows d.keys d.vals h k | _ -> -1 in
+    let i = match x with Dict ({ d_owned = true; _ } as d) -> place_of here d.keys d.vals h k | _ -> -1 in
     match x with
     | Dict _ when i >= 0 -> Trie.vset x i y
     | Dict ({ keys = { deep = Flat; _ }; d_owned = true; _ } as d) when Trie.nvals d.vals < Trie.width ->
