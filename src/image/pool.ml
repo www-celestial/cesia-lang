@@ -63,6 +63,7 @@ let waiting : (unit -> unit) Queue.t = Queue.create ()
 let served = ref 0
 let restarts = ref 0
 let version = ref ""
+let sandbox = ref ""
 
 let fault w code message =
   Value.err w (Trie.record (Trie.names [| "Kind"; "Code"; "Message" |]) [| Text "image"; Text code; Text message |])
@@ -126,7 +127,11 @@ let read_answer poll ctx w =
 (* The environment of a worker: nothing of the parent's (no secret of an app's settings), C's own locale, two arenas of
    malloc instead of one per thread (libvips' threads would keep memory each), images in memory, never in a file. *)
 let environment () =
-  [| "LC_ALL=C"; "MALLOC_ARENA_MAX=2"; Printf.sprintf "VIPS_DISC_THRESHOLD=%d" (!memory * 2); "VIPS_WARNING=0" |]
+  let pass name = match Sys.getenv_opt name with Some v when v <> "" -> [ name ^ "=" ^ v ] | _ -> [] in
+  Array.of_list
+    ([ "LC_ALL=C"; "MALLOC_ARENA_MAX=2"; Printf.sprintf "VIPS_DISC_THRESHOLD=%d" (!memory * 2); "VIPS_WARNING=0" ]
+     (* HOME for the fonts of the user, which fontconfig reads; CESIA_SANDBOX_LOG=1 logs each call the sandbox refuses. *)
+     @ pass "HOME" @ pass "CESIA_SANDBOX_LOG")
 
 let spawn poll ctx =
   if not (Libc.load ()) then raise (Failed ("library", "no C library"));
@@ -150,7 +155,7 @@ let spawn poll ctx =
   Cesia_sys.Poll.watch poll out_r;
   workers := w :: !workers;
   match read_answer poll ctx w with
-  | Wire.Bool true :: Wire.Text "ready" :: Wire.Text v :: _ -> version := v; w
+  | [ Wire.Bool true; Wire.Text "ready"; Wire.Text v; Wire.Text level ] -> version := v; sandbox := level; w
   | Wire.Bool false :: Wire.Text code :: Wire.Text m :: _ -> bury poll w; raise (Failed (code, m))
   | _ -> bury poll w; raise (Failed ("library", "the worker gave no answer"))
   | exception (End_of_file | Wire.Bad _) ->
@@ -337,9 +342,10 @@ let setup poll ctx (a : t array) : t =
 let stats _poll ctx (_ : t array) : t =
   ignore ctx;
   Trie.record
-    (Trie.names [| "Workers"; "Busy"; "Waiting"; "Served"; "Restarts"; "Library" |])
+    (Trie.names [| "Workers"; "Busy"; "Waiting"; "Served"; "Restarts"; "Library"; "Sandbox" |])
     [| Int (List.length !workers); Int (List.length (List.filter (fun w -> w.busy) !workers)); Int (Queue.length waiting);
-       Int !served; Int !restarts; (if !version = "" then Missing else Text ("libvips " ^ !version)) |]
+       Int !served; Int !restarts; (if !version = "" then Missing else Text ("libvips " ^ !version));
+       (if !sandbox = "" then Missing else Text !sandbox) |]
 
 let sniff_native _poll ctx (a : t array) : t =
   match sniff (Native.text_arg ctx "Sniff" a.(0)) with Some f -> Text f | None -> Missing

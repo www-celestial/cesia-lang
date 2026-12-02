@@ -819,8 +819,10 @@ let loop () =
       Vips.release ();
       Vips.release_areas ();
       ignore (Vips.last_error ());
-      Libc.malloc_trim ();
-      answer reply
+      answer reply;
+      (* The heap given back to the system once no request follows within 100 ms: a burst of requests doesn't pay
+         malloc_trim's 3 ms each, and a worker left idle holds no more than its libraries. *)
+      if Libc.quiet 0 100 then Libc.malloc_trim ()
     done
   with End_of_file -> exit 0
 
@@ -867,5 +869,5 @@ let start fd threads memory =
    with Missing_symbol s -> fail ("libvips lacks " ^ s));
   warm ();
   (match Sandbox.enter ~memfd:fd ~memory with Ok () -> () | Error m -> fail ("sandbox: " ^ m));
-  answer [ Wire.Bool true; Text "ready"; Text (Vips.version ()) ];
+  answer [ Wire.Bool true; Text "ready"; Text (Vips.version ()); Text !Sandbox.level ];
   loop ()

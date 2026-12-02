@@ -65,6 +65,17 @@ let set_limit which soft hard =
   r = 0
 
 let malloc_trim () = if has "malloc_trim" then ignore (c1 (fn "malloc_trim") 0)
+
+(* [quiet fd ms]: true when nothing comes to read on fd within ms milliseconds (ppoll: struct pollfd {int fd; short
+   events; short revents}, POLLIN 1; struct timespec {seconds; nanoseconds}). *)
+let quiet fd ms =
+  let p = cells 3 in
+  set_cell p 0 (fd lor (1 lsl 32));
+  set_cell p 1 (ms / 1000);
+  set_cell p 2 (ms mod 1000 * 1_000_000);
+  let r = int32 (Int64.of_int (c4 (fn "ppoll") p 1 (p + 8) 0)) in
+  free p;
+  r = 0
 let getpid () = int32 (Int64.of_int (c0 (fn "getpid")))
 
 (* syscall(n, ...): variadic, through libffi. *)
