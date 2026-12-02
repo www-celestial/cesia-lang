@@ -416,6 +416,13 @@ let build args =
   | Ok (), Some b -> exit (b args)
   | r, _ -> bad_option (Messages.no_plugin "build" "cesia_wasm.cmxs" (match r with Error m -> m | Ok () -> "it gave no compiler"))
 
+(* The worker of std/image (src/image/worker.ml), which a program starts at its first image: never by hand. *)
+let image_worker fd threads memory =
+  match load_plugin "image" "cesia_image.cmxs", int_of_string_opt fd, int_of_string_opt threads, int_of_string_opt memory with
+  | Ok (), Some fd, Some threads, Some memory -> !Cesia_sys.Sys_modules.image_worker fd threads memory; exit 0
+  | Error m, _, _, _ -> prerr_endline m; exit 2
+  | _ -> exit 2
+
 (* The plugin of Cesia_v1, once, its code open to the engines: it loads them. *)
 let interface = lazy (load_plugin ~global:true "native" "cesia_native.cmxs")
 let load_interface () = Lazy.force interface
@@ -427,6 +434,7 @@ let jit_mode () =
   if (not !Tier.available) && Sys.getenv_opt "CESIA_JIT_SHOW" <> None then prerr_endline "jit: off on arm64 for now";
   Tier.loader := load_jit;
   Cesia_sys.Sys_modules.sqlite_loader := (fun () -> load_plugin "sqlite" "cesia_sqlite.cmxs");
+  Cesia_sys.Sys_modules.image_loader := (fun () -> load_plugin "image" "cesia_image.cmxs");
   Cesia_sys.Sys_modules.debug_loader := (fun () -> load_plugin "debug" "cesia_debug.cmxs");
   Engines.suffix := engine_suffix;
   Engines.interface := load_interface;
@@ -447,6 +455,7 @@ let () =
     | _ :: "do" :: args -> Project.run args
     | _ :: "build" :: args -> build args
     | [ _; "new"; name ] -> create name
+    | [ _; "image-worker"; fd; threads; memory ] -> image_worker fd threads memory
     | _ :: (("pkg" | "upgrade" | "check" | "fmt") as name) :: args -> exit (tool name args)
     | [ _; "lsp" ] ->
       (* The protocol counts bytes: Windows must not turn a line end into two. *)

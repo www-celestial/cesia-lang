@@ -27,6 +27,18 @@ val sqlite3 : (string * (ctx -> t array -> t)) list ref
 (** Loads that plugin, at the first call of sqlite3: [Error] says why it didn't. [bin/main.ml] sets it. *)
 val sqlite_loader : (unit -> (unit, string) result) ref
 
+(** std/image's natives, the module vips, by name, which its plugin cesia_image.cmxs gives when it loads; empty before. *)
+val vips : (string * (Poll.t -> ctx -> t array -> t)) list ref
+
+(** Loads that plugin, at the first call of vips. [bin/main.ml] sets it. *)
+val image_loader : (unit -> (unit, string) result) ref
+
+(** What a test's end does to that plugin: the fibers waiting for a worker forgotten. *)
+val image_reset : (unit -> unit) ref
+
+(** The worker of the plugin, [cesia image-worker FD THREADS MEMORY]: its shared memory, libvips' threads, its memory. *)
+val image_worker : (int -> int -> int -> unit) ref
+
 (** The code of std/debug's engine, which its plugin cesia_debug.cmxs gives when it loads: its natives, the test of a
     condition of a breakpoint, and the line editor of ReadLine on a terminal. *)
 val debugger :

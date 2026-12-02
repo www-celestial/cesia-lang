@@ -44,6 +44,36 @@ let sqlite_natives =
       "Next", [| "n"; "cursor" |], 2, 2; "Script", [| "text"; "conn" |], 2, 2; "Close", [| "x" |], 1, 1;
       "Version", [||], 0, 0 ]
 
+(* vips: std/image's natives, their code in the plugin cesia_image.cmxs, loaded at the first call of one of them; the same
+   plugin is the worker that decodes, which bin/main.ml starts by image_worker. *)
+let vips = ref []
+let image_loader = ref (fun () -> Error "no plugin in this program")
+let image_reset = ref ignore
+let image_worker = ref (fun _ _ _ -> ())
+
+let image_native poll (name, params, min_args, max_args) =
+  let code = ref None in
+  let run ctx a =
+    match !code with
+    | Some f -> f ctx a
+    | None ->
+      let loaded = match !vips with [] -> !image_loader () | _ -> Ok () in
+      (match loaded, List.assoc_opt name !vips with
+       | Ok (), Some f ->
+         let f = f poll in
+         code := Some f;
+         f ctx a
+       | Ok (), None -> Runtime.fail ctx Type (Messages.plain ("cesia_image.cmxs has no " ^ name ^ "."))
+       | Error reason, _ ->
+         Value.err ctx.w (Trie.record sqlite_keys [| Text "image"; Text "library"; Text ("Can't load std/image's plugin cesia_image.cmxs: " ^ reason ^ ".") |]))
+  in
+  name, Native.nat ~params ~result:(name = "Run" || name = "Setup") name min_args max_args run
+
+let image_natives poll =
+  List.map (image_native poll)
+    [ "Sniff", [| "bytes" |], 1, 1; "Run", [| "sources"; "program"; "seconds" |], 3, 3;
+      "Setup", [| "workers"; "threads"; "memory" |], 3, 3; "Stats", [||], 0, 0 ]
+
 (* The clock of this machine's time zone at an instant, for std/date: year, month, day, hour, minute, second. A time the
    zone can't place gives the clock of UTC, and one that no clock can a panic. *)
 let local_clock ctx (a : t array) =
@@ -144,7 +174,7 @@ let register ?(max_sleep = infinity) ?tick ?(watching = false) ?reset ?workers w
     (fun (count, argv) ->
        Net.supervise_with net (fun listener host port -> Workers.supervise ~count ~argv ~listener ~host ~port))
     workers;
-  Option.iter (fun r -> r := (fun () -> Net.reset net; Proc.reset (); Poll.reset poll; C.reset ())) reset;
+  Option.iter (fun r -> r := (fun () -> Net.reset net; Proc.reset (); Poll.reset poll; C.reset (); !image_reset ())) reset;
   let input = Term.create poll in
   let sys =
     Fs.natives @ Proc.natives poll @ Term.input input
@@ -170,6 +200,6 @@ let register ?(max_sleep = infinity) ?tick ?(watching = false) ?reset ?workers w
   Linalg.install ();
   w.debug.test <- debug_test;
   w.native_modules <-
-    ("debug", Term.natives ~editor:debug_editor input @ debug_natives) :: ("cells", cells_natives) :: ("sys", sys) :: ("net", Net.natives net) :: ("log", Observe.log_natives) :: ("metrics", Observe.natives ()) :: ("otel", Observe.otel_natives) :: ("http", Net.http_natives net) :: ("quic", Net.quic_natives net) :: ("http3", [ "huffman", Native.nat "huffman" 3 3 Net.huffman ]) :: ("crypto", Crypto.natives) :: ("websocket", Websocket.natives) :: ("c", C.natives (C.create ())) :: ("sqlite3", sqlite_natives) :: ("lapack", Linalg.natives)
+    ("debug", Term.natives ~editor:debug_editor input @ debug_natives) :: ("cells", cells_natives) :: ("sys", sys) :: ("net", Net.natives net) :: ("log", Observe.log_natives) :: ("metrics", Observe.natives ()) :: ("otel", Observe.otel_natives) :: ("http", Net.http_natives net) :: ("quic", Net.quic_natives net) :: ("http3", [ "huffman", Native.nat "huffman" 3 3 Net.huffman ]) :: ("crypto", Crypto.natives) :: ("websocket", Websocket.natives) :: ("c", C.natives (C.create ())) :: ("sqlite3", sqlite_natives) :: ("vips", image_natives poll) :: ("lapack", Linalg.natives)
     :: ("date", [ "localClock", Native.nat "localClock" 1 1 local_clock ]) :: ("cpp", cpp_natives) :: w.native_modules;
   fun () -> Net.stopping net

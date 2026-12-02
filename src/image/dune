@@ -1,0 +1,15 @@
+; std/image's natives, the module vips: a library whose plugin cesia_image.cmxs the binary loads at the first call of one
+; of them (src/bin/main.ml), so that a program that never touches an image pays nothing for it. The same plugin is the
+; worker that decodes: `cesia image-worker FD` runs it in a sandbox (see worker.ml). libvips, GLib and libc are called
+; through the C layer of src/sys (cesia_call and libffi): no C of its own.
+
+(library
+ (name cesia_image)
+ (flags
+  (:standard -open Cesia))
+ (libraries cesia cesia_sys unix))
+
+; Loaded at its first use, not at start-up: its size costs no start-up, so its code inlines as much as it gains from.
+(env
+ (release
+  (ocamlopt_flags (-inline 200))))

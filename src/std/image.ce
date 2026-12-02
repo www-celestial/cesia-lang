@@ -1,0 +1,468 @@
+(** Images: read JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, GIF, TIFF and SVG; resize, crop, rotate, colour, compose; write
+    JPEG, PNG, WebP, AVIF, JPEG XL, GIF and TIFF; read and strip metadata. On libvips, the fastest and leanest image
+    library: it streams an image by strips through all its steps at once, and asks the decoder for a smaller image when
+    it only needs one. An image is a value, as a list is: each step gives a new one, and nothing is decoded until Encode,
+    Save, Info, Metadata, Pixels or BlurHash asks, which run every step in one pass. Decoding runs in a worker process
+    walled in by a sandbox (no file, no network, bounded memory and time): a hostile file can't reach the program.
+    The chapter Images of the book shows each function. *)
+use std/bug
+use std/dict
+use std/encode
+use std/list
+use std/math
+use std/result
+use std/sys
+use std/text
+use std/value
+use std/vips
+
+struct Image
+  (** An image to make: the instruction that makes its source (a file's bytes, a canvas, a text, pixels), then its steps,
+      run all at once by Encode, Save, Info, Metadata, Pixels or BlurHash. Format is that of the source, read from its
+      first bytes: "jpeg", "png", "webp", "avif", "heic", "jxl", "gif", "tiff", "svg", or "new", "text", "pixels",
+      "animation" for the images a program makes. Bytes is a function that gives the source's bytes, so that printing
+      an image doesn't print them.
+
+        New(4, 3).Format --> "new" *)
+  Format
+  Source
+  Bytes = missing
+  Parts = []
+  Steps = []
+  Seconds = 30
+end
+
+fault(code, message) = result.Err({Kind: "image", Code: code, Message: message})
+readable = ["jpeg", "png", "webp", "avif", "heic", "jxl", "gif", "tiff", "svg"]
+writable = ["jpeg", "png", "webp", "avif", "jxl", "gif", "tiff"]
+mimes = {jpeg: "image/jpeg", png: "image/png", webp: "image/webp", avif: "image/avif", heic: "image/heic", jxl: "image/jxl", gif: "image/gif", tiff: "image/tiff", svg: "image/svg+xml"}
+extensions = {jpg: "jpeg", jpeg: "jpeg", png: "png", webp: "webp", avif: "avif", jxl: "jxl", gif: "gif", tif: "tiff", tiff: "tiff"}
+fits = ["inside", "cover", "fill", "contain"]
+positions = ["center", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right", "attention", "entropy"]
+kernels = ["lanczos3", "lanczos2", "mitchell", "cubic", "linear", "nearest", "mks2013", "mks2021"]
+modes = ["over", "multiply", "screen", "overlay", "darken", "lighten", "add", "difference", "exclusion", "soft-light", "hard-light"]
+keeps = {exif: 1, xmp: 2, iptc: 4, profile: 8, gps: 16}
+
+(* Checks of the arguments: a wrong type or value is a bug of the program, said at the call. *)
+
+defn need(ok, message)
+  if not ok
+    bug.Panic(message)
+  end
+end
+
+isImage(x) = match x
+  Image(_, _, _, _, _, _) -> true
+  else -> false
+end
+needImage(fn, x) = need(isImage(x), "image.$fn takes an image, as image.Read makes, not $(value.Text(x, 41)).")
+isCount(x) = value.IsInt(x) and x >= 1
+optCount(fn, name, x) = need(value.IsMissing(x) or isCount(x), "image.$fn: $name is a number of pixels, 1 or more, or missing, not $(value.Text(x, 41)).")
+needIn(fn, name, x, xs) = need(value.IsText(x) and x in xs, "image.$fn: $name is one of $(text.Join(", ", xs)), not $(value.Text(x, 41)).")
+needNumber(fn, name, x) = need(value.IsNumber(x), "image.$fn: $name is a number, not $(value.Text(x, 41)).")
+
+defn hexDigit(c)
+  b = text.Code(c)
+  if b >= 48 and b <= 57
+    b - 48
+  else if b >= 97 and b <= 102
+    b - 87
+  else if b >= 65 and b <= 70
+    b - 55
+  else
+    missing
+  end
+end
+
+defn Rgba(color)
+  (** A colour as [red, green, blue, alpha], each from 0 to 255, alpha 255 for opaque: from "#rgb", "#rrggbb" or
+      "#rrggbbaa", as CSS writes them, or from a list of 3 or 4 numbers.
+
+        Rgba("#3366cc") --> [51, 102, 204, 255]
+        Rgba("#fff8") --> [255, 255, 255, 136]
+        Rgba([10, 20, 30]) --> [10, 20, 30, 255] *)
+  if value.IsArray(color) and value.Len(color) in [3, 4] and list.Count(value.IsNumber, color) == value.Len(color)
+    c = if value.Len(color) == 3 list.Append(255, color) else color end
+    need(list.Count(x -> x < 0 or x > 255, c) == 0, "image: a colour's numbers go from 0 to 255, not $(value.Text(color, 41)).")
+    return c
+  end
+  need(value.IsText(color) and text.StartsWith("#", color), "image: a colour is \"#rrggbb\", \"#rgb\", \"#rrggbbaa\" or a list of 3 or 4 numbers, not $(value.Text(color, 41)).")
+  digits = list.Map(hexDigit, text.Chars(text.Slice(2, value.Len(color), color)))
+  n = value.Len(digits)
+  need(n in [3, 4, 6, 8] and list.Count(value.IsMissing, digits) == 0, "image: $color is no colour: write \"#rrggbb\", \"#rgb\" or \"#rrggbbaa\".")
+  if n <= 4
+    c = [d * 17 for d in digits]
+  else
+    c = [digits[2 * k - 1] * 16 + digits[2 * k] for k in list.Range(1, math.Div(n, 2))]
+  end
+  if value.Len(c) == 3 list.Append(255, c) else c end
+end
+
+(* Sources *)
+
+defn Type(bytes)
+  (** The format of an image's bytes, from its first bytes (its "magic number"), never from a file name: "jpeg", "png",
+      "webp", "avif", "heic", "jxl", "gif", "tiff" or "svg"; missing for bytes of no format std/image reads.
+
+        Type(text.FromBytes([255, 216, 255, 224])) --> "jpeg"
+        Type("<svg xmlns=\"http://www.w3.org/2000/svg\"/>") --> "svg"
+        Type("plain words") --> missing *)
+  need(value.IsText(bytes), "image.Type takes the bytes of a file, a text, not $(value.Text(bytes, 41)).")
+  vips.Sniff(bytes)
+end
+
+defn Mime(format)
+  (** The media type of a format, as HTTP's Content-Type names it.
+
+        Mime("webp") --> "image/webp"
+        Mime("svg") --> "image/svg+xml" *)
+  needIn("Mime", "format", format, readable)
+  mimes[format]
+end
+
+defn Read(bytes, animated = false, pixels = 100000000, frames = 1000, seconds = 30, dpi = 72)
+  (** An Ok of the image of a file's bytes, its format read from its first bytes, or an Err with Code "format". Nothing
+      is decoded yet: the limits are checked when a step runs, against the header, before any pixel. pixels is the most
+      pixels the image may have, all its frames counted (100 million: a photo of 50 megapixels passes, a bomb of a few
+      kilobytes that says it holds 100,000 x 100,000 pixels doesn't); frames, the most frames of an animation; seconds,
+      the most time a step may take. animated keeps every frame of a GIF, WebP, AVIF or TIFF of several; else the first
+      only. dpi is the density at which an SVG is drawn.
+
+        Read("plain words") then result.MapErr(it.Code) --> result.Err("format")
+        Read(Encode("png", New(8, 8))!)! then it.Format --> "png" *)
+  need(value.IsText(bytes), "image.Read takes the bytes of a file, a text, not $(value.Text(bytes, 41)).")
+  need(isCount(pixels) and isCount(frames), "image.Read: pixels and frames are numbers, 1 or more.")
+  need(value.IsNumber(seconds) and seconds > 0, "image.Read: seconds is a number above 0.")
+  need(value.IsNumber(dpi) and dpi > 0 and dpi <= 10000, "image.Read: dpi is a number from 0 to 10,000.")
+  format = vips.Sniff(bytes)
+  if value.IsMissing(format)
+    return fault("format", "These bytes are no image that std/image reads: JPEG, PNG, WebP, AVIF, HEIC, JPEG XL, GIF, TIFF or SVG.")
+  end
+  result.Ok(Image(format, ["load", 0, format, animated, dpi, pixels, frames], () -> bytes, Seconds = seconds))
+end
+
+defn Open(path, animated = false, pixels = 100000000, frames = 1000, seconds = 30, dpi = 72)
+  (** Read of the bytes of a file: it needs the permission to read it. An Err of sys.Read when the file can't be read.
+
+        Open("no-such-file.png") then result.IsErr() --> true *)
+  bytes = sys.Read(path)?
+  Read(bytes, animated = animated, pixels = pixels, frames = frames, seconds = seconds, dpi = dpi)
+end
+
+defn New(width, height, color = "#ffffff")
+  (** A canvas of one colour, opaque unless the colour has an alpha below 255.
+
+        Info(New(640, 480, "#3366cc"))! then [it.Width, it.Height, it.Bands] --> [640, 480, 3]
+        Info(New(16, 16, "#00000000"))!.Alpha --> true *)
+  need(isCount(width) and isCount(height), "image.New: width and height are numbers of pixels, 1 or more.")
+  c = Rgba(color)
+  Image("new", list.Concat(["new", width, height], c))
+end
+
+defn Text(words, font = "sans 24", width = missing, dpi = 72, align = "left", color = "#000000")
+  (** Text drawn by Pango, with the fonts of this machine, on a clear background: an image as large as the text, to lay
+      on another with Compose. font is a family, styles and a size in points, as "serif bold 32"; width, in pixels,
+      wraps the lines; align is "left", "center" or "right". Pango's markup works: "<b>bold</b>", "<i>italic</i>".
+
+        Info(Text("Hello", font = "sans 40"))!.Alpha --> true *)
+  need(value.IsText(words) and value.IsText(font), "image.Text: words and font are texts.")
+  optCount("Text", "width", width)
+  need(isCount(dpi), "image.Text: dpi is a number, 1 or more.")
+  needIn("Text", "align", align, ["left", "center", "right"])
+  Image("text", list.Concat(["text", words, font, width, dpi, align], Rgba(color)))
+end
+
+defn FromPixels(pixels)
+  (** The image of pixels a program made: {Width, Height, Bands, Bytes} as Pixels gives them, Bytes holding a byte for
+      each band of each pixel, row by row; 1 band is grey, 2 grey and alpha, 3 red, green, blue, 4 with alpha.
+
+        p = {Width: 2, Height: 1, Bands: 3, Bytes: text.FromBytes([255, 0, 0, 0, 0, 255])}
+        Pixels(FromPixels(p))! --> p *)
+  need(value.IsDict(pixels) or value.IsStruct(pixels), "image.FromPixels takes {Width, Height, Bands, Bytes}.")
+  need(isCount(pixels.Width) and isCount(pixels.Height) and pixels.Bands in [1, 2, 3, 4] and value.IsText(pixels.Bytes), "image.FromPixels takes {Width, Height, Bands, Bytes}: numbers, 1 to 4 bands, and a text of bytes.")
+  need(text.ByteLength(pixels.Bytes) == pixels.Width * pixels.Height * pixels.Bands, "image.FromPixels: Bytes holds Width x Height x Bands bytes.")
+  b = pixels.Bytes
+  Image("pixels", ["pixels-in", 0, pixels.Width, pixels.Height, pixels.Bands], () -> b)
+end
+
+defn Animate(images, delay = 100, loop = 0)
+  (** An animation of images, each a frame shown delay milliseconds, all of one size; loop is how many times it plays,
+      0 for ever. Encode as "gif" or "webp" keeps the frames; the other formats take the first.
+
+        a = Animate([New(8, 8, "#ff0000"), New(8, 8, "#0000ff")], delay = 250)
+        Info(a)! then [it.Frames, it.Delays] --> [2, [250, 250]] *)
+  need(value.IsArray(images) and value.Len(images) >= 1 and list.Count(isImage, images) == value.Len(images), "image.Animate takes a list of images.")
+  need(value.IsInt(delay) and delay >= 10, "image.Animate: delay is a number of milliseconds, 10 or more.")
+  need(value.IsInt(loop) and loop >= 0, "image.Animate: loop is a number of times, 0 for ever.")
+  Image("animation", ["animate", value.Len(images), delay, loop], Parts = images)
+end
+
+(* Steps: each gives a new image, nothing runs yet. *)
+
+step(img, words) = Image(img.Format, img.Source, img.Bytes, img.Parts, list.Append(words, img.Steps), img.Seconds)
+
+defn Resize(img, width = missing, height = missing, fit = "inside", position = "center", kernel = "lanczos3", enlarge = false, background = "#ffffff00")
+  (** The image at a new size, its proportions kept: give a width, a height, or both, in pixels. fit says how an image
+      takes both, as CSS's object-fit: "inside" (the default) within them, "cover" fills them and cuts what passes (at
+      position: a side, a corner, "center", or "attention" and "entropy", which keep the part a person looks at, by
+      libvips' smart crop), "contain" within them on a background, "fill" stretched to them. An image is never made
+      larger unless enlarge is true. A resize as the first step asks the decoder for a smaller image (JPEG, WebP, HEIF):
+      a photo of 24 megapixels made 400 pixels wide decodes about an eighth of its pixels. kernel is the filter, Lanczos 3
+      by default, the sharpest.
+
+        photo = New(1600, 1200)
+        Info(Resize(photo, width = 400))! then [it.Width, it.Height] --> [400, 300]
+        Info(Resize(photo, width = 300, height = 300, fit = "cover"))! then [it.Width, it.Height] --> [300, 300]
+        Info(Resize(photo, width = 300, height = 300, fit = "contain"))! then [it.Width, it.Height] --> [300, 300]
+        Info(Resize(photo, width = 4000))!.Width --> 1600 *)
+  needImage("Resize", img)
+  optCount("Resize", "width", width)
+  optCount("Resize", "height", height)
+  needIn("Resize", "fit", fit, fits)
+  needIn("Resize", "position", position, positions)
+  needIn("Resize", "kernel", kernel, kernels)
+  need(value.IsBool(enlarge), "image.Resize: enlarge is true or false.")
+  step(img, list.Concat(["resize", width, height, fit, position, kernel, enlarge], Rgba(background)))
+end
+
+defn Crop(left, top, width, height, img)
+  (** The part of width x height pixels whose top left corner is left pixels from the left side and top pixels from the
+      top, counted from 0, as CSS and every image library count them. An Err with Code "args" when it isn't inside.
+
+        Info(Crop(10, 20, 100, 50, New(640, 480)))! then [it.Width, it.Height] --> [100, 50]
+        Info(Crop(600, 0, 100, 50, New(640, 480))) then result.MapErr(it.Code) --> result.Err("args") *)
+  needImage("Crop", img)
+  need(value.IsInt(left) and value.IsInt(top) and left >= 0 and top >= 0, "image.Crop: left and top are numbers of pixels from 0.")
+  need(isCount(width) and isCount(height), "image.Crop: width and height are numbers of pixels, 1 or more.")
+  step(img, ["crop", left, top, width, height])
+end
+
+defn SmartCrop(width, height, img, by = "attention")
+  (** The part of width x height pixels that matters most: "attention" looks for skin, saturated colours and edges, as
+      the eye does; "entropy" for the most detail; "center" takes the middle. By libvips' vips_smartcrop.
+
+        Info(SmartCrop(200, 200, New(640, 480)))! then [it.Width, it.Height] --> [200, 200] *)
+  needImage("SmartCrop", img)
+  need(isCount(width) and isCount(height), "image.SmartCrop: width and height are numbers of pixels, 1 or more.")
+  needIn("SmartCrop", "by", by, ["attention", "entropy", "center"])
+  step(img, ["smartcrop", width, height, by])
+end
+
+defn Rotate(degrees, img, background = "#000000")
+  (** The image turned clockwise: by a multiple of 90 degrees exactly, without loss; by another angle on the background,
+      which may be clear ("#00000000"). Read already turns a photo as its Exif orientation says.
+
+        Info(Rotate(90, New(640, 480)))! then [it.Width, it.Height] --> [480, 640] *)
+  needImage("Rotate", img)
+  needNumber("Rotate", "degrees", degrees)
+  step(img, list.Concat(["rotate", degrees], Rgba(background)))
+end
+
+defn Flip(img, direction = "horizontal")
+  (** The image mirrored: "horizontal", left and right swapped, or "vertical", top and bottom.
+
+        Pixels(Flip(FromPixels({Width: 2, Height: 1, Bands: 1, Bytes: text.FromBytes([0, 255])})))!.Bytes then text.Bytes() --> [255, 0] *)
+  needImage("Flip", img)
+  needIn("Flip", "direction", direction, ["horizontal", "vertical"])
+  step(img, ["flip", direction == "horizontal"])
+end
+
+defn Srgb(img)
+  (** The image in sRGB, the colours of the web, through its own ICC profile when it has one (an iPhone's Display P3, a
+      printer's CMYK): the profile is then dropped, and the file smaller. Without Srgb, Encode keeps the profile, so the
+      colours stay right wherever the file goes.
+
+        Info(Srgb(New(8, 8)))!.Space --> "srgb" *)
+  needImage("Srgb", img)
+  step(img, ["srgb"])
+end
+
+defn Gray(img)
+  (** The image in shades of grey.
+
+        Info(Gray(New(8, 8, "#3366cc")))! then [it.Bands, it.Space] --> [1, "b-w"] *)
+  needImage("Gray", img)
+  step(img, ["gray"])
+end
+
+defn Sharpen(img, sigma = 1)
+  (** The image sharpened, by an unsharp mask on lightness alone, so that colours don't fringe: sigma, in pixels, is the
+      size of the details it brings out. A slight sharpen after a large reduction gives back its crispness.
+
+        Info(Sharpen(New(8, 8)))!.Width --> 8 *)
+  needImage("Sharpen", img)
+  need(value.IsNumber(sigma) and sigma > 0 and sigma <= 100, "image.Sharpen: sigma is a number above 0, at most 100.")
+  step(img, ["sharpen", sigma])
+end
+
+defn Blur(sigma, img)
+  (** The image blurred by a Gaussian of sigma pixels: 0 leaves it as it is.
+
+        Info(Blur(4, New(8, 8)))!.Width --> 8 *)
+  needImage("Blur", img)
+  need(value.IsNumber(sigma) and sigma >= 0 and sigma <= 1000, "image.Blur: sigma is a number from 0 to 1,000.")
+  step(img, ["blur", sigma])
+end
+
+defn Compose(over, img, left = missing, top = missing, position = "center", margin = 0, opacity = 1, mode = "over", tile = false)
+  (** over laid on img: at left and top pixels from its top left corner, or at position ("bottom-right" for a watermark)
+      margin pixels from the sides; opacity from 0 (clear) to 1; mode, how colours mix, "over" by default, as Porter and
+      Duff and the PDF blend modes name them; tile repeats over across the whole image. A Text is the usual over.
+
+        mark = Text("© Ana", font = "sans 18", color = "#ffffff")
+        Info(Compose(mark, New(640, 480), position = "bottom-right", margin = 12, opacity = 0.6))!.Width --> 640 *)
+  needImage("Compose", over)
+  needImage("Compose", img)
+  need((value.IsMissing(left) and value.IsMissing(top)) or (value.IsInt(left) and value.IsInt(top)), "image.Compose: left and top are both numbers of pixels, or both missing.")
+  needIn("Compose", "position", position, list.Filter(it != "attention" and it != "entropy", positions))
+  need(value.IsInt(margin) and margin >= 0, "image.Compose: margin is a number of pixels from 0.")
+  need(value.IsNumber(opacity) and opacity >= 0 and opacity <= 1, "image.Compose: opacity is a number from 0 to 1.")
+  needIn("Compose", "mode", mode, modes)
+  need(value.IsBool(tile), "image.Compose: tile is true or false.")
+  step(img, {Over: over, Words: ["compose", left, top, position, margin, opacity, mode, tile]})
+end
+
+defn Frames(first, last, img)
+  (** The frames from first to last of an animation, counted from 1, as Read(..., animated = true) keeps them.
+
+        a = Animate([New(8, 8), New(8, 8), New(8, 8)])
+        Info(Frames(2, 3, a))!.Frames --> 2 *)
+  needImage("Frames", img)
+  need(isCount(first) and isCount(last) and last >= first, "image.Frames: first and last are frame numbers from 1, first at most last.")
+  step(img, ["frames", first, last])
+end
+
+(* Runs: one request to a worker each, every step at once. *)
+
+defn compiled(img, program, sources)
+  (** [program, sources]: the instructions that make img added to program, the bytes they read to sources. *)
+  for part in img.Parts
+    out = compiled(part, program, sources)
+    program = out[1]
+    sources = out[2]
+  end
+  words = img.Source
+  if not value.IsMissing(img.Bytes)
+    sources = list.Append(img.Bytes(), sources)
+    words[2] = value.Len(sources)
+  end
+  program = list.Concat(program, words)
+  for s in img.Steps
+    if value.IsDict(s)
+      out = compiled(s.Over, program, sources)
+      program = list.Concat(out[1], s.Words)
+      sources = out[2]
+    else
+      program = list.Concat(program, s)
+    end
+  end
+  [program, sources]
+end
+
+defn run(img, last)
+  (** The answer of a worker to the program of img ended by the instruction last. *)
+  out = compiled(img, [], [])
+  vips.Run(out[2], list.Concat(out[1], last), img.Seconds)
+end
+
+defn Encode(format, img, quality = missing, effort = missing, lossless = false, progressive = false, keep = ["profile"], background = "#ffffff")
+  (** An Ok of the bytes of a file of the image: "jpeg", "png", "webp", "avif", "jxl", "gif" or "tiff" (HEIC can be read,
+      not written: HEVC's patents). quality goes from 1 to 100 (each format's default if missing: JPEG 75, WebP 75,
+      AVIF 50, JPEG XL 75; a quality makes a PNG of a palette); effort from 1 (fastest) to 10 (smallest file), on every
+      format, the encoder's own default if missing; lossless for WebP, AVIF and JPEG XL. keep lists the metadata that
+      stays: "profile" (the ICC colour profile) by default, and "exif", "gps", "xmp", "iptc": a file keeps no camera,
+      no date and no place unless asked, and Exif keeps its GPS position only with "gps" too. JPEG has no alpha: a clear
+      image is laid on background first. An animation stays one as GIF and WebP.
+
+        logo = New(64, 64, "#3366cc")
+        Encode("png", logo) then result.MapOk(Type) --> result.Ok("png")
+        Encode("webp", logo, quality = 80, effort = 10) then result.MapOk(Type) --> result.Ok("webp")
+        Encode("heic", logo) then result.MapErr(it.Code) --> result.Err("format") *)
+  needImage("Encode", img)
+  needIn("Encode", "format", format, list.Concat(writable, ["heic"]))
+  need(value.IsMissing(quality) or (value.IsInt(quality) and quality >= 1 and quality <= 100), "image.Encode: quality is a number from 1 to 100, or missing.")
+  need(value.IsMissing(effort) or (value.IsInt(effort) and effort >= 1 and effort <= 10), "image.Encode: effort is a number from 1 to 10, or missing.")
+  need(value.IsBool(lossless) and value.IsBool(progressive), "image.Encode: lossless and progressive are true or false.")
+  need(value.IsArray(keep) and list.Count(k -> value.IsText(k) and dict.Has(k, keeps), keep) == value.Len(keep), "image.Encode: keep is a list of \"profile\", \"exif\", \"gps\", \"xmp\", \"iptc\".")
+  flags = list.Sum(list.Unique([keeps[k] for k in keep]))
+  run(img, list.Concat(["encode", format, quality, effort, lossless, progressive, flags], Rgba(background)))
+end
+
+defn Save(path, img, quality = missing, effort = missing, lossless = false, progressive = false, keep = ["profile"], background = "#ffffff")
+  (** Encode to the format of the path's extension (.jpg, .png, .webp, .avif, .jxl, .gif, .tif), then write the file: it
+      needs the permission to write it. An Ok of the number of bytes written.
+
+        Save("out.bmp", New(8, 8)) then result.MapErr(it.Code) --> result.Err("format") *)
+  needImage("Save", img)
+  need(value.IsText(path), "image.Save: path is a text.")
+  parts = text.Split(".", path)
+  ext = text.Lower(parts[value.Len(parts)])
+  format = if value.Len(parts) > 1 and dict.Has(ext, extensions) extensions[ext] else missing end
+  if value.IsMissing(format)
+    return fault("format", "$path ends with no extension of a format std/image writes: .jpg, .png, .webp, .avif, .jxl, .gif or .tif.")
+  end
+  bytes = Encode(format, img, quality = quality, effort = effort, lossless = lossless, progressive = progressive, keep = keep, background = background)?
+  sys.Write(path, bytes)?
+  result.Ok(text.ByteLength(bytes))
+end
+
+defn Info(img)
+  (** An Ok of what the image is once its steps are made, read from headers alone, no pixel decoded: Width and Height
+      (of a frame, as shown: a photo turned by its Exif orientation is upright), Format of its source, Frames and Pages
+      (in the file), Bands, Alpha, Space ("srgb", "b-w", "cmyk", ...), Depth (bits a band), Orientation (Exif's, 1 to 8),
+      Profile (an ICC profile is there), Density (pixels an inch), Loop and Delays (milliseconds) of an animation. An
+      Err when the source is damaged or past its limits ("pixels", "frames").
+
+        Info(New(640, 480))! then [it.Width, it.Height, it.Format, it.Frames] --> [640, 480, "new", 1] *)
+  needImage("Info", img)
+  i = run(img, ["info"])?
+  delays = if i.Delays == "" [] else list.Map(text.Number, text.Split(",", i.Delays)) end
+  result.Ok({Width: i.Width, Height: i.Height, Format: i.Format, Frames: i.Frames, Pages: i.Pages, Bands: i.Bands, Alpha: i.Alpha, Space: i.Space, Depth: i.Depth, Orientation: i.Orientation, Profile: i.Profile, Density: i.Density, Loop: i.Loop, Delays: delays})
+end
+
+defn Metadata(img)
+  (** An Ok of the metadata of the image's source: Exif, a map of its tags ("Make", "Model", "DateTimeOriginal", ...)
+      and their values as texts; Gps, {Latitude, Longitude, Altitude} in degrees and metres, or missing; Comments, the
+      texts of a PNG; Xmp, its XML or missing; Iptc, whether it has some; Profile, the name of its ICC profile or missing.
+      What a photo says of where and when it was taken: Encode drops it all but the profile unless told to keep it.
+
+        Metadata(New(8, 8))! then [it.Gps, it.Profile] --> [missing, missing] *)
+  needImage("Metadata", img)
+  run(img, ["metadata"])
+end
+
+defn Pixels(img)
+  (** An Ok of the pixels of the image's first frame, sRGB or grey, 8 bits a band: {Width, Height, Bands, Bytes}, Bytes
+      holding a byte for each band of each pixel, row by row, as FromPixels takes them.
+
+        text.Bytes(Pixels(New(2, 1, "#ff8000"))!.Bytes) --> [255, 128, 0, 255, 128, 0] *)
+  needImage("Pixels", img)
+  run(img, ["pixels"])
+end
+
+defn BlurHash(img, x = 4, y = 3)
+  (** An Ok of the BlurHash of the image (Wolt's, blurha.sh): about 20 to 30 characters that a page draws as a blur of its
+      colours while the image loads. x and y are its components across and down, 1 to 9: 4 by 3 for a landscape photo.
+
+        BlurHash(New(32, 32, "#3366cc"), x = 1, y = 1) --> result.Ok("005?~E") *)
+  needImage("BlurHash", img)
+  need(value.IsInt(x) and value.IsInt(y) and x >= 1 and x <= 9 and y >= 1 and y <= 9, "image.BlurHash: x and y are numbers from 1 to 9.")
+  run(Resize(img, width = 32, height = 32), ["blurhash", x, y])
+end
+
+defn Setup(workers = missing, threads = missing, memory = missing)
+  (** Sets the workers that decode: at most workers processes (half the cores, at most 4, by default), threads of
+      libvips in each, memory bytes each may take (2 GiB by default; past it, its image fails). Idle workers stop and
+      the next image starts new ones.
+
+        Setup(workers = 2) --> result.Ok(missing) *)
+  vips.Setup(workers, threads, memory)
+end
+
+defn Stats()
+  (** The workers now: Workers started, Busy, Waiting (the fibers that wait for one), Served (images), Restarts (a
+      worker stopped by its time, its memory or a damaged file), Library (libvips' version, once a worker ran).
+
+        Stats().Waiting --> 0 *)
+  vips.Stats()
+end
