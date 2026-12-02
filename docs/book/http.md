@@ -235,8 +235,11 @@ cesia run --workers cores --allow net=:8080 shop.ce
 
 The first process runs the program up to its listener, opens it, and becomes the supervisor: it starts the workers and
 serves nothing itself. Each worker runs the program from its start, and takes its connections from that one listener,
-which the supervisor keeps open. The workers share nothing but the port: each has its memory, its fibers and its
-values, as programs of their own, and what they must share goes to a database. The supervisor starts again a worker
+which the supervisor keeps open, each taking a connection only while it holds no more than the others, so that a burst
+of kept connections spreads over all of them. Each has its memory, its fibers and its values, as programs of their
+own; what they must share goes to a database, or to a table or a ring of std/fiber that names itself `shared`: one
+for every worker, as rate limits must be ([Fibers](fibers.md#a-table-for-every-worker-of-a-server)), and std/metrics
+counts for them all. The supervisor starts again a worker
 that ends, and TERM or Ctrl-C stops them all, each as [Stopping](#stopping) says; it ends with 0 when they all did. A
 program that can't start, as one with an error, ends at once, with the code of its first worker. `--workers` needs
 Linux or macOS: on Windows, a program serves on one core. This is the *pre-fork* model of nginx: processes, not threads,

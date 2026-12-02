@@ -2,15 +2,25 @@ open Cesia
 open Types
 
 (* The listener that a worker of cesia run --workers takes from its supervisor, as its standard input: the host and port
-   that its program listens on, and the path of the supervisor's socket. *)
-type inherited = { listener : Unix.file_descr; at : string * int; path : string; mutable taken : bool }
+   that its program listens on, the path of the supervisor's socket, and the worker's slot of [slots] in the counts of the
+   connections that the workers hold, which the supervisor made (see Workers). *)
+type inherited = { listener : Unix.file_descr; at : string * int; path : string; mutable taken : bool; slot : int; slots : int }
+
+(* The tables of the sockets, by their numbers: hashed and compared as numbers, not by OCaml's generic hash and
+   compare, which every read and write of a server paid in C. *)
+module Ids = Hashtbl.Make (struct
+    type t = int
+
+    let equal = Int.equal
+    let hash x = x land max_int
+  end)
 
 type t = {
   poll : Poll.t;
-  sockets : (int, Unix.file_descr) Hashtbl.t;
-  deadlines : (int, float) Hashtbl.t;  (* arm of std/http: when a socket gets closed *)
-  held : (int, int) Hashtbl.t;  (* hold of std/http: the bytes of the bodies each socket is reading *)
-  told : (int, unit) Hashtbl.t;  (* the sockets whose read has heard of the stop *)
+  sockets : Unix.file_descr Ids.t;
+  deadlines : float Ids.t;  (* arm of std/http: when a socket gets closed *)
+  held : int Ids.t;  (* hold of std/http: the bytes of the bodies each socket is reading *)
+  told : unit Ids.t;  (* the sockets whose read has heard of the stop *)
   mutable held_total : int;
   buffer : Bytes.t;  (* shared by reads: nothing suspends between a read and copying its bytes *)
   mutable stopping : bool;
@@ -18,10 +28,11 @@ type t = {
   mutable handlers : bool;
   mutable windows : int;  (* how many windows hear of the stop signals: see [take_stops] *)
   mutable unheard : bool;  (* a stop signal has come since a window last heard of one *)
-  own : (int, Unix.inet_addr * int) Hashtbl.t;  (* the address and port of each open listener, by socket: what net=own reaches *)
+  own : (Unix.inet_addr * int) Ids.t;  (* the address and port of each open listener, by socket: what net=own reaches *)
   inherited : inherited option;
   mutable supervisor : (Unix.file_descr -> string -> int -> unit) option;  (* cesia run --workers: see Workers *)
   mutable stops : (Types.t * (unit -> unit)) option;  (* sys.Stops: its channel, and what closes it *)
+  mutable counts : ((int, Bigarray.int_elt, Bigarray.c_layout) Bigarray.Array1.t * int) option;  (* a worker's, its slot: [accept] *)
 }
 
 let chunk_size = 65536
@@ -34,22 +45,24 @@ let taken_over () =
   | Some line ->
     Unix.putenv Workers.variable "";
     match String.split_on_char ' ' line with
-    | [ path; port; host ] when int_of_string_opt port <> None ->
+    | [ path; port; host; slot; slots ] when int_of_string_opt port <> None ->
       let listener = Unix.dup ~cloexec:true Unix.stdin in
       let null = Unix.openfile "/dev/null" [ Unix.O_RDONLY ] 0 in
       Unix.dup2 null Unix.stdin;
       Unix.close null;
-      Some { listener; at = host, int_of_string port; path; taken = false }
+      Some { listener; at = host, int_of_string port; path; taken = false; slot = int_of_string slot; slots = int_of_string slots }
     | _ -> None
 
 let create poll =
-  { poll; sockets = Hashtbl.create 64; deadlines = Hashtbl.create 64; held = Hashtbl.create 64; held_total = 0; told = Hashtbl.create 8;
+  { poll; sockets = Ids.create 64; deadlines = Ids.create 64; held = Ids.create 64; held_total = 0; told = Ids.create 8;
     buffer = Bytes.create chunk_size; stopping = false; serving = false;
-    handlers = false; windows = 0; unheard = false; own = Hashtbl.create 8; inherited = taken_over (); supervisor = None; stops = None }
+    handlers = false; windows = 0; unheard = false; own = Ids.create 8; inherited = taken_over (); supervisor = None; stops = None;
+    counts = None }
 
 let supervise_with n f = n.supervisor <- Some f
 
 let worker n = n.inherited <> None
+let worker_slot n = Option.map (fun i -> Filename.dirname i.path, i.slot, i.slots) n.inherited
 
 let stopping n = n.stopping
 
@@ -71,6 +84,7 @@ let catch n ~serving =
            if not n.stopping then Proc.pass_on s;
            if (not n.serving) || (n.stopping && n.windows = 0) then exit (signal_code s);
            n.stopping <- true;
+           Option.iter (fun (c, k) -> c.{k} <- -1) n.counts;
            n.unheard <- true;
            Poll.interrupt n.poll)
     in
@@ -109,12 +123,12 @@ let stop_asked n =
   if asked then n.unheard <- false;
   asked
 
-let handle ?(listener = false) n (ctx : ctx) fd =
+let handle ?(listener = false) ?level n (ctx : ctx) fd =
   let s = ctx.w.sched in
   let id = s.next_id in
   s.next_id <- id + 1;
-  Hashtbl.replace n.sockets id fd;
-  if listener then Poll.watch_listener n.poll fd else Poll.watch n.poll fd;
+  Ids.replace n.sockets id fd;
+  if listener then Poll.watch_listener ?level n.poll fd else Poll.watch n.poll fd;
   Handle { kind = "socket"; id; task = None }
 
 let socket_arg ctx name (v : Types.t) =
@@ -126,7 +140,7 @@ let closed ctx = Fs.io_error ctx.w Messages.socket_closed.text
 
 (* Runs [f] on an open socket. A closed one is an Err, not a panic. *)
 let with_socket n ctx name v f =
-  match Hashtbl.find_opt n.sockets (socket_arg ctx name v) with
+  match Ids.find_opt n.sockets (socket_arg ctx name v) with
   | Some fd -> f fd
   | None -> closed ctx
 
@@ -173,7 +187,7 @@ let is_loopback addr =
 (* Is a listener of this program open at this loopback address and port? One on every address of its family counts too. *)
 let is_own n addr port =
   let any = if family addr = Unix.PF_INET6 then Unix.inet6_addr_any else Unix.inet_addr_any in
-  Hashtbl.fold (fun _ (a, p) found -> found || (p = port && (a = addr || a = any))) n.own false
+  Ids.fold (fun _ (a, p) found -> found || (p = port && (a = addr || a = any))) n.own false
 
 (* The address to listen on, checked: the one bound is the one checked, with no second lookup. net=:PORT listens on this
    machine only, on the address a name resolves to when it is of this machine; net=own looks up no name. Other machines
@@ -196,7 +210,7 @@ let listen_address n ctx host port target =
 (* A read that would wait gives an Err of the kind "stopped" once the program has heard a stop signal, once for each
    socket: a program that reads again wants what comes. *)
 let heard_stop n id =
-  n.stopping && not (Hashtbl.mem n.told id) && (Hashtbl.replace n.told id (); true)
+  n.stopping && not (Ids.mem n.told id) && (Ids.replace n.told id (); true)
 
 (* A worker says its number on a connection to the supervisor, once it can accept, and keeps the connection open: when it
    ends, the supervisor is gone, and the worker stops as on TERM. *)
@@ -228,10 +242,10 @@ let listen n ctx (a : Types.t array) =
   let port = port_arg ctx a.(0) in
   let host = if Array.length a > 1 && a.(1) != Undef then Native.text_arg ctx "Listen" a.(1) else "127.0.0.1" in
   let target = Printf.sprintf "%s:%d" (if String.contains host ':' then "[" ^ host ^ "]" else host) port in
-  let opened fd =
-    let socket = handle ~listener:true n ctx fd in
+  let opened ?level fd =
+    let socket = handle ~listener:true ?level n ctx fd in
     (match socket, Unix.getsockname fd with
-     | Handle { id; _ }, Unix.ADDR_INET (a, p) -> Hashtbl.replace n.own id (a, p)
+     | Handle { id; _ }, Unix.ADDR_INET (a, p) -> Ids.replace n.own id (a, p)
      | _ -> ());
     Value.ok ctx.w socket
   in
@@ -241,7 +255,12 @@ let listen n ctx (a : Types.t array) =
     let i = Option.get n.inherited in
     i.taken <- true;
     install_handlers n;
-    let socket = opened i.listener in
+    (* told ready while a connection waits, to each worker: one that holds more than the others lets them take it *)
+    let socket = opened ~level:true i.listener in
+    if i.slot >= 0 then
+      (match Unix.openfile (Filename.concat (Filename.dirname i.path) "connections") [ Unix.O_RDWR; Unix.O_CLOEXEC ] 0 with
+       | fd -> n.counts <- Some (Bigarray.array1_of_genarray (Unix.map_file fd Bigarray.Int Bigarray.C_layout true [| i.slots |]), i.slot); Unix.close fd
+       | exception Unix.Unix_error _ -> ());
     told_supervisor n i.path;
     socket
   | addr ->
@@ -267,11 +286,31 @@ let listen n ctx (a : Types.t array) =
       opened fd
     | exception Unix.Unix_error (e, _, _) -> Fs.failed ctx "listen on" target e
 
+(* A worker of a server takes a connection only while it holds no more than the others, give or take two: the one that
+   woke first would else take every connection of a burst, and keep them, as kept connections are kept. Each writes how
+   many sockets it holds in its slot of the counts that the supervisor made, -1 for a slot free or a worker stopping.
+   Past that, it stops watching the listener for half a millisecond, and the others take it; four times at most, so
+   that a worker that the others leave alone never holds a connection back. *)
+let fair n mine =
+  match n.counts with
+  | None -> true
+  | Some (c, k) ->
+    c.{k} <- mine;
+    let least = ref max_int in
+    for j = 0 to Bigarray.Array1.dim c - 1 do if j <> k && c.{j} >= 0 && c.{j} < !least then least := c.{j} done;
+    !least = max_int || mine <= !least + 2
+
 let accept n ctx (a : Types.t array) =
   with_socket n ctx "Accept" a.(0) (fun fd ->
-      let rec go () =
+      let rec go declined =
         if n.stopping then stopped ctx
-        else if Hashtbl.length n.sockets >= Backend.capacity then Fs.io_error ctx.w Messages.too_many_sockets.text
+        else if Ids.length n.sockets >= Backend.capacity then Fs.io_error ctx.w Messages.too_many_sockets.text
+        else if declined < 4 && (match n.inherited with Some i -> i.listener == fd | None -> false) && not (fair n (Ids.length n.sockets)) then begin
+          Poll.unwatch n.poll fd;
+          Poll.sleep n.poll ctx 0.0005;
+          Poll.watch_listener ~level:true n.poll fd;
+          if Ids.mem n.sockets (socket_arg ctx "Accept" a.(0)) then go (declined + 1) else closed ctx
+        end
         else
           match Unix.accept ~cloexec:true fd with
           | c, _ ->
@@ -279,10 +318,10 @@ let accept n ctx (a : Types.t array) =
             Value.ok ctx.w (handle n ctx c)
           | exception Unix.Unix_error (e, _, _) when Fs.retry e ->
             Poll.read_ready n.poll ctx fd;
-            if Hashtbl.mem n.sockets (socket_arg ctx "Accept" a.(0)) then go () else closed ctx
+            if Ids.mem n.sockets (socket_arg ctx "Accept" a.(0)) then go 0 else closed ctx
           | exception Unix.Unix_error (e, _, _) -> Fs.failed ctx "accept on" "this socket" e
       in
-      go ())
+      go 0)
 
 let connect n ctx (a : Types.t array) =
   let host = Native.text_arg ctx "Connect" a.(0) and port = port_arg ctx a.(1) in
@@ -329,7 +368,7 @@ let connect n ctx (a : Types.t array) =
 let read n ctx (a : Types.t array) =
   let id = socket_arg ctx "Read" a.(0) in
   let rec go () =
-    match Hashtbl.find_opt n.sockets id with
+    match Ids.find_opt n.sockets id with
     | None -> closed ctx
     | Some fd ->
       (match Unix.read fd n.buffer 0 chunk_size with
@@ -349,7 +388,7 @@ let write n ctx (a : Types.t array) =
   let text = Native.text_arg ctx "Write" a.(1) in
   let size = String.length text in
   let rec go at =
-    match Hashtbl.find_opt n.sockets id with
+    match Ids.find_opt n.sockets id with
     | None -> closed ctx
     | Some _ when at >= size -> Value.ok ctx.w Missing
     | Some fd ->
@@ -363,21 +402,21 @@ let write n ctx (a : Types.t array) =
   go 0
 
 let release n id =
-  match Hashtbl.find_opt n.held id with
+  match Ids.find_opt n.held id with
   | Some bytes ->
-    Hashtbl.remove n.held id;
+    Ids.remove n.held id;
     n.held_total <- n.held_total - bytes
   | None -> ()
 
 let close_socket n id =
   release n id;
-  Hashtbl.remove n.told id;
-  Hashtbl.remove n.deadlines id;
-  Hashtbl.remove n.own id;
-  match Hashtbl.find_opt n.sockets id with
+  Ids.remove n.told id;
+  Ids.remove n.deadlines id;
+  Ids.remove n.own id;
+  match Ids.find_opt n.sockets id with
   | None -> ()
   | Some fd ->
-    Hashtbl.remove n.sockets id;
+    Ids.remove n.sockets id;
     Poll.forget n.poll fd;
     Unix.close fd
 
@@ -395,10 +434,10 @@ let arm n ctx (a : Types.t array) =
     | Float x -> x
     | v -> Runtime.fail ctx Type (Messages.need_number "arm" (Value.describe v))
   in
-  if seconds <= 0. then Hashtbl.remove n.deadlines id
-  else if Hashtbl.mem n.sockets id then begin
+  if seconds <= 0. then Ids.remove n.deadlines id
+  else if Ids.mem n.sockets id then begin
     release n id;
-    Hashtbl.replace n.deadlines id (Unix.gettimeofday () +. seconds)
+    Ids.replace n.deadlines id (Unix.gettimeofday () +. seconds)
   end;
   Missing
 
@@ -414,14 +453,14 @@ let hold n ctx (a : Types.t array) : Types.t =
   if bytes = 0 then True
   else if bytes > budget - n.held_total then False
   else begin
-    Hashtbl.replace n.held id bytes;
+    Ids.replace n.held id bytes;
     n.held_total <- n.held_total + bytes;
     True
   end
 
 let reap n _ _ : Types.t =
   let now = Unix.gettimeofday () in
-  let late = Hashtbl.fold (fun id t acc -> if t <= now then id :: acc else acc) n.deadlines [] in
+  let late = Ids.fold (fun id t acc -> if t <= now then id :: acc else acc) n.deadlines [] in
   List.iter (close_socket n) late;
   Int (List.length late)
 
@@ -450,17 +489,78 @@ let is_header ctx (a : Types.t array) =
     Value.of_bool (header_ok line at)
   | v -> Runtime.fail ctx Type (Messages.need_size "isHeader" (Value.describe v))
 
+(* The header lines of a response, each "name: value" and its line end, from its list of {Name, Value}: {Lines, Dated},
+   Dated when one of them is a Date; missing when a name or a value isn't a text or holds a line end, which std/http's
+   own path then writes or refuses. A server sends the same headers with many answers, the same texts each time: the
+   last four lists are kept by the addresses of their texts, which a text never changes, and one met again costs a
+   comparison of addresses where its lines were made and searched again. *)
+let head_keys = Trie.names [| "Lines"; "Dated" |]
+let name_field = Trie.hash (Text "Name"), Types.Text "Name"
+let value_field = Trie.hash (Text "Value"), Types.Text "Value"
+let heads = Array.make 4 ([||], Types.Missing)
+let next_head = ref 0
+
+let head_lines _ (a : Types.t array) : Types.t =
+  match a.(0) with
+  | Array l ->
+    let n = l.rows * l.cols in
+    let texts = Array.make (2 * n) "" in
+    let field h (k, name) = match Trie.find h k name with Text s -> Some s | _ -> None in
+    let rec read i =
+      i = n
+      || (match Value.elt l i with
+          | (Struct _ | Dict _) as h ->
+            (match field h name_field, field h value_field with
+             | Some nm, Some v -> texts.(2 * i) <- nm; texts.(2 * i + 1) <- v; read (i + 1)
+             | _ -> false)
+          | _ -> false)
+    in
+    let same (k, _) =
+      Array.length k = 2 * n
+      && (let rec eq j = j = 2 * n || (k.(j) == texts.(j) && eq (j + 1)) in eq 0)
+    in
+    if not (read 0) then Missing
+    else begin
+      match Array.find_opt same heads with
+      | Some (_, made) -> made
+      | None ->
+        if Array.exists (fun s -> String.contains s '\r' || String.contains s '\n') texts then Missing
+        else begin
+          let b = Buffer.create 256 and dated = ref false in
+          for i = 0 to n - 1 do
+            let nm = texts.(2 * i) in
+            if String.lowercase_ascii nm = "date" then dated := true;
+            Buffer.add_string b nm;
+            Buffer.add_string b ": ";
+            Buffer.add_string b texts.((2 * i) + 1);
+            Buffer.add_string b "\r\n"
+          done;
+          let made = Value.share (Trie.record head_keys [| Text (Buffer.contents b); Value.of_bool !dated |]) in
+          heads.(!next_head) <- (texts, made);
+          next_head := (!next_head + 1) land 3;
+          made
+        end
+    end
+  | _ -> Missing
+
 let header_keys = Trie.names [| "Name"; "Value" |]
 let request_keys = Trie.names [| "Method"; "Path"; "Query"; "Headers"; "Body" |]
+let peer_keys = Trie.names [| "Method"; "Path"; "Query"; "Headers"; "Body"; "Peer" |]
 let parsed_keys = Trie.names [| "Request"; "Rest"; "Close"; "Chunked" |]
 let needs_keys = Trie.names [| "Needs" |]
 
-(* Where part first starts in s between from and until, or -1. *)
+(* Where part first starts in s between from and until, or -1: from one place of its first byte to the next. *)
 let find part s from until =
   let m = String.length part in
   let rec at i k = k = m || (s.[i + k] = part.[k] && at i (k + 1)) in
-  let rec go i = if i + m > until then -1 else if at i 0 then i else go (i + 1) in
-  go from
+  let rec go i =
+    if i + m > until then -1
+    else
+      match String.index_from_opt s i part.[0] with
+      | Some j when j + m <= until -> if at j 1 then j else go (j + 1)
+      | _ -> -1
+  in
+  if m = 0 then from else go from
 
 let line_end s from until = find "\r\n" s from until
 
@@ -469,7 +569,8 @@ let line_end s from until = find "\r\n" s from until
    status that refuses it. Its line holds three words between single spaces and no line end; each header line holds a
    name, as is_header checks it, and its value, trimmed. A body comes with one content-length, of digits, no larger than
    [limit]; transfer-encoding is not implemented. Close says that the connection ends after it, as asked by HTTP/1.0 or by
-   connection: close; Chunked, that the client reads a chunked body, as HTTP/1.1 does. *)
+   connection: close; Chunked, that the client reads a chunked body, as HTTP/1.1 does. With a fourth argument, the
+   address of the client, the request holds it as its Peer, made with it rather than added to a copy. *)
 let request ctx (a : Types.t array) : Types.t =
   let s = Native.text_arg ctx "request" a.(0) in
   let int k = match a.(k) with Int i -> i | v -> Runtime.fail ctx Type (Messages.need_count "request" (Value.describe v)) in
@@ -522,7 +623,10 @@ let request ctx (a : Types.t array) : Types.t =
              Runtime.build ctx ((String.length s / 4) + (8 * Array.length items) + 32);
              let body = String.sub s body_at n and rest = String.sub s (body_at + n) (String.length s - body_at - n) in
              let close = version = "HTTP/1.0" || (match named "connection" with v :: _ -> String.lowercase_ascii v = "close" | [] -> false) in
-             let req = Trie.record request_keys [| Text meth; Text path; Text query; list; Text body |] in
+             let req =
+               if Array.length a > 3 then Trie.record peer_keys [| Text meth; Text path; Text query; list; Text body; a.(3) |]
+               else Trie.record request_keys [| Text meth; Text path; Text query; list; Text body |]
+             in
              Value.ok ctx.w (Trie.record parsed_keys [| req; Text rest; Value.of_bool close; Value.of_bool (version = "HTTP/1.1") |]))
     | _ -> fail 400
 
@@ -541,13 +645,13 @@ let peer n ctx (a : Types.t array) =
       | _ | (exception Unix.Unix_error _) -> Missing)
 
 let reset n =
-  Hashtbl.iter (fun _ fd -> Poll.forget n.poll fd; (try Unix.close fd with Unix.Unix_error _ -> ())) n.sockets;
-  Hashtbl.reset n.sockets;
-  Hashtbl.reset n.deadlines;
-  Hashtbl.reset n.held;
-  Hashtbl.reset n.told;
+  Ids.iter (fun _ fd -> Poll.forget n.poll fd; (try Unix.close fd with Unix.Unix_error _ -> ())) n.sockets;
+  Ids.reset n.sockets;
+  Ids.reset n.deadlines;
+  Ids.reset n.held;
+  Ids.reset n.told;
   n.held_total <- 0;
-  Hashtbl.reset n.own
+  Ids.reset n.own
 
 let natives n =
   [ "Listen", Native.nat ~result:true ~params:[| "port"; "host" |] "Listen" 1 2 (listen n);
@@ -707,9 +811,13 @@ let http_natives n =
     "hold", Native.nat "hold" 2 2 (hold n);
     "reap", Native.nat "reap" 0 0 (reap n);
     "isHeader", Native.nat "isHeader" 2 2 is_header;
-    "request", Native.nat "request" 3 3 request;
+    "headLines", Native.nat "headLines" 1 1 head_lines;
+    "guarded", Native.nat ~result:true "guarded" 3 3 (fun ctx a ->
+        let timeout = match a.(1) with Int i -> float_of_int i | Float x -> x | _ -> 0. in
+        Fiber.guarded ctx a.(0) ~timeout ~late:a.(2));
+    "request", Native.nat "request" 3 4 request;
     "segments", Native.nat "segments" 1 1 segments;
     "router", Native.nat "router" 2 2 router;
     "dateLine", Native.nat "dateLine" 0 0 date;
-    "openCount", Native.nat "openCount" 0 0 (fun _ _ -> Int (Hashtbl.length n.sockets));
+    "openCount", Native.nat "openCount" 0 0 (fun _ _ -> Int (Ids.length n.sockets));
     "stopping", Native.nat "stopping" 0 0 (fun _ _ -> Value.of_bool n.stopping) ]

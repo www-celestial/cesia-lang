@@ -436,6 +436,7 @@ let jit_mode () =
   Tier.loader := load_jit;
   Cesia_sys.Sys_modules.sqlite_loader := (fun () -> load_plugin "sqlite" "cesia_sqlite.cmxs");
   Cesia_sys.Sys_modules.image_loader := (fun () -> load_plugin "image" "cesia_image.cmxs");
+  Cesia_sys.Sys_modules.shared_loader := (fun () -> load_plugin "shared" "cesia_shared.cmxs");
   Cesia_sys.Sys_modules.debug_loader := (fun () -> load_plugin "debug" "cesia_debug.cmxs");
   Tooling.docs_loader := (fun () -> load_plugin "docs" "cesia_docs.cmxs");
   Engines.suffix := engine_suffix;

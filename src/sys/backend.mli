@@ -10,8 +10,10 @@ val create : unit -> state
 (** Watches a descriptor once, for its whole life. A fiber tries its operation before it waits. *)
 val add : state -> Unix.file_descr -> unit
 
-(** Watches a listening socket, which other processes may watch too: a new connection wakes one of them, not all. *)
-val add_listener : state -> Unix.file_descr -> unit
+(** Watches a listening socket, which other processes may watch too: a new connection wakes one of them, not all. With
+    [level], it is told ready at each wait while a connection waits, to the processes that didn't take it: the workers of
+    a server share them so. *)
+val add_listener : ?level:bool -> state -> Unix.file_descr -> unit
 
 val remove : state -> Unix.file_descr -> unit
 

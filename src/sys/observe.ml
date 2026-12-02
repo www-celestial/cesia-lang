@@ -56,9 +56,12 @@ let log_natives =
 (* The buckets of a histogram, in seconds: those of Prometheus's own clients, from 5 ms to 10 s. *)
 let buckets = [| 0.005; 0.01; 0.025; 0.05; 0.1; 0.25; 0.5; 1.; 2.5; 5.; 10. |]
 
+(* A series, and its first cell in the memory that the workers of a server share (-1 outside them). *)
 type series =
-  | Count of float ref
-  | Spread of { counts : int array; mutable sum : float; mutable n : int }
+  | Count of float ref * int
+  | Spread of { counts : int array; mutable sum : float; mutable n : int; cell : int }
+
+type cells = { series : int -> string -> int; bump : int -> float -> unit; scrape : unit -> (string * string * int * float array) list }
 
 type family = { kind : string; series : (string, series) Hashtbl.t; mutable order : string list; mutable most : int }
 
@@ -88,8 +91,12 @@ let labels ctx (v : t) =
   in
   String.concat "," (List.map one pairs)
 
-let natives () =
+let natives ?(shared = lazy None) () =
   let families : (string, family) Hashtbl.t = Hashtbl.create 16 and order = ref [] and limits = Hashtbl.create 4 in
+  (* in a worker of cesia run --workers, each count is also added in the workers' shared memory, and a scrape gives
+     the sums of every worker *)
+  let cell kind name key = match Lazy.force shared with Some m -> m.series (if kind = "counter" then 1 else 2) (name ^ "\000" ^ key) | None -> -1 in
+  let bump c x = if c >= 0 then Option.iter (fun m -> m.bump c x) (Lazy.force shared) in
   (* The series of the last calls, by their kind and name (the same texts) and labels (the same keys, the same plain values):
      a route gives the same labels at each request, whose text and two lookups took a microsecond. *)
   let recent = ref [] in
@@ -127,7 +134,7 @@ let natives () =
     match Hashtbl.find_opt f.series key with
     | Some s -> s
     | None ->
-      let s = make () in
+      let s = make (cell kind name key) in
       Hashtbl.replace f.series key s;
       f.order <- key :: f.order;
       s
@@ -141,16 +148,18 @@ let natives () =
   let add ctx (a : t array) =
     let n = if Array.length a > 1 && a.(1) <> Undef then amount ctx "metrics.Add" a.(1) else 1. in
     if n < 0. then Runtime.fail ctx Type (Messages.metric_negative n);
-    (match series ctx "counter" a (fun () -> Count (ref 0.)) with Count c -> c := !c +. n | Spread _ -> ());
+    (match series ctx "counter" a (fun c -> Count (ref 0., c)) with Count (c, k) -> c := !c +. n; bump k n | Spread _ -> ());
     Missing
   in
   let observe ctx (a : t array) =
     let x = amount ctx "metrics.Observe" a.(1) in
-    (match series ctx "histogram" a (fun () -> Spread { counts = Array.make (Array.length buckets) 0; sum = 0.; n = 0 }) with
+    (match series ctx "histogram" a (fun c -> Spread { counts = Array.make (Array.length buckets) 0; sum = 0.; n = 0; cell = c }) with
      | Spread s ->
-       Array.iteri (fun k bound -> if x <= bound then s.counts.(k) <- s.counts.(k) + 1) buckets;
+       Array.iteri (fun k bound -> if x <= bound then (s.counts.(k) <- s.counts.(k) + 1; bump (s.cell + k) 1.)) buckets;
        s.sum <- s.sum +. x;
-       s.n <- s.n + 1
+       s.n <- s.n + 1;
+       bump (s.cell + 11) x;
+       bump (s.cell + 12) 1.
      | Count _ -> ());
     Missing
   in
@@ -165,22 +174,32 @@ let natives () =
     let b = Buffer.create 1024 in
     let number x = if Float.is_integer x && Float.abs x < 1e15 then Printf.sprintf "%.0f" x else Value.float_text x in
     let braces key extra = match key, extra with "", "" -> "" | k, "" | "", k -> "{" ^ k ^ "}" | k, e -> "{" ^ k ^ "," ^ e ^ "}" in
-    List.iter
-      (fun name ->
-         let f = Hashtbl.find families name in
-         Printf.bprintf b "# TYPE %s %s\n" name f.kind;
-         List.iter
-           (fun key ->
-              match Hashtbl.find f.series key with
-              | Count c -> Printf.bprintf b "%s%s %s\n" name (braces key "") (number !c)
-              | Spread s ->
-                Array.iteri
-                  (fun k bound -> Printf.bprintf b "%s_bucket%s %d\n" name (braces key (Printf.sprintf "le=\"%s\"" (number bound))) s.counts.(k))
-                  buckets;
-                Printf.bprintf b "%s_bucket%s %d\n" name (braces key "le=\"+Inf\"") s.n;
-                Printf.bprintf b "%s_sum%s %s\n%s_count%s %d\n" name (braces key "") (number s.sum) name (braces key "") s.n)
-           (List.rev f.order))
-      (List.rev !order);
+    let write name key = function
+      | Count (c, _) -> Printf.bprintf b "%s%s %s\n" name (braces key "") (number !c)
+      | Spread s ->
+        Array.iteri
+          (fun k bound -> Printf.bprintf b "%s_bucket%s %d\n" name (braces key (Printf.sprintf "le=\"%s\"" (number bound))) s.counts.(k))
+          buckets;
+        Printf.bprintf b "%s_bucket%s %d\n" name (braces key "le=\"+Inf\"") s.n;
+        Printf.bprintf b "%s_sum%s %s\n%s_count%s %d\n" name (braces key "") (number s.sum) name (braces key "") s.n
+    in
+    (match Lazy.force shared with
+     | Some m ->
+       (* the sums of every worker, each family once, in the order its first series was made *)
+       let all = m.scrape () in
+       List.iter (fun name ->
+           let mine = List.filter (fun (n, _, _, _) -> n = name) all and int x = Float.to_int x in
+           Printf.bprintf b "# TYPE %s %s\n" name (match mine with (_, _, 2, _) :: _ -> "histogram" | _ -> "counter");
+           List.iter (fun (_, key, k, s) ->
+               write name key (if k = 1 then Count (ref s.(0), -1) else Spread { counts = Array.map int (Array.sub s 0 11); sum = s.(11); n = int s.(12); cell = -1 })) mine)
+         (List.rev (List.fold_left (fun acc (n, _, _, _) -> if List.mem n acc then acc else n :: acc) [] all))
+     | None ->
+       List.iter
+         (fun name ->
+            let f = Hashtbl.find families name in
+            Printf.bprintf b "# TYPE %s %s\n" name f.kind;
+            List.iter (fun key -> write name key (Hashtbl.find f.series key)) (List.rev f.order))
+         (List.rev !order));
     Text (Buffer.contents b)
   in
   [ "Add", Native.nat ~params:[| "name"; "n"; "labels" |] "Add" 1 3 add;

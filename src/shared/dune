@@ -1,0 +1,9 @@
+; The memory that the workers of cesia run --workers share: a library whose plugin cesia_shared.cmxs a worker loads at
+; its first shared table, ring or metric (src/sys/sys_modules.ml), so that a program that shares nothing, and every
+; program run without --workers, never pays for its code. Its atomic operations are C of the binary (src/sys/stubs.c).
+
+(library
+ (name cesia_shared)
+ (flags
+  (:standard -open Cesia))
+ (libraries cesia cesia_sys unix))

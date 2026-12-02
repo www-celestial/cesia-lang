@@ -28,6 +28,9 @@ val stops : t -> Types.ctx -> Types.t
 (** Is this program a worker of cesia run --workers? *)
 val worker : t -> bool
 
+(** A worker's: the private folder of its supervisor, its slot, and the number of slots (see Workers). *)
+val worker_slot : t -> (string * int * int) option
+
 (** Makes this program the supervisor of cesia run --workers: its first listener, once open, goes to [f], which never
     returns. *)
 val supervise_with : t -> (Unix.file_descr -> string -> int -> unit) -> unit

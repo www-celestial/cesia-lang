@@ -290,14 +290,18 @@ use std/vips
       [v * 10 for v in ch] --> [10, 20]
       fiber.Receive(ch).Error.Kind --> "closed" *)
 
-(** fiber.Table(most)
+(** fiber.Table(most, shared = missing)
     A table that every fiber reads and writes at once, without a message: what each request of a server reads, as its
     session, or counts, as its rate limits. Each key, a text, holds a value until a time, and the table holds most keys at
     most: past them, a new key first drops those whose time passed, then those due soonest, the oldest written first,
     down to three quarters of most. What it holds may thus go at any time: it is a cache, and what must not be lost lives
     in a fiber that owns it. Its keys are spread by a hash of random seed, so that no choice of keys slows it down. Every
     fiber runs on the program's main thread, and each call on a table runs to its end before another fiber runs: none
-    sees it half written. Each process of cesia run --workers has its own.
+    sees it half written. Each process of cesia run --workers has its own, unless shared names it: the table of that
+    name is then one for every worker of the server, in the memory they map together. Its rate limits (Admit) count the
+    requests of all the workers, and a key forgotten or the table emptied by one of them is gone for all at their next
+    call; the values that Remember keeps stay in each worker, which reads them where they come from, as a cache does.
+    Outside --workers, a shared table is the process's own.
 
       sessions = fiber.Table(100000)
       fiber.Remember("ana", {Id: 7}, 1060, sessions)
@@ -356,6 +360,35 @@ use std/vips
       no = fiber.Admit(["ip:203.0.113.7"], [rate], 1010, t)
       [no.Ok, no.Retry, no.Key] --> [false, 20.0, "ip:203.0.113.7"]
       fiber.Admit(["ip:203.0.113.7"], [rate], 1030, t).Ok --> true *)
+
+(** fiber.Ring(size, shared = missing)
+    A ring that every fiber pushes values in and reads, without a message: the last size values pushed, numbered from 1
+    in the order they came, as the last lines of a log that a page of a server shows. Each process of cesia run
+    --workers has its own, unless shared names it: the ring of that name is then one for every worker of the server, in
+    the memory they map together, its values numbered in the order the workers pushed them; a value goes there as its
+    JSON text, and comes back as json.Parse reads it, a value of plain data only (texts, numbers, booleans, missing,
+    lists and maps of them), of 1,008 bytes of JSON at most. Outside --workers, a shared ring is the process's own.
+
+      r = fiber.Ring(2)
+      fiber.Push("a", r) --> 1 *)
+
+(** fiber.Push(value, ring)
+    Pushes a value in a ring, past the oldest when it is full: the number of the value.
+
+      r = fiber.Ring(2)
+      fiber.Push({Route: "/", Ms: 1.5}, r) --> 1
+      fiber.Push({Route: "/a", Ms: 0.2}, r) --> 2 *)
+
+(** fiber.Since(after, ring)
+    The values pushed after the one numbered after that the ring still holds, the oldest first, and the number of the
+    last pushed: {Seq, Items}. Give Seq as after the next time, and each value is read once.
+
+      r = fiber.Ring(2)
+      fiber.Push("a", r)
+      fiber.Push("b", r)
+      fiber.Push("c", r)
+      fiber.Since(0, r) --> {Seq: 3, Items: ["b", "c"]}
+      fiber.Since(2, r).Items --> ["c"] *)
 
 (** value.Len(x)
     The number of elements of an array, of characters of a text, of pairs of a dictionary, or of fields of a struct; 1 for any other value.

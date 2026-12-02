@@ -231,7 +231,8 @@ let create_ctx ?(stack = initial_stack) ?(fiber = false) ?(id = 0) w =
     cancelled = false;
     wake = (fun () -> false);
     w;
-    local = Missing }
+    local = Missing;
+    floor = 0 }
 
 (* Three stacks of [cap] entries. Under 4,096 they are left to the full checkpoints: OCaml's count of the heap walks its
    pools, and a server's fibers, which each grow their stacks at a request, paid a tenth of their time for it. From 4,096,
@@ -281,7 +282,7 @@ let backtrace ?(above = 0) ctx at =
     let first = Vec.get w.sites at in
     if first.sfn <> "" then lines := [ "in " ^ place first ]
   end;
-  let b = ref ctx.b in
+  let b = ref ctx.b and above = max above ctx.floor in
   while !b > above do
     let s = Vec.get w.sites ctx.i.(!b + 1) in
     if s.sfn <> "" then lines := ("called from " ^ place s) :: !lines;
@@ -405,6 +406,9 @@ let real_path = ref (fun (p : string) -> Some p)
 (* The words of an error of the system that a native let out: src/sys adds those of its calls. A handler at each call of
    a native cost 0.6 to 1.8 ns a call, a twentieth of sys.Now's: what catches a panic catches it instead, for nothing. *)
 let stray = ref (function Sys_error m -> Some m | _ -> None)
+
+let shared_table = ref (fun (_ : string) (_ : int) -> (None : link option))
+let shared_ring = ref (fun (_ : string) (_ : int) -> (None : ring_link option))
 
 let stray_panic ctx e =
   Option.map (fun why -> Value.Kerr { kind = Io; text = (Messages.stray why).text; hint = None; at = ctx.site }) (!stray e)

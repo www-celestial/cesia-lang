@@ -249,6 +249,10 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   Symposium*, 29–44, 2003. <https://www.usenix.org/legacy/event/sec03/tech/full_papers/crosby/crosby.pdf>. Des clés
   choisies pour tomber dans une même case d'une table de hachage font parcourir toutes les autres à chaque recherche :
   pourquoi [fiber.Table] hache ses clés avec une graine tirée au hasard.
+- NGINX. "Module ngx_http_limit_req_module" et "ngx_shmtx" (src/core/ngx_shmtx.c). <https://nginx.org/en/docs/http/ngx_http_limit_req_module.html>.
+  Des limites de débit gardées dans une zone de mémoire partagée où chaque worker compte, sous un verrou qui nomme son
+  processus et que le master libère quand un worker meurt : ce que fait une [fiber.Table] avec shared pour les workers
+  de `cesia run --workers`.
 
 ## La mémoire
 

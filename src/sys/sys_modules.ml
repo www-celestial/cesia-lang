@@ -13,6 +13,10 @@ let usage _ _ =
   let t = Unix.times () and m = rss () in
   Trie.record usage_keys [| Float (t.Unix.tms_utime +. t.Unix.tms_stime); (if m > 0 then Int m else Missing) |]
 
+type shared = { table : string -> int -> link option; ring : string -> int -> ring_link option; cells : Observe.cells option }
+
+let shared : (string -> column:int -> columns:int -> shared option) ref = ref (fun _ ~column:_ ~columns:_ -> None)
+let shared_loader = ref (fun () -> Error "no plugin in this program")
 let sqlite3 = ref []
 let sqlite_loader = ref (fun () -> Error "no plugin in this program")
 let sqlite_keys = Trie.names [| "Kind"; "Code"; "Message" |]
@@ -170,6 +174,17 @@ let register ?(max_sleep = infinity) ?tick ?(watching = false) ?reset ?workers w
   let net = Net.create poll in
   Proc.on_start := (fun () -> Net.follow net);
   if Net.worker net then w.sink <- Workers.write_lines;
+  (* a worker's shared tables, rings and metrics: the plugin cesia_shared.cmxs, loaded at the first of them; a table or a
+     ring that can't be shared is a panic, never a table of this worker alone, whose limits the others wouldn't count *)
+  let mapped = lazy (match Net.worker_slot net with
+      | Some (dir, column, columns) -> Result.bind (!shared_loader ()) (fun () -> Option.to_result ~none:"no memory" (!shared (Filename.concat dir "shared") ~column ~columns))
+      | None -> Error "") in
+  let share f name n =
+    match Result.bind (Lazy.force mapped) (fun s -> Option.to_result ~none:"their memory is full" (f s name n)) with
+    | Ok l -> Some l
+    | Error why -> raise (Sys_error (Messages.no_shared name why).text) in
+  if Net.worker net then (Runtime.shared_table := share (fun s -> s.table); Runtime.shared_ring := share (fun s -> s.ring));
+  let shared_metrics = lazy (Result.fold ~ok:(fun s -> s.cells) ~error:(fun _ -> None) (Lazy.force mapped)) in
   Option.iter
     (fun (count, argv) ->
        Net.supervise_with net (fun listener host port -> Workers.supervise ~count ~argv ~listener ~host ~port))
@@ -200,6 +215,6 @@ let register ?(max_sleep = infinity) ?tick ?(watching = false) ?reset ?workers w
   Linalg.install ();
   w.debug.test <- debug_test;
   w.native_modules <-
-    ("debug", Term.natives ~editor:debug_editor input @ debug_natives) :: ("cells", cells_natives) :: ("sys", sys) :: ("net", Net.natives net) :: ("log", Observe.log_natives) :: ("metrics", Observe.natives ()) :: ("otel", Observe.otel_natives) :: ("http", Net.http_natives net) :: ("quic", Net.quic_natives net) :: ("http3", [ "huffman", Native.nat "huffman" 3 3 Net.huffman ]) :: ("crypto", Crypto.natives) :: ("websocket", Websocket.natives) :: ("c", C.natives (C.create ())) :: ("sqlite3", sqlite_natives) :: ("vips", image_natives poll) :: ("lapack", Linalg.natives)
+    ("debug", Term.natives ~editor:debug_editor input @ debug_natives) :: ("cells", cells_natives) :: ("sys", sys) :: ("net", Net.natives net) :: ("log", Observe.log_natives) :: ("metrics", Observe.natives ~shared:shared_metrics ()) :: ("otel", Observe.otel_natives) :: ("http", Net.http_natives net) :: ("quic", Net.quic_natives net) :: ("http3", [ "huffman", Native.nat "huffman" 3 3 Net.huffman ]) :: ("crypto", Crypto.natives) :: ("websocket", Websocket.natives) :: ("c", C.natives (C.create ())) :: ("sqlite3", sqlite_natives) :: ("vips", image_natives poll) :: ("lapack", Linalg.natives)
     :: ("date", [ "localClock", Native.nat "localClock" 1 1 local_clock ]) :: ("cpp", cpp_natives) :: w.native_modules;
   fun () -> Net.stopping net

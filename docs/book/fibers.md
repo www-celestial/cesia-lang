@@ -307,7 +307,8 @@ address, a user and his tenant, passes all of them or none: a request refused by
 Each call on a table runs to its end before another fiber runs, as every fiber runs on the program's main thread: none
 sees a key half written, and a limit counts each request once, whatever the fibers do around it. The keys are spread by
 a hash of random seed, so that no one can choose keys that all fall in one place and make each look slow, an
-*algorithmic complexity attack* (Crosby and Wallach, 2003). Each process of `cesia run --workers` has its own tables.
+*algorithmic complexity attack* (Crosby and Wallach, 2003). Each process of `cesia run --workers` has its own tables,
+unless the table is shared: see below.
 
 In Go, the same is a map behind a lock, its times checked by hand, and a limiter of `golang.org/x/time/rate`, a token
 bucket, for each key, in another map that nothing prunes unless you do:
@@ -330,6 +331,51 @@ func allow(ip string) bool {
 There each goroutine may run on its own core, so the lock is needed, and forgetting it is a data race that the race
 detector finds only when it happens. Python's `cachetools.TTLCache` needs one too as soon as threads share it.
 
+### A table for every worker of a server
+
+`cesia run --workers 4` serves one port with four processes, each its own memory: four tables of limits would let an
+address make four times its 600 requests a minute, and a sign-out seen in one worker would leave the session in the
+three others. `shared` names a table that every worker of the server holds together:
+
+```cesia
+use std/fiber
+limits = fiber.Table(100000, shared = "limits")
+sessions = fiber.Table(100000, shared = "sessions")
+fiber.Admit(["ip:203.0.113.7"], [{Per: 600, Period: 60, Burst: 150}], 1000, limits).Ok -->
+```
+
+- [fiber.Admit] counts the requests of every worker in the same limits, in the memory the workers map together: 600 a
+  minute are 600 for the server, all of them or none, under a lock of that memory that a worker holds a fraction of a
+  microsecond.
+- [fiber.Forget] and [fiber.Empty] reach every worker: a key forgotten or a table emptied in one is gone in all at
+  their next call, and [fiber.Epoch] counts the times any of them emptied it, so a session read before a sign-out in
+  another worker is still kept out.
+- The values of [fiber.Remember] stay in each worker, which reads them from where they come from: a cache of each.
+- Outside `--workers`, a shared table is the process's own, as any other.
+
+Each worker writes the keys it forgets in a column of its own, which the others read; what every worker writes, a lock
+or a count, changes by the atomic operations of the processor. A lock names the process that holds it: when a worker
+dies, its supervisor frees what it held, as nginx's master does with its shared memory. Only the tables that name
+themselves are shared: those of `std/http3` and `std/live`, which hold a process's own connections, never are.
+
+### A ring of the last values
+
+[fiber.Ring] keeps the last values pushed, numbered from 1, which every fiber pushes and reads without a message: the
+last lines of a log that a page shows, read since the last number seen.
+
+```cesia
+use std/fiber
+log = fiber.Ring(500)
+fiber.Push({Route: "/hello", Ms: 0.4}, log) -->
+fiber.Push({Route: "/notes", Ms: 1.2}, log) -->
+fiber.Since(1, log) -->
+```
+
+[fiber.Since] gives the values after a number and the number of the last one, `{Seq, Items}`: give `Seq` the next time,
+and each value is read once. A ring with `shared` is one for every worker of a server: each value goes there as its JSON
+text, numbered in the order the workers pushed them, and comes back as [json.Parse] reads it, so it holds plain data,
+texts, numbers, booleans, lists and maps of them, 1,008 bytes of JSON each at most.
+
 ## Further reading
 
 - C. A. R. Hoare, *Communicating Sequential Processes*, 1978: the channels, and the meeting of a send and a receive that a
@@ -341,6 +387,8 @@ detector finds only when it happens. Python's `cachetools.TTLCache` needs one to
 - ITU-T Recommendation I.371, *Traffic control and congestion control in B-ISDN*: GCRA, the rate limits of [fiber.Admit].
 - Scott A. Crosby, Dan S. Wallach, *Denial of Service via Algorithmic Complexity Attacks*, 2003: why the keys of a table
   are spread by a hash of random seed.
+- nginx, *ngx_http_limit_req_module* and its shared memory zones: rate limits that every worker of a server counts
+  together, and a lock that the master frees when a worker dies.
 
 Each with its link in [References](references.md#fibers-and-channels); [How Cesia works](internals.md#fibers-and-the-scheduler)
 shows the scheduler, and [Speed](speed.md#fibers-beside-goroutines-async-and-virtual-threads) fibers beside goroutines,

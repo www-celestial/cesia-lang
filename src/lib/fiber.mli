@@ -21,3 +21,8 @@ val spawn : ctx -> t -> t
 (** Waits for a task to end: gives its result, an Ok of its value or an Err of its panic; with a timeout in seconds, an
     Err of the kind "timeout" if it hasn't ended by then. *)
 val wait : ?timeout:float -> ctx -> t -> t
+
+(** Calls a function in this fiber as a fiber spawned and waited for would, without a fiber: an Ok of its value, or the
+    Err of the panic that stopped it; past [timeout] seconds, [late] runs in a fiber of its own, and the call gives an
+    Err of the kind "timeout" when it ends. *)
+val guarded : ctx -> t -> timeout:float -> late:t -> t

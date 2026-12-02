@@ -60,15 +60,29 @@ and table = { mutable tslots : int array; mutable tkeys : t array; mutable tvals
 
 and dict = Leaf | Node of { l : dict; k : t; v : t; r : dict; hr : int; n : int }  (** [hr]: the rank of the key * 64 + the height *)
 (** What a handle of std/fiber points to. *)
-and task = Job of job | Chan of chan | Cache of cache
+and task = Job of job | Chan of chan | Cache of cache | Ring of ring
 
 (** A table of std/fiber: values under texts, each [kept] until a time, its [due], [most] at most, in a hash table of
     random seed, so that no choice of keys makes its chains long. [epoch]: the times it was emptied; [seq]: the writes,
     which order the keys of one time ([written] of each); [now]: the latest time it was given; [sweep]: the size at which
-    a new key first drops those whose time passed. *)
-and cache = { most : int; held : (string, entry) Hashtbl.t; mutable epoch : int; mutable seq : int; mutable now : float; mutable sweep : int }
+    a new key first drops those whose time passed; [link]: its share, when the workers of a server share it by name. *)
+and cache = { most : int; held : (string, entry) Hashtbl.t; mutable epoch : int; mutable seq : int; mutable now : float; mutable sweep : int; link : link option }
+
+(** What the workers of a server share of a table, in their memory (the plugin src/shared): [admit keys gaps tolerances
+    now], GCRA over every worker's requests, all or none, gives the index of the key that refused, -1 if none, and how late;
+    the keys forgotten and the times the table was emptied ([emptied], its epoch) by any of them, which each applies to
+    the values it keeps itself ([sync], given the function that forgets a key, then the one that empties). *)
+and link = { admit : string array -> float array -> float array -> float -> int * float; forget : string -> unit; empty : unit -> unit;
+  emptied : unit -> int; sync : (string -> unit) -> (unit -> unit) -> unit }
 
 and entry = { mutable kept : t; mutable due : float; mutable written : int }
+
+(** A ring of std/fiber: the last values pushed, [pushed] in all, the one numbered n in [items] at n mod their number; or
+    one the workers of a server share ([shared]): each value pushed as its JSON text with the next number of all, read
+    back since a number, those still kept with their texts. *)
+and ring = { items : t array; mutable pushed : int; shared : ring_link option }
+
+and ring_link = { push : string -> int; since : int -> int * string list }
 
 (** A task: its [result] once it ended, the fibers that wait for it, and its fiber while it runs. A task that ended
     lets go of its fiber, so its stacks are freed. *)
@@ -194,6 +208,7 @@ and ctx = {
   mutable wake : unit -> bool;  (** while a spawned fiber is parked, what queues it again; fiber.Cancel calls it *)
   w : world;
   mutable local : t;  (** std/otel's context of the fiber: its span, a traceparent, or missing; a fiber spawned inherits it *)
+  mutable floor : int;  (** a panic's trace shows the frames above this base only: those of a call made as a fiber would *)
 }
 
 and site = {

@@ -239,9 +239,12 @@ cesia run --workers cores --allow net=:8080 shop.ce
 
 Le premier processus exécute le programme jusqu'à son listener (la socket qui accepte les connexions), l'ouvre, et devient
 le supervisor : il démarre les workers (les processus qui servent) et ne sert rien lui-même. Chaque worker exécute le
-programme depuis son début, et prend ses connexions sur ce même listener, que le supervisor garde ouvert. Les workers ne
-partagent rien d'autre que le port : chacun a sa mémoire, ses fibers (des fonctions qui tournent côte à côte dans le même
-programme) et ses valeurs, comme des programmes à part, et ce qu'ils doivent partager va dans une base de données. Le
+programme depuis son début, et prend ses connexions sur ce même listener, que le supervisor garde ouvert, chacun ne prenant une
+connexion que s'il n'en tient pas plus que les autres, pour qu'une rafale de connexions gardées se répartisse sur tous.
+Chacun a sa mémoire, ses fibers (des fonctions qui tournent côte à côte dans le même programme) et ses valeurs, comme des
+programmes à part ; ce qu'ils doivent partager va dans une base de données, ou dans une table ou un anneau de std/fiber
+qui se dit `shared` : un seul pour tous les workers, comme doivent l'être les limites de débit
+([Les fibers](fibers.md#une-table-pour-tous-les-workers-dun-serveur)), et std/metrics compte pour eux tous. Le
 supervisor redémarre un worker qui s'arrête, et TERM ou Ctrl-C les arrête tous, chacun comme le dit [Arrêter](#arrêter) ;
 il termine avec 0 quand ils l'ont tous fait. Un programme qui ne peut pas démarrer, comme un programme qui a une erreur,
 s'arrête aussitôt, avec le code de son premier worker. `--workers` demande Linux ou macOS : sous Windows, un programme sert

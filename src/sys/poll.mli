@@ -10,7 +10,10 @@ val create : unit -> t
 val watch : t -> Unix.file_descr -> unit
 
 (** Starts watching a listening socket that other processes may share: see [Backend.add_listener]. *)
-val watch_listener : t -> Unix.file_descr -> unit
+val watch_listener : ?level:bool -> t -> Unix.file_descr -> unit
+
+(** Stops watching it a moment, the fibers that wait on it left waiting. *)
+val unwatch : t -> Unix.file_descr -> unit
 
 (** Stops watching it, before it is closed, and wakes the fibers waiting on it. *)
 val forget : t -> Unix.file_descr -> unit

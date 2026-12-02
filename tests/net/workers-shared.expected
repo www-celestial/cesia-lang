@@ -1,0 +1,4 @@
+passed in all: 3000
+the other worker, after the forget (gone, its own table kept): true true
+epoch before the empty: 0, seen by the first after it: 1
+exit 0

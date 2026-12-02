@@ -14,6 +14,7 @@ let variable = "CESIA_WORKER"
 
 type worker = {
   pid : int;
+  slot : int;  (* its word in the counts of the connections, which it writes: see Net.accept *)
   generation : int;
   started : float;
   mutable ready : bool;
@@ -62,11 +63,18 @@ let private_dir () =
 let supervise ~count ~argv ~listener ~host ~port : 'a =
   let dir = private_dir () in
   let path = Filename.concat dir "control" in
+  (* the counts of the connections that the workers hold, a slot each, -1 when free, for twice their number: a reload
+     runs the new ones beside the old; the slot is also a worker's column of the memory that they may share, which the
+     first that shares a table, a ring or a metric makes in the same folder (the plugin cesia_shared.cmxs) *)
+  let slots = 2 * count and files = List.map (Filename.concat dir) [ "connections"; "shared" ] in
+  let fd = Unix.openfile (List.hd files) [ Unix.O_RDWR; Unix.O_CREAT; Unix.O_EXCL; Unix.O_CLOEXEC ] 0o600 in
+  let counts = Bigarray.array1_of_genarray (Unix.map_file fd Bigarray.Int Bigarray.C_layout true [| slots |]) in
+  Unix.close fd;
+  Bigarray.Array1.fill counts (-1);
   let control = Unix.socket ~cloexec:true Unix.PF_UNIX Unix.SOCK_STREAM 0 in
   Unix.bind control (Unix.ADDR_UNIX path);
   Unix.listen control 64;
   Unix.set_nonblock control;
-  Unix.putenv variable (Printf.sprintf "%s %d %s" path port host);
   Sys.set_signal Sys.sigpipe Sys.Signal_ignore;
   let workers : (int, worker) Hashtbl.t = Hashtbl.create 16 in
   let unknown = ref [] in  (* connections that haven't said which worker they are *)
@@ -74,13 +82,19 @@ let supervise ~count ~argv ~listener ~host ~port : 'a =
   let pause = ref 0.1 and later = ref [] and failed = ref 0 and first_ready = ref false in
   let cleanup () =
     (try Unix.unlink path with Unix.Unix_error _ -> ());
+    List.iter (fun f -> try Unix.unlink f with Unix.Unix_error _ -> ()) files;
     try Unix.rmdir dir with Unix.Unix_error _ -> ()
   in
   let signal_all s = Hashtbl.iter (fun pid _ -> try Unix.kill pid s with Unix.Unix_error _ -> ()) workers in
   let in_generation g = Hashtbl.fold (fun _ w acc -> if w.generation = g then w :: acc else acc) workers [] in
   let start generation =
+    (* a slot that no worker holds, a stopping one included: a column has one writer; none past them, as can't be *)
+    let rec free k = if k = slots then -1 else if Hashtbl.fold (fun _ w used -> used || w.slot = k) workers false then free (k + 1) else k in
+    let slot = free 0 in
+    if slot >= 0 then counts.{slot} <- 0;
+    Unix.putenv variable (Printf.sprintf "%s %d %s %d %d" path port host slot slots);
     let pid = spawn_group argv.(0) argv [| listener; Unix.stdout; Unix.stderr |] in
-    Hashtbl.replace workers pid { pid; generation; started = Unix.gettimeofday (); ready = false; control = None }
+    Hashtbl.replace workers pid { pid; slot; generation; started = Unix.gettimeofday (); ready = false; control = None }
   in
   let stop_signal = Sys.Signal_handle (fun s ->
       incr asked;
@@ -106,6 +120,7 @@ let supervise ~count ~argv ~listener ~host ~port : 'a =
     | None -> ()
     | Some w ->
       Hashtbl.remove workers pid;
+      if w.slot >= 0 then counts.{w.slot} <- -1;
       Option.iter Unix.close w.control;
       let code = code_of status in
       if !asked > 0 then (if code <> 0 && !failed = 0 then failed := code)

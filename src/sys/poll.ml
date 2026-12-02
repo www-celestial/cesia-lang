@@ -1,12 +1,64 @@
 open Cesia
 
-(* Ordered by time, then by number: the order of OCaml's compare, without its generic walk of the pair, which a server
-   paid at each of the timers a request sets. *)
-module Timers = Map.Make (struct
-    type t = float * int
+(* The timers: a binary heap by time, then by number, where each timer knows its place, so that one taken back leaves at
+   once and makes nothing: the balanced tree they were in made a few nodes at each add and at each remove, and a server
+   adds and removes one or two a request. *)
+type timer = { at : float; n : int; run : unit -> unit; mutable place : int  (* -1 once it left *) }
 
-    let compare (a, i) (b, j) = match Float.compare a b with 0 -> Int.compare i j | c -> c
-  end)
+type heap = { mutable cells : timer array; mutable size : int }
+
+(* The engines of native packages may use Stdlib's Map, which the binary held while the timers were in one, and an
+   engine loads only where the binary holds what it names (Cepheus's does): the binary holds it still. *)
+module _ = Map.Make (Int)
+
+let none = { at = infinity; n = 0; run = ignore; place = -1 }
+let earlier a b = a.at < b.at || (a.at = b.at && a.n < b.n)
+
+let put h i t =
+  h.cells.(i) <- t;
+  t.place <- i
+
+let rec up h i =
+  if i > 0 then begin
+    let parent = (i - 1) / 2 in
+    if earlier h.cells.(i) h.cells.(parent) then begin
+      let t = h.cells.(i) in
+      put h i h.cells.(parent);
+      put h parent t;
+      up h parent
+    end
+  end
+
+let rec down h i =
+  let l = (2 * i) + 1 in
+  if l < h.size then begin
+    let c = if l + 1 < h.size && earlier h.cells.(l + 1) h.cells.(l) then l + 1 else l in
+    if earlier h.cells.(c) h.cells.(i) then begin
+      let t = h.cells.(i) in
+      put h i h.cells.(c);
+      put h c t;
+      down h c
+    end
+  end
+
+let push h t =
+  if h.size = Array.length h.cells then h.cells <- Array.append h.cells (Array.make (max 16 h.size) none);
+  put h h.size t;
+  h.size <- h.size + 1;
+  up h (h.size - 1)
+
+let take h t =
+  let i = t.place in
+  if i >= 0 then begin
+    t.place <- -1;
+    h.size <- h.size - 1;
+    if i < h.size then begin
+      put h i h.cells.(h.size);
+      down h i;
+      up h i
+    end;
+    h.cells.(h.size) <- none
+  end
 
 (* The wakes that other domains ask for: a domain pushes its wake on [asked], then writes a byte in the pipe if the list
    was empty, which the scheduler watches while [awaited] wakes may still come. The scheduler empties the pipe before it
@@ -24,7 +76,7 @@ type t = {
   mutable remote : remote option;  (* created at first use too *)
   readers : (Unix.file_descr, (unit -> unit) list) Hashtbl.t;
   writers : (Unix.file_descr, (unit -> unit) list) Hashtbl.t;
-  mutable timers : (unit -> unit) Timers.t;
+  timers : heap;
   mutable next_timer : int;
   mutable interrupted : bool;
   mutable tick : (float * (unit -> unit)) option;  (* called at least this often while blocked *)
@@ -35,7 +87,7 @@ type t = {
 let max_wait = 86400.
 
 let create () =
-  { backend = None; remote = None; readers = Hashtbl.create 64; writers = Hashtbl.create 64; timers = Timers.empty; next_timer = 0;
+  { backend = None; remote = None; readers = Hashtbl.create 64; writers = Hashtbl.create 64; timers = { cells = [||]; size = 0 }; next_timer = 0;
     interrupted = false; tick = None; on_interrupt = ignore }
 
 let backend p =
@@ -50,9 +102,11 @@ let watch p fd =
   Unix.set_nonblock fd;
   Backend.add (backend p) fd
 
-let watch_listener p fd =
+let watch_listener ?level p fd =
   Unix.set_nonblock fd;
-  Backend.add_listener (backend p) fd
+  Backend.add_listener ?level (backend p) fd
+
+let unwatch p fd = Backend.remove (backend p) fd
 
 let park table fd resume =
   let waiting = Option.value (Hashtbl.find_opt table fd) ~default:[] in
@@ -80,14 +134,14 @@ let sleep p ctx seconds =
     let at = Unix.gettimeofday () +. seconds in
     Fiber.suspend ctx (fun resume ->
         p.next_timer <- p.next_timer + 1;
-        p.timers <- Timers.add (at, p.next_timer) resume p.timers)
+        push p.timers { at; n = p.next_timer; run = resume; place = -1 })
   end
 
 let timer p seconds f =
   p.next_timer <- p.next_timer + 1;
-  let key = Unix.gettimeofday () +. seconds, p.next_timer in
-  p.timers <- Timers.add key f p.timers;
-  fun () -> p.timers <- Timers.remove key p.timers
+  let t = { at = Unix.gettimeofday () +. seconds; n = p.next_timer; run = f; place = -1 } in
+  push p.timers t;
+  fun () -> take p.timers t
 
 let wake table fd =
   match Hashtbl.find_opt table fd with
@@ -108,12 +162,12 @@ let set_tick p period f = p.tick <- Some (period, f)
 let fire_timers p =
   let now = Unix.gettimeofday () in
   let rec go () =
-    match Timers.min_binding_opt p.timers with
-    | Some (((at, _) as key), resume) when at <= now ->
-      p.timers <- Timers.remove key p.timers;
-      resume ();
+    if p.timers.size > 0 && p.timers.cells.(0).at <= now then begin
+      let t = p.timers.cells.(0) in
+      take p.timers t;
+      t.run ();
       go ()
-    | _ -> ()
+    end
   in
   go ()
 
@@ -123,11 +177,11 @@ let waiting p () =
 
 let idle p block =
   let fds = Hashtbl.length p.readers + Hashtbl.length p.writers in
-  let next = Timers.min_binding_opt p.timers in
+  let next = if p.timers.size > 0 then Some p.timers.cells.(0).at else None in
   let until_timer =
     match next with
     | _ when not block -> Some 0.
-    | Some ((at, _), _) -> Some (Float.min max_wait (Float.max 0. (at -. Unix.gettimeofday ())))
+    | Some at -> Some (Float.min max_wait (Float.max 0. (at -. Unix.gettimeofday ())))
     | None -> None
   in
   let tick_period = match p.tick with Some (period, _) when block -> Some period | _ -> None in
@@ -204,4 +258,6 @@ let reset p =
   Option.iter (fun r -> r.armed <- false; p.remote <- Some { r with asked = Atomic.make []; awaited = 0 }) p.remote;
   Hashtbl.reset p.readers;
   Hashtbl.reset p.writers;
-  p.timers <- Timers.empty
+  Array.iter (fun t -> t.place <- -1) (Array.sub p.timers.cells 0 p.timers.size);
+  p.timers.cells <- [||];
+  p.timers.size <- 0

@@ -557,6 +557,9 @@ val select_timeout : t
 val need_channels : string -> t
 val channel_size : string -> t
 val need_table : string -> string -> t
+val need_ring : string -> string -> t
+val ring_size : string -> t
+val no_shared : string -> string -> t
 val table_most : string -> t
 val admit_rates : string -> t
 val sql_db_closed : t

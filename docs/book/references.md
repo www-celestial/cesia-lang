@@ -216,6 +216,9 @@ publisher moves it.
 - Scott A. Crosby, Dan S. Wallach. "Denial of Service via Algorithmic Complexity Attacks". *12th USENIX Security
   Symposium*, 29–44, 2003. <https://www.usenix.org/legacy/event/sec03/tech/full_papers/crosby/crosby.pdf>. Keys chosen to
   fall in one bucket of a hash table make each lookup walk them all: why [fiber.Table] hashes its keys with a random seed.
+- NGINX. "Module ngx_http_limit_req_module" and "ngx_shmtx" (src/core/ngx_shmtx.c). <https://nginx.org/en/docs/http/ngx_http_limit_req_module.html>.
+  Rate limits kept in a zone of shared memory that every worker counts in, under a lock that names its process and that
+  the master frees when a worker dies: what a [fiber.Table] with shared does for the workers of `cesia run --workers`.
 
 ## Memory
 

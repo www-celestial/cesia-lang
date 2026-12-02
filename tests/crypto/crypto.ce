@@ -51,7 +51,10 @@ defn main()
   io.Print("every size as libsodium", list.All([list.All([crypto.Blake2b(inputs[n], s, size = k) == sodium(inputs[n], k, s) for k in 16..64]) for n in [1, 4, 128, 129, 130, 257]]))
   io.Print(encode.Hex(crypto.Blake2b("", s, size = 64)))
   x = inputs[200]
-  pairs = [[x, x], ["", ""], [x, "$(text.ByteSlice(1, 198, x))$(text.Char(0))"], ["a$(text.ByteSlice(2, 199, x))", x], [x, text.ByteSlice(1, 198, x)], ["abc", "abd"]]
+  (* the third and the fourth differ from x in its last byte and in its first alone, whatever its random bytes *)
+  last = text.Char(if text.Byte(199, x) == 0 1 else 0 end)
+  first = if text.Byte(1, x) == 97 "b" else "a" end
+  pairs = [[x, x], ["", ""], [x, "$(text.ByteSlice(1, 198, x))$last"], ["$first$(text.ByteSlice(2, 199, x))", x], [x, text.ByteSlice(1, 198, x)], ["abc", "abd"]]
   io.Print("IsSame as sodium_memcmp", [crypto.IsSame(p[1], p[2], s) for p in pairs], list.All([crypto.IsSame(p[1], p[2], s) == memcmp(p[1], p[2], s) for p in pairs]))
   result.Ok(missing)
 end

@@ -327,7 +327,7 @@ principal du programme : aucune ne voit une clé à moitié écrite, et une limi
 fassent les fibers autour. Les clés sont réparties par un hash (une empreinte qui choisit la case de chaque clé) à graine
 tirée au hasard, pour que personne ne puisse choisir des clés qui tombent toutes dans une même case et rendent chacune
 lente : une *algorithmic complexity attack* (Crosby et Wallach, 2003). Chaque processus de `cesia run --workers` a ses
-propres tables.
+propres tables, sauf si la table est partagée : voir plus bas.
 
 En Go, la même chose est une map derrière un lock, ses heures vérifiées à la main, et un limiter de
 `golang.org/x/time/rate`, un token bucket (un seau de jetons qui se remplit au fil du temps), pour chaque clé, dans une
@@ -352,6 +352,55 @@ Là, chaque goroutine peut tourner sur son propre cœur, donc le lock est néces
 race detector ne trouve que quand elle se produit. Le `cachetools.TTLCache` de Python en demande un aussi dès que des
 threads le partagent.
 
+### Une table pour tous les workers d'un serveur
+
+`cesia run --workers 4` sert un port avec quatre processus, les *workers*, chacun avec sa propre mémoire : quatre tables
+de limites laisseraient une adresse faire quatre fois ses 600 requêtes par minute, et une déconnexion vue par un worker
+laisserait la session dans les trois autres. `shared` nomme une table que tous les workers du serveur tiennent
+ensemble :
+
+```cesia
+use std/fiber
+limits = fiber.Table(100000, shared = "limits")
+sessions = fiber.Table(100000, shared = "sessions")
+fiber.Admit(["ip:203.0.113.7"], [{Per: 600, Period: 60, Burst: 150}], 1000, limits).Ok -->
+```
+
+- [fiber.Admit] compte les requêtes de tous les workers dans les mêmes limites, dans la mémoire que les workers
+  projettent ensemble (une *shared memory*, mémoire partagée) : 600 par minute font 600 pour le serveur, toutes ou
+  aucune, sous un verrou de cette mémoire qu'un worker tient une fraction de microseconde.
+- [fiber.Forget] et [fiber.Empty] atteignent tous les workers : une clé oubliée ou une table vidée dans l'un a disparu
+  dans tous à leur appel suivant, et [fiber.Epoch] compte les fois où l'un d'eux l'a vidée, si bien qu'une session lue
+  avant une déconnexion faite dans un autre worker reste écartée.
+- Les valeurs de [fiber.Remember] restent dans chaque worker, qui les lit là d'où elles viennent : un cache de chacun.
+- Hors de `--workers`, une table partagée est celle du processus, comme une autre.
+
+Chaque worker écrit les clés qu'il oublie dans une colonne à lui, que les autres lisent ; ce que tous écrivent, un
+verrou ou un compte, change par les opérations *atomiques* du processeur (une lecture et une écriture que rien ne peut
+couper). Un verrou porte le numéro du processus qui le tient : quand un worker meurt, son superviseur libère ce qu'il
+tenait, comme le master de nginx le fait pour sa mémoire partagée. Seules les tables qui se nomment sont partagées :
+celles de `std/http3` et de `std/live`, qui tiennent les connexions propres à un processus, ne le sont jamais.
+
+### Un anneau des dernières valeurs
+
+[fiber.Ring] garde les dernières valeurs poussées, un *ring* (un anneau : la plus vieille cède sa place à la nouvelle),
+numérotées à partir de 1, que toutes les fibers poussent et lisent sans message : les dernières lignes d'un journal
+qu'une page montre, lues depuis le dernier numéro vu.
+
+```cesia
+use std/fiber
+log = fiber.Ring(500)
+fiber.Push({Route: "/hello", Ms: 0.4}, log) -->
+fiber.Push({Route: "/notes", Ms: 1.2}, log) -->
+fiber.Since(1, log) -->
+```
+
+[fiber.Since] donne les valeurs après un numéro et le numéro de la dernière, `{Seq, Items}` : donnez `Seq` la fois
+suivante, et chaque valeur est lue une fois. Un anneau avec `shared` est le même pour tous les workers d'un serveur :
+chaque valeur y va sous la forme de son texte JSON, numérotée dans l'ordre où les workers l'ont poussée, et en revient
+comme [json.Parse] la lit ; il tient donc des données simples, textes, nombres, booléens, listes et maps de ceux-ci, de
+1 008 octets de JSON chacune au plus.
+
 ## Pour aller plus loin
 
 - C. A. R. Hoare, *Communicating Sequential Processes*, 1978 : les channels, et la rencontre d'un envoi et d'une réception
@@ -365,6 +414,8 @@ threads le partagent.
   [fiber.Admit].
 - Scott A. Crosby, Dan S. Wallach, *Denial of Service via Algorithmic Complexity Attacks*, 2003 : pourquoi les clés d'une
   table sont réparties par un hash à graine tirée au hasard.
+- nginx, *ngx_http_limit_req_module* et ses zones de mémoire partagée : des limites de débit que tous les workers d'un
+  serveur comptent ensemble, et un verrou que le master libère quand un worker meurt.
 
 Chacun avec son lien dans [Références](references.md#fibers-et-channels) ;
 [Comment Cesia fonctionne](internals.md#les-fibers-et-le-scheduler) montre le scheduler (la partie qui décide quelle fiber

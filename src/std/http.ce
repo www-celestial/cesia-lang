@@ -102,6 +102,9 @@ defn parseRequest(buffer, limit = DefaultMaxBody)
   request(buffer, limit, maxHead)
 end
 
+(* parseRequest of a connection's bytes, its request holding the address of its client, Peer. *)
+parseFrom(buffer, limit, peer) = request(buffer, limit, maxHead, peer)
+
 defn headerLine(h)
   (** The line of a header of a response, Name: Value. A line end in it is a bug, and stops the fiber: it would let data from a
       client write a response of its own. *)
@@ -124,7 +127,10 @@ defn render(response, headOnly = false, closing = false, streamed = "", offer = 
     {Headers: headers} -> headers
     else -> []
   end
-  custom = if value.Len(extra) == 0 "" else text.Join("", list.Map(headerLine, extra)) end
+  (* headLines, a native of this package, writes the lines of a list of texts once and keeps them: a server sends the
+     same headers with most of its answers *)
+  head = if value.Len(extra) == 0 missing else headLines(extra) end
+  custom = if value.Len(extra) == 0 "" else if value.IsMissing(head) text.Join("", list.Map(headerLine, extra)) else head.Lines end
   ending = if closing "connection: close$crlf" else "" end
   lengthLine = if streamed == "chunked"
     "transfer-encoding: chunked$crlf"
@@ -134,7 +140,7 @@ defn render(response, headOnly = false, closing = false, streamed = "", offer = 
     "content-length: $(text.ByteLength(body))$crlf"
   end
   shown = if headOnly or streamed != "" "" else body end
-  dated = if value.Len(extra) > 0 and ownDate(extra) "" else dateLine() end
+  dated = if value.Len(extra) > 0 and (if value.IsMissing(head) ownDate(extra) else head.Dated end) "" else dateLine() end
   "HTTP/1.1 $status $(Reason(status))$crlf$dated$offer$lengthLine$custom$ending$crlf$shown"
 end
 
@@ -171,11 +177,18 @@ defn ready(response, headOnly, chunked, last = false, offer = "")
     Chunked: chunked, Close: closing}
 end
 
-defn answer(handle, request, left, chunked, last = false, offer = "", failed = missing)
+defn answer(handle, request, left, chunked, last = false, offer = "", failed = missing, late = missing)
   (** The response of a handler to a request, ready to send, within left seconds, with the Alt-Svc line offer. A panic in
-      the handler stops its own fiber only, and answers 500, or what failed(error, request) gives (Caught). A handler
-      that takes longer gets a 503, and the connection closes while it runs on. *)
-  match fiber.Wait(fiber.Spawn(() -> ready(if tooEarly(request) Plain("Too Early", status = 425) else handle(request) end, request.Method == "HEAD", chunked, last = last, offer = offer)), timeout = list.Max(0, left))
+      the handler stops it alone, and answers 500, or what failed(error, request) gives (Caught). A handler that takes
+      longer gets a 503, and the connection closes while it runs on: late, when given, writes that 503 and closes, and
+      the handler then runs in the connection's fiber, as guarded, a native of this package, calls it: no fiber is made
+      for each request. *)
+  got = if value.IsMissing(late) or left <= 0
+    fiber.Wait(fiber.Spawn(() -> ready(if tooEarly(request) Plain("Too Early", status = 425) else handle(request) end, request.Method == "HEAD", chunked, last = last, offer = offer)), timeout = list.Max(0, left))
+  else
+    guarded(() -> ready(if tooEarly(request) Plain("Too Early", status = 425) else handle(request) end, request.Method == "HEAD", chunked, last = last, offer = offer), left, late)
+  end
+  match got
     result.Ok(done) -> done
     result.Err(e) -> {Reply: if e.Kind == "timeout" failure(503) else if value.IsMissing(failed) failure(500) else render(Caught(failed, e, request), closing = true) end,
       Upgrade: missing, Stream: missing, Chunked: chunked, Close: true}
@@ -237,6 +250,12 @@ waits(parsed) = match parsed
   else -> false
 end
 
+defn lateFor(conn)
+  (** The 503 of a request whose handler is late, and the end of its connection, while the handler runs on. *)
+  _ = conn.Write(failure(503))
+  conn.Close()
+end
+
 defn readOn(conn)
   (** The next read of a connection, as conn.Read gives it, but when the server stops in the middle of a head or a body:
       that request is in progress, and still gets its response. A read hears of the stop once. *)
@@ -290,7 +309,7 @@ defn connection(handle, conn, buffer, options, deadline)
       head and its body must have come by then, and its handler must have answered, or the client gets a 503. A slow
       client can't hold a connection with a byte at a time. A body that takes more than the bodies being read may take
       together gets a 503 at once: see hold. *)
-  parsed = if buffer == "" result.Ok(missing) else parseRequest(buffer, limit = options.MaxBody) end
+  parsed = if buffer == "" result.Ok(missing) else parseFrom(buffer, options.MaxBody, conn.Peer) end
   streamed = if value.IsMissing(options.Streams) missing else streaming(buffer, parsed, options) end
   if not value.IsMissing(streamed)
     inPieces(handle, conn, streamed, options, deadline)
@@ -322,9 +341,9 @@ defn connection(handle, conn, buffer, options, deadline)
     end
   else
     request = parsed.Value.Request
-    request.Peer = conn.Peer
     conn.Arm(0)
-    done = answer(handle, request, deadline - sys.Now(), parsed.Value.Chunked, offer = options.Offer, failed = options.Failed)
+    done = answer(handle, request, deadline - sys.Now(), parsed.Value.Chunked, offer = options.Offer, failed = options.Failed,
+      late = () -> lateFor(conn))
     conn.Arm(options.Timeout)
     sent = conn.Write(done.Reply)
     if result.IsOk(sent) and not value.IsMissing(done.Stream)
@@ -1152,15 +1171,16 @@ defn settled(reply)
   end
 end
 
-defn dispatch(routes, find, request)
+defn dispatch(routes, find, fixed, request)
   (** The response of the first route added that takes the request's path and method, as each route tried in its order
       would give it: a 405 when only routes of other methods take the path, a 404 when none does. find, which router, a
-      native of this package, made once from the routes, walks the tree of their parts: its cost doesn't grow with them. *)
+      native of this package, made once from the routes, walks the tree of their parts: its cost doesn't grow with them.
+      fixed tells the routes without a :name or a *, whose params are none, read without a walk of their parts. *)
   path = segments(request.Path)
   k = find(path, request.Method)
   if k > 0
     r = routes[k]
-    settled(r.Handler(enrich(request, matchPath(r.Parts, path))))
+    settled(r.Handler(enrich(request, if fixed[k] noParams else matchPath(r.Parts, path) end)))
   else if k == 0
     NotFound()
   else
@@ -1168,10 +1188,16 @@ defn dispatch(routes, find, request)
   end
 end
 
+noParams = dict.Dict()   (* The params of a route without a :name or a *, made once. *)
+
+(* Is a route's pattern without a :name or a *? *)
+isFixed(parts) = not list.Any([p == "*" or text.StartsWith(":", p) for p in parts])
+
 defn chain(find, a, k)
   (** Built once: a request only goes through it. *)
   if k == 0
-    r -> dispatch(a.Routes, find, r)
+    fixed = [isFixed(r.Parts) for r in a.Routes]
+    r -> dispatch(a.Routes, find, fixed, r)
   else
     next = chain(find, a, k - 1)
     f = a.Middleware[k]

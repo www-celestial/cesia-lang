@@ -121,6 +121,13 @@ value cesia_disk(value path) {
 
 value cesia_block_address(value block) { return Val_long((intnat) Caml_ba_data_val(block)); }
 
+/* The words that the workers of a server map together (shared.ml): compare and swap, and add, each one atomic. */
+value cesia_shared_cas(value a, value i, value seen, value put) {
+  intnat old = Long_val(seen);
+  return Val_bool(__atomic_compare_exchange_n((intnat *) Caml_ba_data_val(a) + Long_val(i), &old, Long_val(put), 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
+}
+value cesia_shared_add(value a, value i, value n) { return Val_long(__atomic_fetch_add((intnat *) Caml_ba_data_val(a) + Long_val(i), Long_val(n), __ATOMIC_SEQ_CST)); }
+
 /* The n bytes at an address, zero bytes too: SQLite's texts and BLOBs. */
 value cesia_bytes(value address, value n) { return caml_alloc_initialized_string(Long_val(n), (const char *) Long_val(address)); }
 
@@ -301,10 +308,11 @@ value cesia_epoll_create(value unit) {
   return Val_int(epoll_create1(EPOLL_CLOEXEC));
 }
 
-/* how: 0 removes, 1 adds, 2 adds a listener, which wakes one of the processes that wait on it: the workers of a server. */
+/* how: 0 removes, 1 adds, 2 adds a listener, which wakes one of the processes that wait on it, 3 the same told ready at
+   each wait while a connection waits: the workers of a server. */
 value cesia_epoll_ctl(value ep, value how, value fd) {
   struct epoll_event event;
-  event.events = Int_val(how) == 2 ? EPOLLIN | EPOLLET | EPOLLEXCLUSIVE : EPOLLIN | EPOLLOUT | EPOLLRDHUP | EPOLLET;
+  event.events = Int_val(how) >= 2 ? EPOLLIN | EPOLLEXCLUSIVE | (Int_val(how) == 2 ? EPOLLET : 0) : EPOLLIN | EPOLLOUT | EPOLLRDHUP | EPOLLET;
   event.data.fd = Int_val(fd);
   int op = Int_val(how) ? EPOLL_CTL_ADD : EPOLL_CTL_DEL;
   return Val_int(epoll_ctl(Int_val(ep), op, Int_val(fd), &event));

@@ -167,6 +167,22 @@
 
 ### Servers
 
+- `cesia run --workers N` balances its connections: a worker takes one only while it holds no more than the others,
+  give or take two, where the first awake took a whole burst (2 workers of 4 held the 256 connections of a load test).
+  The workers share a file of memory that the supervisor makes: `fiber.Table(most, shared = name)` is one table for
+  every worker (its rate limits counted for the server, exact and all or none, under a lock that the supervisor frees
+  when a worker dies; Forget, Empty and Epoch seen by all at their next call; Remember's values each worker's own), and
+  std/metrics gives the sums of every worker. Without `shared`, and without `--workers`, as before
+  (`tests/net/workers-shared`).
+- `fiber.Ring(size, shared = name)`, `fiber.Push` and `fiber.Since`: the last values pushed, numbered, read since a
+  number by every fiber without a message; shared by the workers of a server, as JSON texts of 1,008 bytes at most.
+- A server answers a request without a fiber of its own: std/http calls the handler in the connection's fiber, as a
+  fiber would (a panic stops the handler alone and answers 500, with the same trace; past the deadline, a 503 and the
+  connection closed while the handler runs on), 0.6 to 1 µs and some words less a request. Its header lines are made
+  once for a list of the same texts, the request parsed with the client's address, a route without `:name` or `*`
+  given its empty params at once.
+- The interpreter keeps the place of a map's field read by its name for any map, checked against its count, and searches
+  once; the sockets of std/net in tables of numbers; the scheduler's timers in a heap where each knows its place.
 - `http.Route` takes `stream`, the most bytes the body of its requests may hold: a body too large for one read, or than
   `maxBody`, comes to its handler in pieces as it reads them, `r.Read()` giving each and `r.Size` the length, so that an
   upload of a file is never whole in memory; a body larger than `stream` is a `413` before the handler, a client that

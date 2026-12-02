@@ -1,0 +1,74 @@
+(** The tables that the workers of cesia run --workers share by name: each of two workers counts 2,000 requests at once
+    in one rate limit of a burst of 3,000, and 3,000 pass in all, not 4,000, nor more by a count lost between them; a
+    key that one worker forgets, and a table that one empties, are gone for the other. The workers meet through files
+    of the folder given. *)
+use std/fiber
+use std/http
+use std/net
+use std/sys
+use std/text
+use std/value
+
+port = text.Number(sys.Args[1])
+dir = sys.Args[2]
+limits = fiber.Table(100, shared = "limits")
+kept = fiber.Table(100, shared = "kept")
+own = fiber.Table(100)
+listener = net.Listen(port)!
+(* from here on, a worker *)
+d = text.Char(36)
+pid = text.Trim(sys.Run("sh", args = ["-c", "echo $(d)PPID"]).Value.Out)
+
+defn waitFor(name)
+  (** Waits until a file of the folder exists, 5 seconds at most. *)
+  for k in 1..500
+    if sys.Exists("$dir/$name")
+      return true
+    end
+    sys.Sleep(0.01)
+  end
+  false
+end
+
+defn both(prefix)
+  (** Waits until both workers wrote a file of this prefix, 5 seconds at most. *)
+  for k in 1..500
+    if value.Len([f for f in sys.List(dir)! if text.StartsWith(prefix, f)]) >= 2
+      return true
+    end
+    sys.Sleep(0.01)
+  end
+  false
+end
+
+(* both workers count at once *)
+sys.Write("$dir/ready-$pid", "")!
+_ = both("ready-")
+rate = {Per: 3000, Period: 3600, Burst: 3000}
+passed = 0
+for k in 1..2000
+  if fiber.Admit(["k"], [rate], sys.Now(), limits).Ok
+    passed += 1
+  end
+end
+sys.Write("$dir/passed-$pid", "$passed")!
+fiber.Remember("s", pid, 1e300, kept)
+fiber.Remember("s", pid, 1e300, own)
+sys.Write("$dir/kept-$pid", "")!
+
+_ = both("kept-")
+if fiber.Admit(["first"], [{Per: 1, Period: 3600, Burst: 1}], sys.Now(), limits).Ok
+  fiber.Forget("s", kept)
+  sys.Write("$dir/forgot", "")!
+  _ = waitFor("emptied")
+  sys.Write("$dir/epoch-seen", "$(fiber.Epoch(kept))")!
+else
+  _ = waitFor("forgot")
+  gone = value.IsMissing(fiber.Recall("s", sys.Now(), kept))
+  mine = fiber.Recall("s", sys.Now(), own) == pid
+  sys.Write("$dir/after-forget", "$gone $mine")!
+  before = fiber.Epoch(kept)
+  fiber.Empty(kept)
+  sys.Write("$dir/emptied", "$before")!
+end
+http.Serve(http.App() then http.Get("/", r -> http.Plain(pid)), listener = listener)
