@@ -29,6 +29,17 @@ let last_error () =
 
 let fail code = raise (Error (code, last_error ()))
 
+(* A write that failed: libvips decodes as it writes, so a damaged file shows only then; its loaders and their libraries
+   name themselves in the message ("jpegload_buffer: ...", "VipsJpeg: Premature end of input file", "tiff2vips: ...",
+   "vipspng: libpng read error", "source: bad seek"). *)
+let fail_lazy () =
+  let m = last_error () in
+  let has sub = let n = String.length m and k = String.length sub in
+    let rec go i = i + k <= n && (String.sub m i k = sub || go (i + 1)) in go 0 in
+  let read = List.exists has [ "load"; "VipsJpeg"; "2vips"; "Premature"; "Corrupt"; "read error"; "bad seek"; "Invalid input";
+                               "truncated"; "out of data"; "Not a "; "decode" ] in
+  raise (Error ((if read then "decode" else "encode"), m))
+
 (* The images of the request, and the one cell where libvips writes an image it makes. *)
 let made = ref []
 let out = lazy (cells 4)
@@ -57,6 +68,7 @@ let has_alpha img = int32 (Int64.of_int (c1 (fn "vips_image_hasalpha") img)) <> 
 let has img field = set 0 img; texts.(1) <- field; word (run (fn "vips_image_get_typeof") 2 2) <> 0
 
 let get_int img field =
+  if not (has img field) then None else
   let c = cells 1 in
   set 0 img; texts.(1) <- field; set 2 c;
   let r = int32 (run (fn "vips_image_get_int") 3 2) in
@@ -65,6 +77,7 @@ let get_int img field =
   if r = 0 then Some v else None
 
 let get_double img field =
+  if not (has img field) then None else
   let c = cells 1 in
   set 0 img; texts.(1) <- field; set 2 c;
   let r = int32 (run (fn "vips_image_get_double") 3 2) in
@@ -74,6 +87,7 @@ let get_double img field =
 
 (* A field as libvips writes it as text: for Exif, "6 (Right-top, Short, 1 components, 2 bytes)". *)
 let get_text img field =
+  if not (has img field) then None else
   let c = cells 1 in
   set 0 img; texts.(1) <- field; set 2 c;
   let r = int32 (run (fn "vips_image_get_as_string") 3 2) in
@@ -87,6 +101,7 @@ let get_text img field =
   end
 
 let get_blob img field =
+  if not (has img field) then None else
   let c = cells 2 in
   set 0 img; texts.(1) <- field; set 2 c; set 3 (c + 8);
   let r = int32 (run (fn "vips_image_get_blob") 4 2) in
@@ -122,6 +137,7 @@ let set_ints img field values =
   free c
 
 let get_ints img field =
+  if not (has img field) then None else
   let c = cells 2 in
   set 0 img; texts.(1) <- field; set 2 c; set 3 (c + 8);
   let r = int32 (run (fn "vips_image_get_array_int") 4 2) in
@@ -149,7 +165,7 @@ let write_to_buffer img suffix =
   let r = vcall (fn "vips_image_write_to_buffer") ~fixed:4 [ P img; S suffix; P c; P (c + 8); P 0 ] in
   let p = cell c 0 and n = cell c 1 in
   free c;
-  if r <> 0 || p = 0 then fail "encode";
+  if r <> 0 || p = 0 then fail_lazy ();
   p, n
 
 let g_free p = if p <> 0 then ignore (c1 (fn "g_free") p)
@@ -160,7 +176,7 @@ let write_to_memory img =
   let p = c2 (fn "vips_image_write_to_memory") img c in
   let n = cell c 0 in
   free c;
-  if p = 0 then fail "decode";
+  if p = 0 then fail_lazy ();
   p, n
 
 let version () = cstring (c0 (fn "vips_version_string"))

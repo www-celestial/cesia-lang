@@ -1,0 +1,3 @@
+fuzz: 300 files, 0 answers of an unknown kind
+an image after the fuzz: true
+exit 0

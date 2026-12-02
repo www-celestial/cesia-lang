@@ -1,0 +1,83 @@
+(** The decoders under fuzz, through the sandbox: files of each format, a few bytes of each changed, cut, repeated or made
+    large, each read, resized and written. Every answer must be an Ok or an Err of a known Code; the program itself never
+    fails, whatever a decoder does in its worker. "fuzz.ce N" tries N files (300 by default); "fuzz.ce N counts" prints
+    the count of each answer. cesia run --seed S gives the same files again. *)
+use std/fiber
+use std/image
+use std/io
+use std/list
+use std/random
+use std/result
+use std/sys
+use std/text
+use std/value
+
+n = if value.Len(sys.Args) >= 1 text.Number(sys.Args[1]) else 300 end
+counts = value.Len(sys.Args) >= 2
+known = ["format", "decode", "pixels", "frames", "time", "crash", "encode", "args", "memory"]
+image.Setup(seconds = 5, pixels = 4000000)!
+
+(* The seeds: a noisy image in each format written, a photo with Exif, an SVG. *)
+noise = image.FromPixels({Width: 48, Height: 32, Bands: 3, Bytes: text.FromBytes([random.Int(0, 255) for k in 1..48 * 32 * 3])})
+art = image.Compose(image.Text("Fuzz", font = "sans 12", color = "#ffffffcc"), noise, position = "center")
+formats = ["jpeg", "png", "webp", "avif", "jxl", "gif", "tiff"]
+seeds = list.Concat([image.Encode(f, art)! for f in formats], [
+  sys.Read("files/photo.jpg")!,
+  "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"30\"><circle cx=\"20\" cy=\"15\" r=\"9\" fill=\"#c33\"/><text y=\"28\">a</text></svg>"])
+
+cut(s, from, to) = if to < from "" else text.ByteSlice(from, to, s) end
+
+defn flip(s)
+  (* Bytes changed, 1 to 8 of them, anywhere. *)
+  len = text.ByteLength(s)
+  out = s
+  for k in 1..random.Int(1, 8)
+    p = random.Int(1, len)
+    out = text.Join("", [cut(out, 1, p - 1), text.FromBytes([random.Int(0, 255)]), cut(out, p + 1, len)])
+  end
+  out
+end
+
+defn widen(s)
+  (* A size, a length or a count of the header made large. *)
+  len = text.ByteLength(s)
+  p = random.Int(1, list.Min(len, 96))
+  text.Join("", [cut(s, 1, p - 1), text.FromBytes([255, 255, random.Int(0, 255), random.Int(0, 255)]), cut(s, p + 4, len)])
+end
+
+defn mutate(s)
+  len = text.ByteLength(s)
+  at = random.Int(1, len)
+  b = random.Int(at, list.Min(len, at + 256))
+  match random.Int(1, 5)
+    1 -> flip(s)
+    2 -> cut(s, 1, at)
+    3 -> text.Join("", [cut(s, 1, at), text.FromBytes([random.Int(0, 255) for k in 1..random.Int(1, 64)]), cut(s, at + 1, len)])
+    4 -> widen(s)
+    else -> text.Join("", [cut(s, 1, b), cut(s, at, b), cut(s, b + 1, len)])
+  end
+end
+
+defn one(input)
+  r = image.Read(input) then result.AndThen((img) -> image.Encode("png", image.Resize(img, width = 32)))
+  match r
+    result.Ok(_) -> "ok"
+    result.Err(e) -> if e.Code in known e.Code else "unknown: $(e.Code) $(e.Message)" end
+  end
+end
+
+inputs = [mutate(random.Pick(seeds)) for k in 1..n]
+(* Four at a time: four workers, as a server would use them. *)
+parts = [[inputs[j] for j in list.Range(k, n, step = 4)] for k in 1..4]
+answers = list.Flatten(fiber.Pmap((part) -> [one(x) for x in part], parts))
+strange = list.Filter(text.StartsWith("unknown", it), answers)
+for s in strange
+  io.Print(s)
+end
+if counts
+  for code in list.Unique(answers)
+    io.Print("$code: $(list.Count(it == code, answers))")
+  end
+end
+io.Print("fuzz: $(value.Len(answers)) files, $(value.Len(strange)) answers of an unknown kind")
+io.Print("an image after the fuzz: $(image.Info(image.New(8, 8)) then result.IsOk())")

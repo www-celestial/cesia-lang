@@ -590,8 +590,10 @@ let encode c p =
       q (); Option.iter (fun e -> opt "effort=%d" (scale 0 6 e)) effort;
       if lossless then opt "lossless=true"; ".webp"
     | "avif" ->
+      (* libvips writes AVIF to memory as HEIF compressed with AV1: its buffer saver knows .heif, not .avif. *)
+      opt "compression=av1";
       q (); Option.iter (fun e -> opt "effort=%d" (scale 0 9 e)) effort;
-      if lossless then opt "lossless=true"; ".avif"
+      if lossless then opt "lossless=true"; ".heif"
     | "jxl" ->
       q (); Option.iter (fun e -> opt "effort=%d" (scale 1 9 e)) effort;
       if lossless then opt "lossless=true"; ".jxl"
@@ -855,16 +857,17 @@ let loop () =
 (* What loads at its first use, loaded now, before the sandbox closes the files: the decoders and encoders of libheif
    and their plugins, fontconfig's configuration and caches, Pango's fonts. *)
 let warm () =
-  let one fmt =
+  let one (suffix, fmt) =
     try
       let black = Vips.op "vips_black" ~fixed:3 [ `Out; `A (I 16); `A (I 16); `A (name "bands"); `A (I 3) ] in
-      let buf, n = Vips.write_to_buffer black fmt in
-      ignore (Vips.op (fst (loader (match fmt with ".avif" -> "avif" | ".jxl" -> "jxl" | ".webp" -> "webp" | ".gif" -> "gif" | ".png" -> "png" | ".tif" -> "tiff" | _ -> "jpeg")))
-                ~fixed:3 [ `A (P buf); `A (L n); `Out ]);
+      let buf, n = Vips.write_to_buffer black suffix in
+      ignore (Vips.op (fst (loader fmt)) ~fixed:3 [ `A (P buf); `A (L n); `Out ]);
       Vips.g_free buf
     with Vips.Error _ -> ()
   in
-  List.iter one [ ".avif"; ".jxl"; ".webp"; ".gif"; ".png"; ".tif"; ".jpg" ];
+  List.iter one
+    [ ".heif[compression=av1]", "avif"; ".jxl", "jxl"; ".webp", "webp"; ".gif", "gif"; ".png", "png"; ".tif", "tiff";
+      ".jpg", "jpeg" ];
   (try ignore (Vips.op "vips_text" ~fixed:2 [ `Out; `A (S "Warm"); `A (name "font"); `A (S "sans 12") ]) with Vips.Error _ -> ());
   Vips.release ();
   ignore (Vips.last_error ())
