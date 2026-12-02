@@ -218,12 +218,12 @@ let resize_image img w h fit pos k enlarge c =
 (* Loads a source. A resize right after it, of a still image by the usual kernel, is made by vips_thumbnail_buffer, which
    asks the decoder for a smaller image first (JPEG's DCT scaling, WebP's and HEIF's own), the shrink-on-load that makes
    libvips fast and lean (libvips' docs, "How it works"). *)
-let load c =
+let load ~most c =
   let k = int c in
   let format = text c in
   let animated = flag c in
   let dpi = num c in
-  let max_pixels = int c in
+  let max_pixels = Option.value (opt_int c) ~default:most in
   let max_frames = int c in
   let buf, len = source k in
   let head = open_source buf len format ~animated:false ~dpi ~access:access_random in
@@ -536,8 +536,15 @@ let joined p animates =
     img
   end
 
-(* Exif's position tags, kept only when asked for by name: a photo's place is a secret more often than not. *)
-let drop_gps img = List.iter (fun f -> if String.length f > 9 && String.sub f 0 9 = "exif-ifd3" then Vips.remove img f) (Vips.fields img)
+(* Exif's position tags and XMP's (Xmp.strip), kept only when asked for by name: a photo's place is a secret more
+   often than not. *)
+let drop_gps ~exif ~xmp img =
+  if exif then List.iter (fun f -> if String.length f > 9 && String.sub f 0 9 = "exif-ifd3" then Vips.remove img f) (Vips.fields img);
+  if xmp then
+    match Vips.get_blob img "xmp-data" with
+    | Some x when Xmp.contains x "GPS" ->
+      (match Xmp.strip x with Some clean -> Vips.set_blob img "xmp-data" clean | None -> Vips.remove img "xmp-data")
+    | _ -> ()
 
 (* [encode format quality effort lossless progressive keep background]: the bytes of a file. *)
 let encode c p =
@@ -557,7 +564,14 @@ let encode c p =
     else img in
   (* CMYK only as JPEG or TIFF: the other formats are RGB, through the image's own profile. *)
   let img = if Vips.space img = cmyk && format <> "jpeg" && format <> "tiff" then to_srgb img else img in
-  let img = if keep land 1 <> 0 && keep land 16 = 0 then (let i = Vips.op "vips_copy" ~fixed:2 [ `A (P img); `Out ] in drop_gps i; i) else img in
+  let img =
+    if keep land 3 <> 0 && keep land 16 = 0 then begin
+      let i = Vips.op "vips_copy" ~fixed:2 [ `A (P img); `Out ] in
+      drop_gps ~exif:(keep land 1 <> 0) ~xmp:(keep land 2 <> 0) i;
+      i
+    end
+    else img
+  in
   let scale lo hi e = lo + int_of_float (Float.round (float_of_int ((e - 1) * (hi - lo)) /. 9.)) in
   let opts = Buffer.create 64 in
   let opt fmt = Printf.ksprintf (fun s -> if Buffer.length opts > 0 then Buffer.add_char opts ','; Buffer.add_string opts s) fmt in
@@ -736,13 +750,24 @@ let blurhash c p =
   Blurhash.encode px w h cx cy
 
 (* Runs a program: the answer's values, the bytes it made put in the shared memory after the sources. *)
-let run c =
+let run ~most c =
+  (* Every picture a step makes, checked against the most pixels allowed before a pixel of it is computed: libvips
+     knows its size from the start. *)
+  let sized p =
+    let f = p.frames.(0) in
+    let w = Vips.width f and h = Vips.height f and n = Array.length p.frames in
+    if w > most / max 1 h || w * h > most / max 1 n then
+      raise (Vips.Error ("pixels", Printf.sprintf "%d x %d pixels%s made, more than the %d allowed" w h
+                                     (if n > 1 then Printf.sprintf " x %d frames" n else "") most));
+    p
+  in
   let out_at () = let e = Array.fold_left (fun m (o, l) -> max m (o + l)) 0 !sources in (e + 63) land lnot 63 in
   let rec go stack =
+    let stack = match stack with p :: s -> sized p :: s | [] -> [] in
     let top () = match stack with p :: _ -> p | [] -> bad "no picture" in
     let rest () = match stack with _ :: s -> s | [] -> [] in
     match next c with
-    | Wire.Text "load" -> go (load c :: stack)
+    | Wire.Text "load" -> go (load ~most c :: stack)
     | Text "new" -> go (canvas c :: stack)
     | Text "text" -> go (text_pic c :: stack)
     | Text "pixels-in" -> go (from_pixels c :: stack)
@@ -784,12 +809,13 @@ let serve vs =
   let c = { vs = Array.of_list vs; at = 0 } in
   let size = int c in
   map size;
+  let most = int c in
   let n = int c in
   if n < 0 || n > 64 then bad "at most 64 sources";
   sources := Array.init n (fun _ -> let off = int c in let len = int c in
                             if off < 0 || len < 0 || off + len > size then bad "a source outside the shared memory";
                             off, len);
-  run c
+  run ~most c
 
 let read_exact fd n =
   let b = Bytes.create n in

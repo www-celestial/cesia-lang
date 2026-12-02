@@ -72,7 +72,7 @@ let image_native poll (name, params, min_args, max_args) =
 let image_natives poll =
   List.map (image_native poll)
     [ "Sniff", [| "bytes" |], 1, 1; "Run", [| "sources"; "program"; "seconds" |], 3, 3;
-      "Setup", [| "workers"; "threads"; "memory" |], 3, 3; "Stats", [||], 0, 0 ]
+      "Setup", [| "workers"; "threads"; "memory"; "pixels"; "seconds" |], 5, 5; "Stats", [||], 0, 0 ]
 
 (* The clock of this machine's time zone at an instant, for std/date: year, month, day, hour, minute, second. A time the
    zone can't place gives the clock of UTC, and one that no clock can a panic. *)

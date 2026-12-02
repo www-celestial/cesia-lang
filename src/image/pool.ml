@@ -44,6 +44,8 @@ let cores = try max 1 (Domain.recommended_domain_count ()) with _ -> 1
 let most_workers = ref (max 1 (min 4 (cores / 2)))
 let threads = ref (max 1 (cores / !most_workers))
 let memory = ref (1 lsl 31)
+let pixels = ref 100_000_000
+let seconds = ref 30.
 
 type worker = {
   pid : int;
@@ -263,7 +265,7 @@ let list_items ctx (v : t) =
 let run poll ctx (a : t array) : t =
   let sources = Array.map (fun v -> Native.text_arg ctx "Run" v) (list_items ctx a.(0)) in
   let program = Array.to_list (Array.map (to_wire ctx) (list_items ctx a.(1))) in
-  let seconds = match a.(2) with Int n -> float_of_int n | Float x -> x | _ -> 30. in
+  let seconds = match a.(2) with Int n -> float_of_int n | Float x -> x | _ -> !seconds in
   if Array.length sources > 64 then Runtime.fail ctx Type (Messages.plain "vips.Run takes at most 64 sources.");
   match take poll ctx with
   | exception Failed (code, m) -> fault ctx.w code m
@@ -284,7 +286,7 @@ let run poll ctx (a : t array) : t =
               [ Wire.Int off; Wire.Int (String.length s) ])
            (Array.to_list sources)
        in
-       let head = Wire.Int w.size :: Wire.Int (Array.length sources) :: table in
+       let head = Wire.Int w.size :: Wire.Int !pixels :: Wire.Int (Array.length sources) :: table in
        write_all poll ctx w.input (Wire.message (head @ program));
        let answer = read_answer poll ctx w in
        finish ();
@@ -335,6 +337,12 @@ let setup poll ctx (a : t array) : t =
   Option.iter (fun n -> most_workers := n) (int "workers" a.(0) 1 256);
   Option.iter (fun n -> threads := n) (int "threads" a.(1) 1 256);
   Option.iter (fun n -> memory := n) (int "memory" a.(2) (64 * mib) max_int);
+  Option.iter (fun n -> pixels := n) (int "pixels" a.(3) 1 max_int);
+  (match a.(4) with
+   | Missing -> ()
+   | Int n when n > 0 -> seconds := float_of_int n
+   | Float x when x > 0. && Float.is_finite x -> seconds := x
+   | v -> Runtime.fail ctx Type (Messages.plain ("image.Setup: seconds is a number above 0, not " ^ Value.describe v ^ ".")));
   (* Idle workers started with the old settings stop; busy ones finish their image first. *)
   List.iter (fun w -> if not w.busy then bury poll w) !workers;
   Value.ok ctx.w Missing

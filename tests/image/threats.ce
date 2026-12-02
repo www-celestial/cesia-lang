@@ -1,0 +1,71 @@
+(** The threats std/image stands against, each with a file made for it (files/, made by a script kept beside the job):
+    a decompression bomb, a polyglot, an SVG that reaches for files, the network and scripts, positions in the metadata,
+    and the limits of time and size. Each line says what came out. *)
+use std/dict
+use std/image
+use std/io
+use std/result
+use std/sys
+use std/text
+
+file(name) = sys.Read("files/$name")!
+code(r) = match r
+  result.Ok(_) -> "Ok"
+  result.Err(e) -> "Err $(e.Code)"
+end
+has(needle, bytes) = text.Contains(needle, bytes)
+show(name, r) = io.Print("$name: $(code(r))")
+
+(* Bombs: a header that claims too much stops before a pixel is decoded. *)
+show("png of 100,000 x 100,000", image.Read(file("bomb.png")) then result.AndThen(image.Info))
+show("jpeg of 65,500 x 65,500", image.Read(file("bomb.jpg")) then result.AndThen(image.Info))
+show("16 megapixels of zeros, 1 allowed", image.Read(file("zeros.png"), pixels = 1000000) then result.AndThen(image.Info))
+show("16 megapixels of zeros, default", image.Read(file("zeros.png")) then result.AndThen(image.Info))
+show("gif of 1,500 frames, animated", image.Read(file("frames.gif"), animated = true) then result.AndThen(image.Info))
+show("gif of 1,500 frames, first only", image.Read(file("frames.gif")) then result.AndThen(image.Info))
+show("a canvas past the pixels made", image.Info(image.New(20000, 20000)))
+show("a resize past the pixels made", image.Info(image.Resize(image.New(100, 100), width = 50000, enlarge = true)))
+
+(* Polyglots: the type comes from the bytes, and what is written is made anew: nothing after the image survives. *)
+p = file("polyglot.jpg")
+io.Print("polyglot.jpg is $(image.Type(p)), holds a script: $(has("<script>", p)), a zip: $(has("PK", p))")
+out = image.Encode("jpeg", image.Read(p)!)!
+io.Print("written again, a script: $(has("<script>", out)), a zip: $(has("PK", out))")
+g = file("polyglot.gif")
+io.Print("polyglot.gif is $(image.Type(g)), written again holds the code: $(has("alert", image.Encode("gif", image.Read(g)!)!))")
+io.Print("an HTML page is $(image.Type("<html><body><p>hello</p></body></html>"))")
+io.Print("drawing.png is $(image.Type(file("drawing.png"))): the name says nothing")
+
+
+(* SVG: no script runs, no file is read, the network is never reached; entities don't expand without end. *)
+svg = image.Read(file("hostile.svg"))!
+px = image.Pixels(svg)!
+at(x, y) = text.Bytes(text.ByteSlice((y * px.Width + x) * px.Bands + 1, (y * px.Width + x + 1) * px.Bands, px.Bytes))
+io.Print("hostile.svg: $(px.Width) x $(px.Height), its images at the top: $(at(8, 8)) $(at(24, 8)) $(at(40, 8)), green below: $(at(8, 40))")
+show("xxe.svg, an entity of /etc/passwd", image.Read(file("xxe.svg")) then result.AndThen(image.Info))
+show("laughs.svg, entities in entities", image.Read(file("laughs.svg")) then result.AndThen(image.Info))
+
+(* Metadata: a photo's place, maker and comments are gone unless kept by name. *)
+photo = image.Read(file("photo.jpg"))!
+m = image.Metadata(photo)!
+io.Print("photo.jpg: $(m.Exif.Make), at $(m.Gps.Latitude), $(m.Gps.Longitude), orientation $(image.Info(photo)!.Orientation), XMP with a place: $(text.Contains("GPSLatitude", m.Xmp))")
+kept(keep) = image.Metadata(image.Read(image.Encode("jpeg", photo, keep = keep)!)!)!
+plain = kept(["profile"])
+io.Print("written: exif $(plain.Exif), gps $(plain.Gps), xmp $(plain.Xmp), the comment's script $(has("script", image.Encode("jpeg", photo)!))")
+exif = kept(["exif"])
+io.Print("keep exif: maker $(exif.Exif.Make), gps $(exif.Gps), a GPS tag $(dict.Has("GPSLatitude", exif.Exif))")
+both = kept(["exif", "gps"])
+io.Print("keep exif and gps: at $(both.Gps.Latitude)")
+xmp = kept(["xmp"])
+io.Print("keep xmp: $(xmp.Xmp then text.Contains("xmpmeta", it)), its place: $(xmp.Xmp then text.Contains("GPS", it))")
+io.Print("keep xmp and gps: its place $(kept(["xmp", "gps"]).Xmp then text.Contains("GPSLatitude", it))")
+io.Print("orientation applied: $(image.Info(photo)! then [it.Width, it.Height])")
+show("orientation 9", image.Read(file("orient9.jpg")) then result.AndThen(image.Info))
+
+(* Time: a worker past its seconds is stopped, and the next image gets a new one. *)
+image.Setup(seconds = 1)!
+show("a blur of 100 megapixels given 1 second", image.Encode("png", image.Blur(50, image.New(10000, 10000))))
+image.Setup(seconds = 30)!
+show("the next image", image.Info(image.New(8, 8)))
+io.Print("restarts: $(image.Stats().Restarts)")
+show("a file given 1 second, read in time", image.Read(file("photo.jpg"), seconds = 1) then result.AndThen(image.Info))

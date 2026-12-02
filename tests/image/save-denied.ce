@@ -1,0 +1,3 @@
+(** Save writes only where the program may write. *)
+use std/image
+image.Save("out.png", image.New(8, 8))

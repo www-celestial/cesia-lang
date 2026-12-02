@@ -1,0 +1,6 @@
+open-denied.ce:3:6: Permission "read" denied for ../../README.md.
+  3 | image.Open("../../README.md")
+    |      ^
+  Run again with --allow read=../../README.md, or a folder that holds it.
+  in Open (std/image.ce:N)
+exit 1

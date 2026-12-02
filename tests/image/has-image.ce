@@ -1,0 +1,5 @@
+(** Stops when std/image finds no libvips: tools/test.sh then skips this folder. *)
+use std/image
+use std/bug
+use std/result
+bug.Assert(result.IsOk(image.Info(image.New(1, 1))), "No libvips.")

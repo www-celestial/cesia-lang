@@ -51,3 +51,8 @@
  (deps
   (glob_files_rec %{project_root}/src/**.ml)
   (glob_files_rec %{project_root}/src/**.ml.in)))
+
+(test
+ (name image_test)
+ (modules image_test)
+ (libraries cesia_image unix))

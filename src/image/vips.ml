@@ -106,6 +106,9 @@ let fields img =
   names
 
 let remove img field = set 0 img; texts.(1) <- field; ignore (run (fn "vips_image_remove") 2 2)
+let set_blob img field data =
+  set 0 img; texts.(1) <- field; texts.(2) <- data; set 3 (String.length data);
+  ignore (run (fn "vips_image_set_blob_copy") 4 6)
 let set_int img field v = set 0 img; texts.(1) <- field; set 2 v; ignore (run (fn "vips_image_set_int") 3 2)
 
 (* An array of ints for a field, as "delay": vips_image_set_array_int(image, name, const int *array, n). *)

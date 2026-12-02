@@ -29,7 +29,7 @@ struct Image
   Bytes = missing
   Parts = []
   Steps = []
-  Seconds = 30
+  Seconds = missing
 end
 
 fault(code, message) = result.Err({Kind: "image", Code: code, Message: message})
@@ -120,19 +120,20 @@ defn Mime(format)
   mimes[format]
 end
 
-defn Read(bytes, animated = false, pixels = 100000000, frames = 1000, seconds = 30, dpi = 72)
+defn Read(bytes, animated = false, pixels = missing, frames = 1000, seconds = missing, dpi = 72)
   (** An Ok of the image of a file's bytes, its format read from its first bytes, or an Err with Code "format". Nothing
       is decoded yet: the limits are checked when a step runs, against the header, before any pixel. pixels is the most
-      pixels the image may have, all its frames counted (100 million: a photo of 50 megapixels passes, a bomb of a few
-      kilobytes that says it holds 100,000 x 100,000 pixels doesn't); frames, the most frames of an animation; seconds,
-      the most time a step may take. animated keeps every frame of a GIF, WebP, AVIF or TIFF of several; else the first
-      only. dpi is the density at which an SVG is drawn.
+      pixels the image may have, all its frames counted (Setup's, 100 million unless set: a photo of 50 megapixels
+      passes, a bomb of a few kilobytes that says it holds 100,000 x 100,000 pixels doesn't; an Err of Code "pixels");
+      frames, the most frames of an animation (Code "frames"); seconds, the most time its program may take (Setup's, 30
+      unless set; Code "time"). animated keeps every frame of a GIF, WebP, AVIF or TIFF of several; else the first only.
+      dpi is the density at which an SVG is drawn.
 
         Read("plain words") then result.MapErr(it.Code) --> result.Err("format")
         Read(Encode("png", New(8, 8))!)! then it.Format --> "png" *)
   need(value.IsText(bytes), "image.Read takes the bytes of a file, a text, not $(value.Text(bytes, 41)).")
-  need(isCount(pixels) and isCount(frames), "image.Read: pixels and frames are numbers, 1 or more.")
-  need(value.IsNumber(seconds) and seconds > 0, "image.Read: seconds is a number above 0.")
+  need((value.IsMissing(pixels) or isCount(pixels)) and isCount(frames), "image.Read: pixels and frames are numbers, 1 or more.")
+  need(value.IsMissing(seconds) or (value.IsNumber(seconds) and seconds > 0), "image.Read: seconds is a number above 0.")
   need(value.IsNumber(dpi) and dpi > 0 and dpi <= 10000, "image.Read: dpi is a number from 0 to 10,000.")
   format = vips.Sniff(bytes)
   if value.IsMissing(format)
@@ -141,7 +142,7 @@ defn Read(bytes, animated = false, pixels = 100000000, frames = 1000, seconds = 
   result.Ok(Image(format, ["load", 0, format, animated, dpi, pixels, frames], () -> bytes, Seconds = seconds))
 end
 
-defn Open(path, animated = false, pixels = 100000000, frames = 1000, seconds = 30, dpi = 72)
+defn Open(path, animated = false, pixels = missing, frames = 1000, seconds = missing, dpi = 72)
   (** Read of the bytes of a file: it needs the permission to read it. An Err of sys.Read when the file can't be read.
 
         Open("no-such-file.png") then result.IsErr() --> true *)
@@ -450,13 +451,16 @@ defn BlurHash(img, x = 4, y = 3)
   run(Resize(img, width = 32, height = 32), ["blurhash", x, y])
 end
 
-defn Setup(workers = missing, threads = missing, memory = missing)
+defn Setup(workers = missing, threads = missing, memory = missing, pixels = missing, seconds = missing)
   (** Sets the workers that decode: at most workers processes (half the cores, at most 4, by default), threads of
-      libvips in each, memory bytes each may take (2 GiB by default; past it, its image fails). Idle workers stop and
-      the next image starts new ones.
+      libvips in each, memory bytes each may take (2 GiB by default; past it, its image fails); and the limits of every
+      image: pixels, the most an image may hold, frames counted, read or made (100,000,000 by default: a file that
+      claims more, and New, Text, Resize with enlarge, Compose or Animate past it, give an Err of Code "pixels"), and
+      seconds, the most time the program of one image may take (30 by default; its worker is then stopped, Code "time").
+      Read's pixels and seconds set them for one image. Idle workers stop and the next image starts new ones.
 
         Setup(workers = 2) --> result.Ok(missing) *)
-  vips.Setup(workers, threads, memory)
+  vips.Setup(workers, threads, memory, pixels, seconds)
 end
 
 defn Stats()

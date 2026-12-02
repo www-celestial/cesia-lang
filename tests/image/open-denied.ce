@@ -1,0 +1,3 @@
+(** Open reads only where the program may read: a path that climbs out of the folder allowed stops it. *)
+use std/image
+image.Open("../../README.md")

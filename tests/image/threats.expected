@@ -1,0 +1,29 @@
+png of 100,000 x 100,000: Err pixels
+jpeg of 65,500 x 65,500: Err pixels
+16 megapixels of zeros, 1 allowed: Err pixels
+16 megapixels of zeros, default: Ok
+gif of 1,500 frames, animated: Err frames
+gif of 1,500 frames, first only: Ok
+a canvas past the pixels made: Err pixels
+a resize past the pixels made: Err pixels
+polyglot.jpg is jpeg, holds a script: true, a zip: true
+written again, a script: false, a zip: false
+polyglot.gif is gif, written again holds the code: false
+an HTML page is missing
+drawing.png is svg: the name says nothing
+hostile.svg: 64 x 64, its images at the top: [0, 255, 0, 255] [0, 255, 0, 255] [0, 255, 0, 255], green below: [0, 255, 0, 255]
+xxe.svg, an entity of /etc/passwd: Err decode
+laughs.svg, entities in entities: Err decode
+photo.jpg: TestCam, at 48.85805555555556, 2.2944444444444443, orientation 6, XMP with a place: true
+written: exif {}, gps missing, xmp missing, the comment's script false
+keep exif: maker TestCam, gps missing, a GPS tag false
+keep exif and gps: at 48.85805555555556
+keep xmp: true, its place: false
+keep xmp and gps: its place true
+orientation applied: [48, 64]
+orientation 9: Ok
+a blur of 100 megapixels given 1 second: Err time
+the next image: Ok
+restarts: 1
+a file given 1 second, read in time: Ok
+exit 0
