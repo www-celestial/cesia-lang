@@ -377,9 +377,13 @@ fiber.Admit(["ip:203.0.113.7"], [{Per: 600, Period: 60, Burst: 150}], 1000, limi
 
 Chaque worker écrit les clés qu'il oublie dans une colonne à lui, que les autres lisent ; ce que tous écrivent, un
 verrou ou un compte, change par les opérations *atomiques* du processeur (une lecture et une écriture que rien ne peut
-couper). Un verrou porte le numéro du processus qui le tient : quand un worker meurt, son superviseur libère ce qu'il
-tenait, comme le master de nginx le fait pour sa mémoire partagée. Seules les tables qui se nomment sont partagées :
-celles de `std/http3` et de `std/live`, qui tiennent les connexions propres à un processus, ne le sont jamais.
+couper). Un verrou porte le numéro du processus qui le tient : un worker qui attend un verrou dont le processus est mort
+le reprend, comme nginx libère les verrous d'un worker mort. Seules les tables qui se nomment sont partagées : celles de
+`std/http3` et de `std/live`, qui tiennent les connexions propres à un processus, ne le sont jamais. Cette mémoire est
+l'œuvre d'un *plugin* (un morceau de code que le programme charge quand il en a besoin), `cesia_shared.cmxs`, à côté du
+binaire comme celui du JIT : un worker le charge à sa première table, son premier anneau ou sa première métrique
+partagés, une fois : 0,41 ms (la médiane de 42 workers, de 0,29 à 1,76 ms ; une deuxième table partagée prend ensuite 4 µs), et un programme qui ne partage rien, ou qui tourne sans `--workers`, ne le charge
+jamais.
 
 ### Un anneau des dernières valeurs
 

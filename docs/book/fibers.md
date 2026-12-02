@@ -354,9 +354,12 @@ fiber.Admit(["ip:203.0.113.7"], [{Per: 600, Period: 60, Burst: 150}], 1000, limi
 - Outside `--workers`, a shared table is the process's own, as any other.
 
 Each worker writes the keys it forgets in a column of its own, which the others read; what every worker writes, a lock
-or a count, changes by the atomic operations of the processor. A lock names the process that holds it: when a worker
-dies, its supervisor frees what it held, as nginx's master does with its shared memory. Only the tables that name
-themselves are shared: those of `std/http3` and `std/live`, which hold a process's own connections, never are.
+or a count, changes by the atomic operations of the processor. A lock names the process that holds it: a worker that
+waits for a lock whose process died takes it over, as nginx frees the locks of a dead worker. Only the tables that name
+themselves are shared: those of `std/http3` and `std/live`, which hold a process's own connections, never are. That
+memory is the work of a plugin, `cesia_shared.cmxs`, beside the binary as the JIT's: a worker loads it at its first
+shared table, ring or metric, once: 0.41 ms (the median of 42 workers, 0.29 to 1.76 ms; a second shared table then takes 4 µs), and a program that shares nothing, or runs without `--workers`, never
+loads it.
 
 ### A ring of the last values
 
