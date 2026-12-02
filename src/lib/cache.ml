@@ -67,7 +67,7 @@ let abs p u j =
 (* An entry: these 8 bytes, the checksum of its head, the length of its head, its head, which holds the length of its
    tail, then its tail: the record of each function whose body is read at its first need, which only that need reads and
    checks. *)
-let magic = "Cesia\000L4"
+let magic = "Cesia\000L5"
 
 (* The checksum of an entry: XXH64 of Yann Collet, seed 0, as zstd and lz4 check their frames. It finds a damaged or cut
    entry, as BLAKE2b-128 did, 7 times faster here (4.1 GB/s against 0.57: 32 µs for the 133 KB of std/plot); neither
@@ -295,7 +295,6 @@ module Out = struct
       if !at = Array.length body then raise Exit;
       uint o !at
     in
-    arr str o l.cell_names;
     arr (fun o (k, f) -> uint o k; place (function Fn_def (_, g) -> g == f | _ -> false)) o l.hoisted;
     list (fun o (s, n, static, k) -> str o s; str o n; bool o static; uint o k) o l.methods;
     at := 0;
@@ -582,8 +581,7 @@ module In = struct
     let uimports = list str d in
     { upath; ualias; upos; unames; uimports }
 
-  let layout d (fn : func) =
-    let cell_names = arr str d in
+  let layout d (fn : func) cell_names =
     let body = Lazy.force fn.body in
     let at d = let i = uint d in if i < Array.length body then body.(i).e else raise Bad in
     let hoisted = arr (fun d -> let k = uint d in match at d with Fn_def (_, f) -> k, f | _ -> raise Bad) d in
@@ -654,7 +652,9 @@ let now place =
   Array.iter (fun m -> if m >= 0 then Hashtbl.replace now m (Array.copy (place.package m))) place.used;
   { place with package = Hashtbl.find now }
 
-let trees saved place ~lookup ~spaces ~is_type ~again =
+type index = { inert : bool; files : (string array * int array) array }
+
+let asked saved place ~lookup ~spaces ~is_type =
   let open In in
   let d = saved.d in
   d.abs <- abs (now place);
@@ -675,14 +675,72 @@ let trees saved place ~lookup ~spaces ~is_type ~again =
     in
     same && asked (n - 1)
   in
+  let kind d = match byte d with k when k <= 4 -> k | _ -> raise Bad in
+  let file _ = let names = arr str d in let kinds = arr kind d in if Array.length kinds <> Array.length names then raise Bad; names, kinds in
+  try if not (asked (count d)) then None else let inert = bool d in let n = count d in
+    if n <> List.length saved.paths then None else Some { inert; files = Array.init n file }
+  with Bad | Invalid_argument _ | Failure _ | Stack_overflow -> None
+
+let decode saved (ix : index) ~again =
+  let open In in
+  let d = saved.d in
   (* The files resolved again, once, for the first record that doesn't read. *)
   let fresh = ref [||] in
   let again i () = (if Array.length !fresh = 0 then fresh := Array.of_list (again ())); (!fresh).(i) in
-  let file i path = d.file <- path; d.again <- again i; let fn = func d in fn, layout d fn in
-  try if asked (count d) && count d = List.length saved.paths then Some (List.mapi file saved.paths) else None
+  let file i path = d.file <- path; d.again <- again i; let fn = func d in fn, layout d fn (fst ix.files.(i)) in
+  try if count d = List.length saved.paths then Some (List.mapi file saved.paths) else None
   with Bad | Invalid_argument _ | Failure _ | Stack_overflow -> None
 
-let encode slot place log uses trees =
+
+(* What each cell of a file holds: 0 a variable, 1 a function, 2 a struct, 3 an interface, 4 a function that gives no
+   number, as [quiet] says. *)
+let kinds quiet (l : layout) =
+  let k = Array.make (Array.length l.cell_names) 0 in
+  Array.iter (fun (i, f) -> k.(i) <- (if Resolve.struct_fields f <> None then 2 else if quiet f then 4 else 1)) l.hoisted;
+  List.iter (fun (i, _) -> k.(i) <- 3) l.interfaces;
+  k
+
+(* The literals of a sum, difference or product of numbers, each Int under 2^20: three or fewer can't pass 63 bits. *)
+let rec leaves (e : expr) =
+  match e.e with
+  | Lint n when n < 1 lsl 20 -> 1
+  | Lfloat _ -> 1
+  | Neg a -> leaves a
+  | Bin ((Add | Sub | Mul), a, b) -> leaves a + leaves b
+  | _ -> 4
+
+(* Can the top level of a file run later than its use, at the first code that names its package, or never, with nothing a
+   program sees changed: it uses packages, defines functions, structs and interfaces, and gives its variables values that
+   can't fail and are the same whenever they are made: literals; lists of rows of one length, records and maps of literal
+   keys of them; functions; the functions, natives and interfaces of any package; the variables of other packages, which
+   their top level gave once (a function that assigns a name makes a variable of its own); its own given before; numbers
+   that [leaves] bounds. A call, a text with holes, a loop or a variable of another file of the package make it run at its
+   use. *)
+let inert place (fn : func) =
+  let given = Hashtbl.create 16 in
+  let rec value (e : expr) =
+    match e.e with
+    | Lint _ | Lfloat _ | Lbool _ | Lmissing | Ltext _ | Lambda _ -> true
+    | Neg _ | Bin _ -> leaves e <= 3
+    | Var { b = Local i; _ } -> Hashtbl.mem given i
+    | Var { b = Cell { m; stable; _ }; _ } -> stable || m < place.first || m >= place.first + place.count
+    | Array_lit rows -> Array.for_all (fun r -> Array.length r = Array.length rows.(0) && Array.for_all value r) rows
+    | Struct_lit { sname = None; sfields } -> Array.for_all (fun (_, v) -> value v) sfields
+    | Call { callee = { e = Var { text = "#dict"; b = Cell { m = 0; _ } }; _ }; args; _ } ->
+      Array.for_all (fun (a : arg) -> a.aname = None && value a.value) args
+      && List.for_all (fun (a : arg) -> match a.value.e with Lint _ | Ltext _ | Lbool _ -> true | _ -> false)
+           (List.filteri (fun i _ -> i mod 2 = 0) (Array.to_list args))
+    | _ -> false
+  in
+  let statement (e : expr) =
+    match e.e with
+    | Use _ | Fn_def _ | Interface _ -> true
+    | Assign ({ b = Local i; _ }, v) -> value v && (Hashtbl.replace given i (); true)
+    | _ -> false
+  in
+  Array.for_all statement (Lazy.force fn.body)
+
+let encode slot place log uses trees quiet =
   let open Out in
   let strings = Hashtbl.create 1024 in
   let o =
@@ -702,6 +760,8 @@ let encode slot place log uses trees =
          | Space (i, alias, name) -> byte o 1; uint o i; str o alias; str o name; opt binding o b)
       log.found;
     Hashtbl.iter (fun b t -> byte o 2; binding o b; bool o t) log.types;
+    bool o (List.for_all (fun (fn, _) -> inert place fn) trees);
+    list (fun o (_, l) -> arr str o l.cell_names; arr (fun o k -> byte o k) o (kinds quiet l)) o trees;
     list (fun o (fn, l) -> func true o fn; layout o fn l) o trees;
     let rest = Bytes.sub_string o.b 0 o.n in
     let all = Array.make (Hashtbl.length o.strings) "" in
@@ -720,9 +780,9 @@ let encode slot place log uses trees =
    way. A package loaded again, in another world of the same process, replaces its own. *)
 let waiting : (string, unit -> unit) Hashtbl.t = Hashtbl.create 16
 
-let write slot place log uses trees =
+let write slot place log uses trees ~quiet =
   let place = now place in
-  Hashtbl.replace waiting slot.name (fun () -> encode slot place log uses trees)
+  Hashtbl.replace waiting slot.name (fun () -> encode slot place log uses trees quiet)
 let pending () = Hashtbl.length waiting > 0
 
 let save () =

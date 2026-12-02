@@ -104,15 +104,54 @@ let divide a b =
   | TFA, (TFA | TF | TI) | (TF | TI), TFA -> TFA
   | _ -> TA
 
+(* A package placed at its use, whose modules wait in [w.waiting], loads at the first code compiled that names it. *)
+let load w m = match Hashtbl.find_opt w.waiting m with Some l -> l.force () | None -> ()
+
+(* A native that says nothing of its result: what a caller's inference sees of a cell that waits and gives no number. *)
+let quiet = Native.nat "" 0 max_int (fun _ _ -> Missing)
+
+(* What cell [k] of module [m] holds, as the entry of its package says while it waits (Types.later), or -1 once loaded. *)
+let waits w m k = match Hashtbl.find_opt w.waiting m with Some l when k < Array.length l.kinds -> l.kinds.(k) | Some _ -> 0 | None -> -1
+
+let needs w (f : func) pm =
+  if Hashtbl.length w.waiting > 0 && pm >= 0 && pm < Array.length w.modules && List.exists (Hashtbl.mem w.waiting) w.modules.(pm).uses
+  then begin
+    let name (n : name) = match n.b with Cell { m; _ } -> load w m | _ -> () in
+    let ptype (t : ptype) = name { text = ""; b = t.tb } in
+    let rec pat = function
+      | Pname n -> name n
+      | Parray ps | Pcons { cargs = ps; _ } -> Array.iter pat ps
+      | Pstruct fs -> Array.iter (fun (_, p) -> pat p) fs
+      | Pwild | Plit _ -> ()
+    in
+    let rec expr (e : expr) =
+      (match e.e with
+       | Var n | Assign (n, _) | Set { root = n; _ } | For { var = n; _ } | Comp { cvar = n; _ } -> name n
+       | Destructure (p, _) -> pat p
+       | Match { arms; _ } -> Array.iter (fun a -> pat a.pt) arms
+       | _ -> ());
+      Resolve.children expr e
+    in
+    Array.iter (fun (p : param) -> Option.iter ptype p.ptype; Option.iter expr p.default) f.params;
+    Option.iter ptype f.ret;
+    Array.iter expr (Lazy.force f.body)
+  end
+
 (* A function none of whose values given back can be a number, as [Resolve] found, but for the calls of stable cells it
    gives back: no number either when each of them gives none, a native that says nothing of its result, or a function
-   such as this one. A function met again, in a cycle, adds no number. *)
-let gives_no_number w (f : func) =
+   such as this one. A function met again, in a cycle, adds no number. A function of a package that waits says it from
+   its entry, which its package's first load wrote: no need to load it, nor to infer it. That answer may be older than a
+   package it calls, changed since: when it says no number, the caller takes any value, which is never wrong; when it
+   doesn't, the package loads ([load]) or the function counts as giving numbers, and the caller infers it as it is. *)
+let gives_no_number ?(load = true) w (f : func) =
+  let wait = load in
   let rec none seen (f : func) =
     match f.no_number with
     | None -> false
     | Some cells -> List.memq f seen || Array.for_all (cell (f :: seen)) cells
   and cell seen = function
+    (* A struct, an interface or a function that gives no number, as its package's entry says while it waits. *)
+    | Cell { m; k; _ } when Hashtbl.mem w.waiting m -> waits w m k >= 2 || (wait && ((Hashtbl.find w.waiting m).force (); cell seen (Cell { m; k; stable = true })))
     | Cell { m; k; _ } when m >= 0 && m < Array.length w.modules && k >= 0 && k < Array.length w.modules.(m).cells ->
       (match w.modules.(m).cells.(k) with
        | Native n -> n.ret_ty == Native.any
@@ -225,10 +264,9 @@ and ty env (e : expr) : ty =
     | Lfloat _ -> TF
     | Var { b = Local i; _ } -> env.tv.(i)
     | Var { b = Cell { m; k; stable = true }; _ } ->
-      (match env.w.modules.(m).cells.(k) with
-       | Float _ -> TF
-       | Int _ -> TI
-       | _ -> TA)
+      (match env.w.modules.(m).cells with
+       | c when k < Array.length c -> (match c.(k) with Float _ -> TF | Int _ -> TI | _ -> TA)
+       | _ -> TA (* of a package that waits: a function, a struct or an interface *))
     | Bin ((Add | Sub | Mul), a, b) ->
       let x = ty env a in
       let y = ty env b in
@@ -342,7 +380,10 @@ and call_type env (call : call) =
   let arg_types = Array.map (fun a -> ty env a.value) call.args in
   let callee =
     match call.callee.e with
-    | Var { b = Cell { m; k; stable = true }; _ } -> Some w.modules.(m).cells.(k)
+    (* Of a package that waits, a struct, an interface or a function that gives no number is any value, as it would be
+       loaded: the package loads for a function that may give one, which only its code says. *)
+    | Var { b = Cell { m; k; stable = true }; _ } when waits w m k >= 2 -> Some quiet
+    | Var { b = Cell { m; k; stable = true }; _ } -> load w m; Some w.modules.(m).cells.(k)
     | _ ->
       ignore (ty env call.callee);
       None

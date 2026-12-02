@@ -45,18 +45,27 @@ val lookup : log -> (string -> Ast.binding option) -> string -> Ast.binding opti
 val space : log -> int -> string -> (string -> Ast.binding option) -> string -> Ast.binding option
 val is_type : log -> (Ast.binding -> bool) -> Ast.binding -> bool
 
-(** Asks the questions of the entry again: the trees of each file and their layouts, when every answer is the same, else
-    [None]. [again] gives the tree of each file resolved again from its source, for a body whose record doesn't read. *)
-val trees :
+(** What an entry says of its package before its trees: whether its top level may run at the first code that names the
+    package instead of at its use, or never ({!inert}), and for each file the names of its cells, each with what it holds:
+    0 a variable, 1 a function, 2 a struct, 3 an interface, 4 a function that gives no number. *)
+type index = { inert : bool; files : (string array * int array) array }
+
+(** Asks the questions of the entry again: its index when every answer is the same, else [None]. Then [decode] gives the
+    trees of each file and their layouts, at once or later in the run; [again], the tree of each file resolved again from
+    its source, for a body whose record doesn't read. *)
+val asked :
   saved -> place -> lookup:(string -> Ast.binding option) -> spaces:(string * (string -> Ast.binding option)) list array ->
-  is_type:(Ast.binding -> bool) -> again:(unit -> Ast.func list) -> (Ast.func * Ast.layout) list option
+  is_type:(Ast.binding -> bool) -> index option
+
+val decode : saved -> index -> again:(unit -> Ast.func list) -> (Ast.func * Ast.layout) list option
 
 (** [f], its body read: a function read from an entry gets the names of its variables and those that can be read unset
     with its body, at its first need, and has none before. *)
 val ready : Ast.func -> Ast.func
 
-(** Keeps a package just resolved, to save when the run ends: its uses, the questions asked and its trees. *)
-val write : slot -> place -> log -> use list array -> (Ast.func * Ast.layout) list -> unit
+(** Keeps a package just resolved, to save when the run ends: its uses, the questions asked and its trees; [quiet], asked
+    then, says which of its functions give no number. *)
+val write : slot -> place -> log -> use list array -> (Ast.func * Ast.layout) list -> quiet:(Ast.func -> bool) -> unit
 
 (** Some entry waits to be saved. *)
 val pending : unit -> bool

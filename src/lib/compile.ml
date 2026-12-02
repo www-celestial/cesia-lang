@@ -375,6 +375,7 @@ let method_text (name, ps, _) =
 (* A type written in the code, as a check. A struct is known by its package and its name, and an interface by the methods of
    a value: the last shape that fit is kept, until a reload for an interface. *)
 let type_check (w : world) (t : ptype) =
+  (match t.tb with Cell { m; _ } -> Infer.load w m | _ -> ());
   let shown = type_name t in
   let plain accept = accept, fun x -> Messages.article shown, Value.type_of x in
   let accept, wrong =
@@ -870,6 +871,7 @@ let rec compile_version (ctx : ctx) (ver : version) =
   let w = ctx.w in
   Infer.run w ver;
   let f = Cache.ready ver.owner.func in
+  Infer.needs w f ver.owner.pm;
   let c =
     { w; file = ver.owner.file; fn = ver.owner.pname; func = f; ver; tv = ver.tv; tn = ver.tn; map = ver.map;
       off = ver.frame; top = ver.frame + 2; ends = []; live = Bytes.empty; hook_line = 0; loops = []; blocks = [] }

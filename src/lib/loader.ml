@@ -358,8 +358,10 @@ let add_methods w ~host m (layout : Ast.layout) =
     (fun (sname, name, static, k) -> Hashtbl.replace w.methods (host, sname, name) (w.modules.(m).cells.(k), static))
     layout.methods
 
-(* A struct or an interface of a module already loaded, which a type can name. *)
+(* A struct or an interface of a module already loaded, or placed, which a type can name. *)
 let is_type w = function
+  | Ast.Cell { m; k; _ } when Hashtbl.mem w.waiting m ->
+    (match (Hashtbl.find w.waiting m).kinds.(k) with 2 | 3 -> true | _ -> false | exception Invalid_argument _ -> false)
   | Ast.Cell { m; k; _ } when m < Array.length w.modules && k < Array.length w.modules.(m).cells ->
     (match w.modules.(m).cells.(k) with
      | Fun { proto; _ } -> Resolve.struct_fields proto.func <> None
@@ -435,14 +437,53 @@ let resolve_files ?report ?log ?outer w ~lookup ~first ~old parsed =
 (* cesia check reads packages as use does, but runs none. *)
 let checking = ref false
 
+(* CESIA_LOAD_SHOW=1 says on the errors each package that waits, and when it loads, as CESIA_JIT_SHOW says what the JIT
+   does. A package waits in a run of a program, not under a debugger, at a prompt, in cells or a check. *)
+let show = Sys.getenv_opt "CESIA_LOAD_SHOW" <> None
+let may_wait w ~hooks = (not hooks) && w.debugger = None && (not w.repl) && (not w.cell_session) && not !checking
+
+(* The modules of a package's files: new ones after the others, or those of a package that waited, filled in place, so
+   that code compiled since, which holds them, sees their cells. *)
+let made w ~first ~host ~package parsed layouts =
+  List.mapi
+    (fun i ((path, file, fn, (_, uses)), (layout : Ast.layout)) ->
+       let m = first + i in
+       let n = Array.length layout.cell_names in
+       let cells = Array.make n Undef and stable = Array.make n false in
+       Array.iter
+         (fun (k, f) ->
+            cells.(k) <- Fun { proto = Compile.new_proto ~file ~m f; env = [||] };
+            stable.(k) <- true)
+         layout.hoisted;
+       let names = List.mapi (fun k n -> n, k) (Array.to_list layout.cell_names) in
+       if m < Array.length w.modules then begin
+         let md = w.modules.(m) in
+         md.cells <- cells;
+         md.stable <- stable;
+         md.mnames <- names;
+         md.uses <- uses
+       end
+       else ignore (add_module w { mname = path; path; cells; mnames = names; stable; host; package; uses });
+       add_methods w ~host m layout;
+       add_interfaces w ~host m layout;
+       file, m, fn, layout)
+    (List.combine parsed layouts)
+
+(* What [prepare_files] gives: the modules of the files, ready to run, or the first module of a package that waits. *)
+type prepared = Ready of (int * int * Ast.func * Ast.layout) list | Placed of int
+let ready_list = function Ready l -> l | Placed _ -> []
+
 (* cesia build, set by its plugin; what sees each file prepared while [checking], in the order of a run. *)
 let builder : (string list -> int) option ref = ref None
 let prepared_file : (int * int * Ast.func * Ast.layout -> unit) ref = ref ignore
 
 (* Loads the files of a package as new modules, their uses first, without running them. The examples of a file have it as
    [host]. [natives] is the module of the natives of a package of std/ that has them, which its files see. With [report],
-   a check: each error goes there and the loading goes on, but a file that doesn't parse leaves the package unread. *)
-let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?outer ctx ~sources ~lookup =
+   a check: each error goes there and the loading goes on, but a file that doesn't parse leaves the package unread. With
+   [wait], a package whose entry is good and whose top level does nothing a program sees (Cache.inert) only takes its
+   modules, numbered as a load would, and its names, its uses loaded in the same order as ever: it loads at the first code
+   that names it (Infer.needs), or never. *)
+let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?outer ?(wait = false) ctx ~sources ~lookup =
   let w = ctx.w in
   let use_of path = match report with Some r -> checked_use ctx r ~from:path | None -> use_module ctx ~hooks ~from:path in
   let one ?file (path, src) =
@@ -490,51 +531,58 @@ let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?out
     let layouts = if parsed = [] then [] else resolve_files ?report ?log ?outer w ~lookup ~first ~old:(fun _ -> [||]) parsed in
     (match slot, log with
      | Some slot, Some log ->
-       Cache.write slot (place (List.map snd uses)) log (Array.of_list (List.map fst uses))
+       Cache.write slot (place (List.map snd uses)) log (Array.of_list (List.map fst uses)) ~quiet:(Infer.gives_no_number ~load:false w)
          (List.map2 (fun (_, _, fn, _) layout -> fn, layout) parsed layouts)
      | _ -> ());
     parsed, layouts
   in
-  let parsed, layouts =
-    match saved, warm with
-    | Some saved, Some files ->
-      let spaces = Array.of_list (List.map (fun (_, _, ((named, _), _)) -> named) files) in
-      (* A body whose record doesn't read takes the files parsed and resolved again from the sources this load read,
-         with the same lookups: their entry is written again when the run ends. *)
-      let again () =
-        List.map (fun (_, _, fn, _) -> fn) (fst (resolved (List.map2 (fun s (file, _, _) -> one ~file s) sources files)))
-      in
-      let place = place (List.map (fun (_, _, (_, used)) -> used) files) in
-      (match Cache.trees saved place ~lookup ~spaces ~is_type:(is_type w) ~again with
-       | Some trees ->
-         ( List.map2 (fun ((path, _), (file, _, (named, _))) (fn, _) -> path, file, fn, named) (List.combine sources files) trees,
-           List.map snd trees )
-       | _ ->
-         (* Something it depends on changed: its files are read as without a cache, their uses already loaded. *)
-         resolved (List.map2 (fun source (file, _, _) -> one ~file source) sources files))
-    | _ -> resolved parsed
-  in
   let host = match host with Some h -> w.modules.(h).host | None -> first in
-  let prepared = List.map2
-    (fun (path, file, fn, (_, uses)) (layout : Ast.layout) ->
-       let m = Array.length w.modules in
-       let n = Array.length layout.cell_names in
-       let cells = Array.make n Undef and stable = Array.make n false in
-       Array.iter
-         (fun (k, f) ->
-            cells.(k) <- Fun { proto = Compile.new_proto ~file ~m f; env = [||] };
-            stable.(k) <- true)
-         layout.hoisted;
-       let names = List.mapi (fun k n -> n, k) (Array.to_list layout.cell_names) in
-       ignore (add_module w { mname = path; path; cells; mnames = names; stable; host; package; uses });
-       add_methods w ~host m layout;
-       add_interfaces w ~host m layout;
-       file, m, fn, layout)
-    parsed layouts
+  let build (parsed, layouts) =
+    let prepared = made w ~first ~host ~package parsed layouts in
+    (* A check runs nothing, and a type it refused has no check to make. *)
+    if report = None then set_checks w (List.map (fun (_, m, _, layout) -> m, layout) prepared);
+    prepared
   in
-  (* A check runs nothing, and a type it refused has no check to make. *)
-  if report = None then set_checks w (List.map (fun (_, m, _, layout) -> m, layout) prepared);
-  prepared
+  match saved, warm with
+  | Some saved, Some files ->
+    let spaces = Array.of_list (List.map (fun (_, _, ((named, _), _)) -> named) files) in
+    (* Something it depends on changed: its files are read as without a cache, their uses already loaded. *)
+    let fresh () = resolved (List.map2 (fun source (file, _, _) -> one ~file source) sources files) in
+    (* A body whose record doesn't read takes the files parsed and resolved again from the sources this load read,
+       with the same lookups: their entry is written again when the run ends. *)
+    let again () = List.map (fun (_, _, fn, _) -> fn) (fst (fresh ())) in
+    let place = place (List.map (fun (_, _, (_, used)) -> used) files) in
+    let trees index =
+      match Cache.decode saved index ~again with
+      | Some trees ->
+        ( List.map2 (fun ((path, _), (file, _, (named, _))) (fn, _) -> path, file, fn, named) (List.combine sources files) trees,
+          List.map snd trees )
+      | None -> fresh ()
+    in
+    (match Cache.asked saved place ~lookup ~spaces ~is_type:(is_type w) with
+     | Some index when wait && index.Cache.inert ->
+       let said what = if show then prerr_endline ("load: " ^ fst (List.hd sources) ^ what) in
+       (* Once, its modules out of [w.waiting] first; its top level in a frame of its own, whatever code was compiling. *)
+       let force () =
+         if Hashtbl.mem w.waiting first then begin
+           for i = 0 to count - 1 do Hashtbl.remove w.waiting (first + i) done;
+           said " loads";
+           let own = Runtime.create_ctx ~stack:64 w in
+           List.iter (fun (file, m, fn, _) -> ignore (Compile.run_main own ~file ~m fn)) (build (trees index))
+         end
+       in
+       List.iteri
+         (fun i ((path, _), (_, _, ((_, uses), _))) ->
+            let names, kinds = index.Cache.files.(i) in
+            let md = { mname = path; path; cells = [||]; mnames = List.mapi (fun k n -> n, k) (Array.to_list names);
+                       stable = Array.map (fun k -> k > 0) kinds; host; package; uses } in
+            Hashtbl.replace w.waiting (add_module w md) { force; kinds })
+         (List.combine sources files);
+       said " waits";
+       Placed first
+     | Some index -> Ready (build (trees index))
+     | None -> Ready (build (fresh ())))
+  | _ -> Ready (build (resolved parsed))
 
 (* A use in a file being checked: an error of the package it names is one error at the use. *)
 and checked_use ctx report ~from ~pos ~names upath =
@@ -560,19 +608,22 @@ and use_module ctx ~hooks ~from ~pos ~names upath =
     (* Don't stop in a library: it isn't the code being debugged, and it keeps its speed. *)
     | None ->
       let natives = if in_std then Option.map (native_module w upath) (find_native w upath) else engine_natives w key in
-      run_package ctx ~hooks:(hooks && not in_std) ?natives ~key read
+      let hooks = hooks && not in_std in
+      run_package ctx ~hooks ~wait:(may_wait w ~hooks) ?natives ~key read
 
-(* Runs the statements of a package, file by file, and gives its first module. *)
-and run_package ctx ~hooks ?natives ~key read =
+(* Runs the statements of a package, file by file, and gives its first module; with [wait], it may only wait. *)
+and run_package ctx ~hooks ?(wait = false) ?natives ~key read =
   let w = ctx.w in
   Hashtbl.replace w.loaded key (-1);
   match
-    let prepared = prepare_files ~hooks ?natives ~key ctx ~sources:(read ()) ~lookup:(lookup w) in
-    List.iter (if !checking then !prepared_file else run_prepared ctx) prepared;
-    prepared
+    match prepare_files ~hooks ~wait ?natives ~key ctx ~sources:(read ()) ~lookup:(lookup w) with
+    | Placed m -> m
+    | Ready prepared ->
+      List.iter (if !checking then !prepared_file else run_prepared ctx) prepared;
+      let _, m, _, _ = List.hd prepared in
+      m
   with
-  | prepared ->
-    let _, m, _, _ = List.hd prepared in
+  | m ->
     Hashtbl.replace w.loaded key m;
     m
   | exception e ->
@@ -594,7 +645,7 @@ let folder ctx dir =
     run_package ctx ~hooks:ctx.w.hooks ?natives:(engine_natives ctx.w key) ~key (fun () -> List.map read (Package.files key))
 
 let prepare ?hooks ?host ?natives ?rewrite ?key ?outer ctx ~path ~src ~lookup =
-  List.hd (prepare_files ?hooks ?host ?natives ?rewrite ?key ?outer ctx ~sources:[ path, src ] ~lookup)
+  List.hd (ready_list (prepare_files ?hooks ?host ?natives ?rewrite ?key ?outer ctx ~sources:[ path, src ] ~lookup))
 
 (* The natives of the package of std/ that a file of std/ belongs to, std/list.ce or src/std/list.ce, as a module. *)
 let std_natives w path =
@@ -739,13 +790,13 @@ let check_native ctx (a : t array) =
       List.iter
         (fun p ->
            cw.root <- Package.root_of p;
-           passes (prepare_files ?natives:(std_natives cw p) ~report cctx ~sources:(sources [ p ]) ~lookup:(lookup cw)))
+           passes (ready_list (prepare_files ?natives:(std_natives cw p) ~report cctx ~sources:(sources [ p ]) ~lookup:(lookup cw))))
         single;
       List.iter
         (fun dir ->
            cw.root <- Package.root_of dir;
            let natives = engine_natives cw (Package.absolute dir) in
-           let prepared = prepare_files ?natives ~report cctx ~sources:(sources (Package.files dir)) ~lookup:(lookup cw) in
+           let prepared = ready_list (prepare_files ?natives ~report cctx ~sources:(sources (Package.files dir)) ~lookup:(lookup cw)) in
            passes prepared;
            match prepared with
            | [] -> ()
@@ -753,7 +804,7 @@ let check_native ctx (a : t array) =
              let look name = match in_package cw first name with Some b -> Some b | None -> lookup cw name in
              List.iter
                (fun p -> if Package.is_test p && Filename.dirname p = dir then
-                   passes (prepare_files ~host:first ~report cctx ~sources:(sources [ p ]) ~lookup:look))
+                   passes (ready_list (prepare_files ~host:first ~report cctx ~sources:(sources [ p ]) ~lookup:look)))
                packaged)
         (List.sort_uniq String.compare (List.map Filename.dirname packaged)));
   let order = List.mapi (fun i p -> p, i) paths in
@@ -916,6 +967,7 @@ let reload w path =
   let m = module_of w path in
   if m < 0 then Ok ()
   else
+    let () = Infer.load w m in
     let package = w.modules.(m).package in
     let members = List.filter (fun k -> w.modules.(k).path <> "") (Array.to_list package) in
     let first = List.hd members in
@@ -1051,6 +1103,7 @@ let start_prompt ctx =
 let start_cells ctx =
   let w = ctx.w in
   let m = use_module ctx ~hooks:false ~from:w.debug.main ~pos:(Pos.make 1 1) ~names:[ "serve" ] "std/cells" in
+  Infer.load w m;
   Fiber.spawn ctx w.modules.(m).cells.(List.assoc "serve" w.modules.(m).mnames)
 
 (* The main file, or the first file of the main folder: where the prompt runs. *)

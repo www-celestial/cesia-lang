@@ -1,0 +1,57 @@
+== without the entries
+calls: its top level runs at the start
+main
+functions
+literals
+lists
+records
+lambdas
+names
+sums
+big
+calls
+holes
+loops
+branches
+structs
+fields
+borrowed
+exit 0
+== with them: these wait
+calls: its top level runs at the start
+main
+functions
+literals
+lists
+records
+lambdas
+names
+sums
+big
+calls
+holes
+loops
+branches
+structs
+fields
+borrowed
+exit 0
+  load: src/functions/functions.ce waits
+  load: src/literals/literals.ce waits
+  load: src/lists/lists.ce waits
+  load: src/records/records.ce waits
+  load: src/lambdas/lambdas.ce waits
+  load: src/names/names.ce waits
+  load: src/sums/sums.ce waits
+  load: src/structs/structs.ce waits
+  load: src/borrowed/borrowed.ce waits
+  load: src/functions/functions.ce loads
+  load: src/literals/literals.ce loads
+  load: src/lists/lists.ce loads
+  load: src/records/records.ce loads
+  load: src/lambdas/lambdas.ce loads
+  load: src/names/names.ce loads
+  load: src/sums/sums.ce loads
+  load: src/structs/structs.ce loads
+  load: src/borrowed/borrowed.ce loads
+exit 0

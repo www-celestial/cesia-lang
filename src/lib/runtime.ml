@@ -206,6 +206,7 @@ let create_world o =
     compile_ver = (fun _ _ -> ());
     charge;
     loaded = Hashtbl.create 8;
+    waiting = Hashtbl.create 8;
     methods = Hashtbl.create 16;
     interfaces = Hashtbl.create 8;
     reloads = 0;

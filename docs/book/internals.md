@@ -1848,6 +1848,73 @@ A body that the load doesn't read hides no error: an entry is written only for a
 its sources without one, and every error that a load finds, it finds then; the same functions run, with the same
 results, the same errors on the same lines and the same stack traces.
 
+**A package that waits.** Since 2026-12-02, a package that a program uses, but whose code a run doesn't reach, costs
+little more than reading its entry's head: it *waits*. A `use` of a package whose entry is good, and whose top level does
+nothing a program can see, no longer loads it. The run checks the entry as above, loads the packages it uses, in the
+same order as before, and asks the resolver's questions again, so that a use gone or a name gone still stops the program
+at its start, with the same message; then it only *places* the package. Its modules take their numbers, the ones a load
+would give them, and their names, read from an *index* that the entry keeps before its trees: the names of each file's
+cells and what each holds, a variable, a function, a struct, an interface, or a function that gives no number. A file
+that uses the package is resolved against those names, as if it had loaded, and its own entry asks and gets the same
+answers. Nothing else happens: no tree is read, no function is made, the top level doesn't run. The package loads the
+first time code that names it is *compiled*, made native or inlined: the first call of a function whose own body,
+parameters, defaults or result name it. A function written inside another loads what it names at its own first call.
+A caller's compile looks at the functions it calls, to know the kinds of their parameters and whether they give a
+number (*inference*): it reads what it needs of a waiting package in the index, a struct, an interface or a function that
+gives no number, and loads the package only to infer a function of it that may give one, which only its code says. A
+program that never runs such code never loads the package.
+
+```cesia norun
+use src/report        (* its top level: functions and literals *)
+use std/io
+use std/sys
+use std/value
+
+defn printed()
+  (** The one function that names src/report: the package loads at its first call. *)
+  report.Print()
+end
+
+io.Print("start")
+if value.Equal(sys.Args, ["report"])
+  printed()
+end
+```
+
+`cesia run main.ce` prints `start` and never loads `src/report`; `cesia run main.ce report` loads it when `printed` is
+first called, a few hundred microseconds for a package of a thousand lines, then runs as before. The code of a function
+is compiled whole at its first call, whatever branch runs: a function that names a package in a branch it rarely takes
+loads it at its first call, which is why `printed` holds the call above, and not the top of the file. No code compiled
+before a package loads is ever compiled again: every call of a waiting package's function is compiled once its package is
+there, as fast as before.
+
+**What may wait.** A top level waits only when running it later, or never, changes nothing a program can see, and when
+it can't fail. Each of its statements is a `use`; the definition of a function, a struct, an interface or a method; or a
+variable given one of these: a literal (a number, a text, a bool, `missing`); a list of one row, or of rows of one
+length; a record, or a map whose keys are literals; a function written in place; a function, native or interface of any
+package; a variable of another package; a variable of its own top level given before; a sum, difference or product of
+three numbers at most, each an Int under 2^20 or a Float, which can't pass 63 bits. A variable of a package is given
+once, by its own top level: a function that assigns a name makes a variable of its own, so
+`defn bump() Count = Count + 1 end` fails with "Count has no value yet", and another package's variable holds, whenever
+it is read, what its top level gave it. Anything else, a call, a text with holes, a field, an index, a loop, a test, a
+`match`, or a variable of another file of the package, which may run after it, keeps the package loading at its use, as
+before. So the order of everything programs print, write, send, spawn or ask is the same: only top levels that do none
+of it, and can't fail, move. Whether a package may wait is decided once, when its entry is written, from its trees
+(`Cache.inert`); a package with no entry, at its first run or once a file of it changed, loads at its use, and writes
+the entry that the next run reads. Nothing waits under `cesia check`, the debugger, `--repl` or `--cells`, which read
+modules by their names; a file that `--watch` reloads first loads its package. `CESIA_LOAD_SHOW=1` writes on the errors
+each package that waits and each that loads, in order:
+
+```
+$ CESIA_LOAD_SHOW=1 cesia run main.ce
+start
+load: src/report/report.ce waits
+```
+
+What may still differ is when a package loads, later or never, and so the time a start takes, its memory, and, for a
+program stopped by `--limit steps` or `--limit memory`, the step where it stops: a top level that waits costs its steps
+and its memory only when it runs.
+
 **Writing.** The entries of a run are written once it ends, its output out and its exit code set, by a copy of the
 process that the end doesn't wait for, made with `fork`: a run takes no longer than without a cache. Before anything
 else, the copy closes every descriptor of the program, its files, sockets and pipes, and the run ends only once it has:

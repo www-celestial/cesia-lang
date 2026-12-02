@@ -225,6 +225,12 @@ and modul = {
   mutable uses : int list;  (** the first module of each package its file uses *)
 }
 
+(** A package whose top level does nothing a program sees, and whose cache entry holds what it defines, takes its modules
+    and its names at its use, and loads at the first code that names it: [force] loads it, at most once, and [kinds] says
+    what each cell of a module holds, as its entry wrote it: 0 a variable, 1 a function, 2 a struct, 3 an interface, 4 a
+    function that gives no number ({!Infer}), which a caller's inference then needs neither to load nor to infer. *)
+and later = { force : unit -> unit; kinds : int array }
+
 and stop_mode =
   | Starting  (** before the first statement *)
   | Running
@@ -298,6 +304,8 @@ and world = {
   mutable compile_ver : ctx -> version -> unit;  (** set by [Compile], to break the cycle with [Infer] *)
   charge : ctx -> int -> unit;  (** [Runtime.charge], for [Value], which doesn't know [Runtime] *)
   loaded : (string, int) Hashtbl.t;  (** path to module, -1 while loading *)
+  waiting : (int, later) Hashtbl.t;
+      (** each module of a package placed but not loaded yet: its names are there, its cells not ([Loader]) *)
   methods : (int * string * string, t * bool) Hashtbl.t;
       (** module, struct or interface, and method name to the function, and whether it is static *)
   interfaces : (int * string, Ast.iface) Hashtbl.t;  (** the first module of a package, and a name, to its interface *)
