@@ -1,0 +1,342 @@
+(** http.Template against what a page may be sent: each value escaped for the place where it lands, as Go's html/template
+    does (the attacks of its escape_test.go and of OWASP's XSS Filter Evasion Cheat Sheet); a page whose values are safe,
+    byte for byte as before; values made at random of what breaks pages, in every place, which never leave their place. *)
+use std/bug
+use std/dict
+use std/gen
+use std/http
+use std/json
+use std/list
+use std/math
+use std/result
+use std/test
+use std/text
+use std/value
+
+(* The Escape and Template of Cesia 1.2, as they were: a page whose values are safe must come out the same. *)
+oldEscape(s) = text.Replace("'", "&#39;", text.Replace("\"", "&quot;", text.Replace(">", "&gt;", text.Replace("<", "&lt;", text.Replace("&", "&amp;", value.Text(s))))))
+
+defn oldTemplate(source, values)
+  parts = text.Split("{{", source)
+  out = list.Fill("", value.Len(parts))
+  out[1] = parts[1]
+  for k in 2..value.Len(parts)
+    part = parts[k]
+    close = text.ByteFind("}}", 1, part)
+    name = if value.IsMissing(close) missing else text.Trim(if close == 1 "" else text.ByteSlice(1, close - 1, part) end) end
+    if value.IsMissing(name) or not dict.Has(name, values)
+      out[k] = "{{$part"
+    else
+      rest = close + 2
+      tail = if rest > text.ByteLength(part) "" else text.ByteSlice(rest, text.ByteLength(part), part) end
+      out[k] = "$(oldEscape(values[name]))$tail"
+    end
+  end
+  text.Join("", out)
+end
+
+(* Templates of every place a value can land, each value a word: text, a title, a comment, attributes with quotes or
+   without, URLs (their start, path, query, fragment), a srcset, a meta refresh, a srcdoc, strings and comments of
+   scripts, CSS values, strings and url(), an attribute's name, a tag's. *)
+places = [
+  "<p>Hello, {{v}}!</p>", "<title>{{v}} - Shop</title>", "<textarea name=note>{{v}}</textarea>", "<!-- page of {{v}} -->",
+  "<p class=\"{{v}}\" title='{{v}}' id={{v}}>x</p>", "<input value=\"{{v}}\" placeholder={{v}}>",
+  "<a href=\"{{v}}\">a</a>", "<a href='/users/{{v}}/edit'>b</a>", "<a href=\"/find?q={{v}}&page=2\">c</a>", "<a href=\"#{{v}}\">d</a>",
+  "<a href={{v}}>e</a>", "<img src=\"/img/{{v}}.png\" alt=\"{{v}}\">", "<img srcset=\"{{v}}.png 1x, /big/{{v}}.png 2x\">",
+  "<form action=\"/{{v}}\" method=post><button formaction=\"{{v}}\">go</button></form>",
+  "<meta http-equiv=\"refresh\" content=\"5; url=/{{v}}\">", "<iframe srcdoc=\"<p>{{v}}</p>\"></iframe>",
+  "<script>var name = \"{{v}}\", other = '{{v}}', both = `{{v}}`;</script>", "<script>// {{v}}\n/* {{v}} */ f()</script>",
+  "<button onclick=\"show('{{v}}')\">s</button>", "<style>p.{{v}} { color: {{v}}; font-family: \"{{v}}\"; }</style>",
+  "<p style=\"color: {{v}}; background: url('/bg/{{v}}.png')\">s</p>", "<div {{v}}=\"1\">n</div>", "<h1 data-{{v}}=\"x\">h</h1>",
+  "<script>var re = /{{v}}/g;</script>", "<p>{{v}}{{v}} {{missing}}</p>", "<svg><a href=\"/{{v}}\"><text>{{v}}</text></a></svg>",
+  "<script type=\"text/template\"><b class=\"{{v}}\">{{v}}</b></script>", "<noscript>{{v}}</noscript>"]
+
+(* Templates where a value is code of JavaScript: a number keeps its text, as before. *)
+numberPlaces = ["<script>var n = {{n}}, m = [{{n}}, {{n}}];</script>", "<button onclick=\"add({{n}})\">+</button>", "<p data-n={{n}}>{{n}}</p>"]
+
+word = "abcdefghXYZ0123456789_"   (* The bytes of a safe word; a safe value is never empty (an empty one is written "" without quotes). *)
+
+defn isSafeValuesAsBefore()
+  (** A page whose values are safe for their place comes out byte for byte as Cesia 1.2 wrote it. *)
+  for t in places
+    for v in ["Ana", "x", "Z9", "invoice_2026", "0"]
+      bug.Assert(http.Template(t, {v: v}) == oldTemplate(t, {v: v}), "$t with $v: $(http.Template(t, {v: v})) against $(oldTemplate(t, {v: v}))")
+    end
+  end
+  for t in numberPlaces
+    for n in [0, 7, -12, 2026, true, false]
+      bug.Assert(http.Template(t, {n: n}) == oldTemplate(t, {n: n}), "$t with $n: $(http.Template(t, {n: n}))")
+    end
+  end
+  text.Join("", [http.Template("<p>{{a}} {{b}}</p>", {a: "Tom", b: "Jerry"})]) == "<p>Tom Jerry</p>"
+end
+
+isAnySafeWordAsBefore() = test.ForAll(w -> list.All([http.Template(t, {v: w}) == oldTemplate(t, {v: w}) for t in places]), gen.Map(w -> "a$w", gen.Text(max = 12, chars = word)), cases = 200)
+isAnyIntegerAsBefore() = test.ForAll(n -> list.All([http.Template(t, {n: n}) == oldTemplate(t, {n: n}) for t in numberPlaces]), gen.Int(-100000, 100000), cases = 200)
+
+defn isTextAndAttributesAsBefore()
+  (** In the text and in an attribute with quotes, every value is escaped as before, < > & " ' included. *)
+  v = "<b class='x'>Tom & \"Jerry\"</b>"
+  list.All([http.Template(t, {v: v}) == oldTemplate(t, {v: v}) for t in ["<p>{{v}}</p>", "<p title=\"{{v}}\">", "<p title='{{v}}'>", "<title>{{v}}</title>", "<textarea>{{v}}</textarea>"]])
+end
+
+(* Attacks, each with what must come out: a URL's scheme in every disguise (case, entities, tabs and line ends inside,
+   spaces and control characters before it), data: and vbscript:, values that close an attribute, a tag, a script, a
+   style, a comment, CSS's expression() and url(), JavaScript's template literals and regular expressions, a name of an
+   attribute or a tag, a srcset, a meta refresh, a srcdoc. From OWASP's XSS Filter Evasion Cheat Sheet and Go's
+   html/template tests (escape_test.go). *)
+bad = "javascript:alert(1)"
+attacks = [
+  ["<a href=\"{{v}}\">x</a>", bad, "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "JaVaScRiPt:alert(1)", "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", " javascript:alert(1)", "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "$(text.FromBytes([1]))javascript:alert(1)", "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "java\tscript:alert(1)", "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "java\nscript:alert(1)", "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "java\rscript:alert(1)", "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "&#106;avascript:alert(1)", "<a href=\"&amp;#106;avascript:alert(1)\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "&#0000106&#0000097vascript:alert(1)", "<a href=\"&amp;#0000106&amp;#0000097vascript:alert(1)\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "&#x6A;avascript&#x3A;alert(1)", "<a href=\"&amp;#x6A;avascript&amp;#x3A;alert(1)\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "jav&#x09;ascript:alert(1)", "<a href=\"jav&amp;#x09;ascript:alert(1)\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "vbscript:msgbox(1)", "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==", "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "livescript:alert(1)", "<a href=\"about:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "https://shop.example/a?b=1&c=2", "<a href=\"https://shop.example/a?b=1&amp;c=2\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "HTTPS://shop.example", "<a href=\"HTTPS://shop.example\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "mailto:ana@shop.example", "<a href=\"mailto:ana@shop.example\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "tel:+33123456789", "<a href=\"tel:+33123456789\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "//shop.example/x", "<a href=\"//shop.example/x\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "/a?t=10:30", "<a href=\"/a?t=10:30\">x</a>"],
+  ["<a href=\"{{v}}\">x</a>", "\" onmouseover=\"alert(1)", "<a href=\"&quot; onmouseover=&quot;alert(1)\">x</a>"],
+  ["<a href={{v}}>x</a>", bad, "<a href=about:invalid#zCesiaz>x</a>"],
+  ["<a href={{v}}>x</a>", "/a onclick=alert(1)", "<a href=/a&#32;onclick&#61;alert(1)>x</a>"],
+  ["<a href=\"java{{v}}\">x</a>", "script:alert(1)", "<a href=\"javaabout:invalid#zCesiaz\">x</a>"],
+  ["<a href=\"{{p}}://{{v}}\">x</a>", "%0aalert(1)", "<a href=\"about:invalid#zCesiaz://%0aalert(1)\">x</a>"],
+  ["<a href=\"/find?q={{v}}\">x</a>", "a&admin=1#top", "<a href=\"/find?q=a%26admin%3D1%23top\">x</a>"],
+  ["<img src=\"{{v}}\">", bad, "<img src=\"about:invalid#zCesiaz\">"],
+  ["<iframe src=\"{{v}}\"></iframe>", bad, "<iframe src=\"about:invalid#zCesiaz\"></iframe>"],
+  ["<base href=\"{{v}}\">", bad, "<base href=\"about:invalid#zCesiaz\">"],
+  ["<table background=\"{{v}}\">", bad, "<table background=\"about:invalid#zCesiaz\">"],
+  ["<object data=\"{{v}}\"></object>", bad, "<object data=\"about:invalid#zCesiaz\"></object>"],
+  ["<form action=\"{{v}}\"></form>", bad, "<form action=\"about:invalid#zCesiaz\"></form>"],
+  ["<button formaction=\"{{v}}\">b</button>", bad, "<button formaction=\"about:invalid#zCesiaz\">b</button>"],
+  ["<video poster=\"{{v}}\"></video>", bad, "<video poster=\"about:invalid#zCesiaz\"></video>"],
+  ["<blockquote cite=\"{{v}}\"></blockquote>", bad, "<blockquote cite=\"about:invalid#zCesiaz\"></blockquote>"],
+  ["<svg><a xlink:href=\"{{v}}\">x</a></svg>", bad, "<svg><a xlink:href=\"about:invalid#zCesiaz\">x</a></svg>"],
+  ["<div data-url=\"{{v}}\"></div>", bad, "<div data-url=\"about:invalid#zCesiaz\"></div>"],
+  ["<img srcset=\"{{v}}\">", "a.png 1x, javascript:alert(1) 2x", "<img srcset=\"a.png 1x, about:invalid#zCesiaz\">"],
+  ["<img srcset=\"{{v}}\">", "a.png 1x onerror=alert(1)", "<img srcset=\"about:invalid#zCesiaz\">"],
+  ["<meta http-equiv=\"refresh\" content=\"0; url={{v}}\">", bad, "<meta http-equiv=\"refresh\" content=\"0; url=about:invalid#zCesiaz\">"],
+  ["<meta http-equiv=\"refresh\" content=\"{{v}}\">", "0;URL=javascript:alert(1)", "<meta http-equiv=\"refresh\" content=\"zCesiaz\">"],
+  ["<iframe srcdoc=\"<p>{{v}}</p>\"></iframe>", "<script>alert(1)</script>", "<iframe srcdoc=\"<p>&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;</p>\"></iframe>"],
+  ["<iframe srcdoc=\"<a href='{{v}}'>x</a>\"></iframe>", bad, "<iframe srcdoc=\"<a href='about:invalid#zCesiaz'>x</a>\"></iframe>"],
+  ["<p>{{v}}</p>", "<SCRIPT SRC=//xss.example/x.js></SCRIPT>", "<p>&lt;SCRIPT SRC=//xss.example/x.js&gt;&lt;/SCRIPT&gt;</p>"],
+  ["<p>{{v}}</p>", "<svg/onload=alert(1)>", "<p>&lt;svg/onload=alert(1)&gt;</p>"],
+  ["<p>{{v}}</p>", "<IMG \"\"\"><SCRIPT>alert(1)</SCRIPT>\">", "<p>&lt;IMG &quot;&quot;&quot;&gt;&lt;SCRIPT&gt;alert(1)&lt;/SCRIPT&gt;&quot;&gt;</p>"],
+  ["<p title=\"{{v}}\">x</p>", "\"><script>alert(1)</script>", "<p title=\"&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;\">x</p>"],
+  ["<p title='{{v}}'>x</p>", "' onmouseover='alert(1)", "<p title='&#39; onmouseover=&#39;alert(1)'>x</p>"],
+  ["<p title={{v}}>x</p>", "x onmouseover=alert(1)", "<p title=x&#32;onmouseover&#61;alert(1)>x</p>"],
+  ["<p title={{v}}>x</p>", "x`onmouseover=alert(1)", "<p title=x&#96;onmouseover&#61;alert(1)>x</p>"],
+  ["<p title={{v}} id=a>x</p>", "", "<p title=\"\" id=a>x</p>"],
+  ["<title>{{v}}</title>", "</title><script>alert(1)</script>", "<title>&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt;</title>"],
+  ["<textarea>{{v}}</textarea>", "</textarea><script>alert(1)</script>", "<textarea>&lt;/textarea&gt;&lt;script&gt;alert(1)&lt;/script&gt;</textarea>"],
+  ["<!-- {{v}} -->", "--><script>alert(1)</script><!--", "<!-- --&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;!-- -->"],
+  ["<script>var s = \"{{v}}\";</script>", "</script><script>alert(1)</script>", "<script>var s = \"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\";</script>"],
+  ["<script>var s = '{{v}}';</script>", "';alert(String.fromCharCode(88,83,83))//", "<script>var s = '\\u0027;alert(String.fromCharCode(88,83,83))//';</script>"],
+  ["<script>var s = \"{{v}}\";</script>", "\\\";alert(1);//", "<script>var s = \"\\\\\\u0022;alert(1);//\";</script>"],
+  ["<script>var s = \"{{v}}\";</script>", "a\nb$(text.Char(0x2028))c", "<script>var s = \"a\\nb\\u2028c\";</script>"],
+  ["<script>var s = `{{v}}`;</script>", "$${alert(1)}`", "<script>var s = `\\u0024\\u007balert(1)\\u007d\\u0060`;</script>"],
+  ["<script>var x = {{v}};</script>", "</script><script>alert(1)</script>", "<script>var x = \"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\";</script>"],
+  ["<script>var x = {{v}};</script>", "1; alert(1)", "<script>var x = \"1; alert(1)\";</script>"],
+  ["<script>var re = /{{v}}/;</script>", "/;alert(1);//", "<script>var re = /\\/;alert\\(1\\);\\/\\//;</script>"],
+  ["<script>var re = /{{v}}/;</script>", "", "<script>var re = /(?:)/;</script>"],
+  ["<script>// {{v}}\nf()</script>", "x\nalert(1)", "<script>// x\\nalert(1)\nf()</script>"],
+  ["<script>/* {{v}} */ f()</script>", "*/alert(1)/*", "<script>/* *\\/alert(1)\\/* */ f()</script>"],
+  ["<script><!-- {{v}}\n--></script>", "--></script><script>alert(1)", "<script><!-- --\\u003e\\u003c\\/script\\u003e\\u003cscript\\u003ealert(1)\n--></script>"],
+  ["<a onclick=\"f('{{v}}')\">x</a>", "');alert(1);//", "<a onclick=\"f('\\u0027);alert(1);//')\">x</a>"],
+  ["<a onclick=\"f({{v}})\">x</a>", "\");alert(1);//", "<a onclick=\"f(&quot;\\&quot;);alert(1);//&quot;)\">x</a>"],
+  ["<a onclick=f({{v}})>x</a>", "1 onmouseover=alert(1)", "<a onclick=f(&quot;1&#32;onmouseover&#61;alert(1)&quot;)>x</a>"],
+  ["<style>p { color: {{v}}; }</style>", "red; } body { background: url(//evil.example/x)", "<style>p { color: zCesiaz; }</style>"],
+  ["<style>p { width: {{v}}; }</style>", "expression(alert(1))", "<style>p { width: zCesiaz; }</style>"],
+  ["<style>p { width: {{v}}; }</style>", "\\0065xpression(alert(1))", "<style>p { width: zCesiaz; }</style>"],
+  ["<style>p { -moz-binding: {{v}}; }</style>", "url(//evil.example/x.xml#xss)", "<style>p { -moz-binding: zCesiaz; }</style>"],
+  ["<style>p { color: {{v}}; }</style>", "</style><script>alert(1)</script>", "<style>p { color: zCesiaz; }</style>"],
+  ["<p style=\"color: {{v}}\">x</p>", "red\" onmouseover=\"alert(1)", "<p style=\"color: zCesiaz\">x</p>"],
+  ["<p style=\"width: {{v}}\">x</p>", "1px; background: url(javascript:alert(1))", "<p style=\"width: zCesiaz\">x</p>"],
+  ["<style>p { font-family: \"{{v}}\"; }</style>", "a\"; } </style><script>alert(1)</script>", "<style>p { font-family: \"a\\22 ; } \\3c /style\\3e \\3c script\\3e alert(1)\\3c /script\\3e \"; }</style>"],
+  ["<style>p { background: url({{v}}); }</style>", bad, "<style>p { background: url(about:invalid#zCesiaz); }</style>"],
+  ["<style>p { background: url({{v}}); }</style>", "/a.png) } body { color: red", "<style>p { background: url(/a.png%29%20%7D%20body%20%7B%20color:%20red); }</style>"],
+  ["<p style=\"background: url('{{v}}')\">x</p>", bad, "<p style=\"background: url('about:invalid#zCesiaz')\">x</p>"],
+  ["<style>/* {{v}} */</style>", "*/ body { color: red } /*", "<style>/* \\2a \\2f  body { color: red } \\2f \\2a  */</style>"],
+  ["<div {{v}}=\"x\">n</div>", "onclick", "<div zCesiaz=\"x\">n</div>"],
+  ["<div {{v}}=\"x\">n</div>", "style", "<div zCesiaz=\"x\">n</div>"],
+  ["<div {{v}}=\"x\">n</div>", "href", "<div zCesiaz=\"x\">n</div>"],
+  ["<div {{v}}=\"x\">n</div>", "title onclick", "<div zCesiaz=\"x\">n</div>"],
+  ["<div {{v}}>n</div>", "", "<div zCesiaz>n</div>"],
+  ["<div hr{{v}}=\"javascript:alert(1)\">n</div>", "ef", "<div hrzCesiaz=\"javascript:alert(1)\">n</div>"],
+  ["<{{v}}>", "script", "<zCesiaz>"],
+  ["<{{v}} src=x onerror=alert(1)>", "img", "<zCesiaz src=x onerror=alert(1)>"],
+  ["</{{v}}>", "script", "</zCesiaz>"],
+  ["<h{{v}}>t</h{{v}}>", "2", "<h2>t</h2>"],
+  ["<script>a = \"</scr{{v}}\"</script>", "ipt>", "<script>a = \"</scrzCesiaz\"</script>"],
+  ["<p>{{v}}</p>", http.Unsafe("<b>ok</b>"), "<p><b>ok</b></p>"],
+  ["<img src=\"{{v}}\">", http.Unsafe("data:image/png;base64,iVBORw0KGgo="), "<img src=\"data:image/png;base64,iVBORw0KGgo=\">"],
+  ["<p>{{v}}</p>", json.Parse("{\"Text\": \"<b>x</b>\"}").Value, "<p>{Text: &quot;&lt;b&gt;x&lt;/b&gt;&quot;}</p>"]]
+
+defn isEachAttackKeptHarmless()
+  for a in attacks
+    vals = if text.Contains("{{p}}", a[1]) {v: a[2], p: "javascript"} else {v: a[2]} end
+    got = http.Template(a[1], vals)
+    bug.Assert(got == a[3], "$(a[1]) with $(a[2]):\n  got  $got\n  want $(a[3])")
+  end
+  true
+end
+
+(* ---------- A fuzz: values made of what breaks pages, in every place; what comes out never leaves its place ---------- *)
+
+nul = text.FromBytes([0])
+pieces = ["<", ">", "\"", "'", "`", "&", "=", "/", "\\", ":", ";", "(", ")", "{", "}", "[", "]", " ", "\t", "\n", "\r", "-", "!", "$$", "#", "?",
+  "%", "*", "+", ",", ".", "javascript:", "JaVaScRiPt:", "vbscript:", "data:", "http:", "</script", "</style", "</title", "<!--", "-->",
+  "*/", "/*", "//", "$${", text.Char(0x2028), text.Char(0x2029), "url(", "expression(", "on", "a", "1", "é", nul, text.FromBytes([12]), "&#106;", "&#x6A;", "&quot;", "&#0"]
+mean = gen.Map(ps -> text.Join("", ps), gen.List(gen.Pick(pieces), max = 14))
+
+(* Each place: its template (one value), and the rule of what may come out there. *)
+fuzzPlaces = [
+  {T: "<p>a{{v}}b</p>", R: "text"}, {T: "<title>a{{v}}b</title>", R: "text"}, {T: "<textarea>a{{v}}b</textarea>", R: "text"},
+  {T: "<!-- a{{v}}b -->", R: "text"}, {T: "<p title=\"a{{v}}b\">", R: "dq"}, {T: "<p title='a{{v}}b'>", R: "sq"},
+  {T: "<p title=a{{v}}b>", R: "unquoted"}, {T: "<p title={{v}}>", R: "unquotedstart"}, {T: "<a href=\"{{v}}\">", R: "url"},
+  {T: "<a href='{{v}}'>", R: "urlsq"}, {T: "<a href={{v}}>", R: "urlunquoted"}, {T: "<a href=\"/p/{{v}}\">", R: "dq"},
+  {T: "<a href=\"/p?q={{v}}\">", R: "component"}, {T: "<a href=\"#{{v}}\">", R: "component"}, {T: "<img srcset=\"{{v}}\">", R: "srcset"},
+  {T: "<script>x = {{v}};</script>", R: "json"}, {T: "<script>x = \"{{v}}\";</script>", R: "jsstr"}, {T: "<script>x = '{{v}}';</script>", R: "jsstr"},
+  {T: "<script>x = `{{v}}`;</script>", R: "jstmpl"}, {T: "<script>x = /{{v}}/;</script>", R: "jsre"}, {T: "<script>// {{v}}\n</script>", R: "jscmt"},
+  {T: "<script>/* {{v}} */</script>", R: "jscmt"}, {T: "<a onclick=\"f({{v}})\">", R: "jsonattr"}, {T: "<a onclick=\"f('{{v}}')\">", R: "jsstrattr"},
+  {T: "<style>p { color: {{v}}; }</style>", R: "css"}, {T: "<style>p { content: \"{{v}}\"; }</style>", R: "cssstr"},
+  {T: "<style>p { background: url({{v}}); }</style>", R: "cssurl"}, {T: "<p style=\"color: {{v}}\">", R: "cssattr"},
+  {T: "<div {{v}}=\"1\">", R: "name"}, {T: "<h{{v}}>", R: "tag"}, {T: "<iframe srcdoc=\"<p>{{v}}</p>\">", R: "srcdoc"},
+  {T: "<meta http-equiv=\"refresh\" content=\"0; url={{v}}\">", R: "url"}]
+
+defn schemeAllowed(url)
+  (** Written apart from Template's own check, as the URL Standard reads a URL: its tabs and line ends dropped, its
+      leading spaces and control characters stripped; a scheme is a letter, then letters, digits, +, - or ., then a :
+      before any /, ? or #. A URL with one must have http, https, mailto or tel; one without is relative. *)
+  kept = [b for b in text.Bytes(url) if b != 9 and b != 10 and b != 13]
+  k = 1
+  while k <= value.Len(kept) and kept[k] <= 32
+    k = k + 1
+  end
+  word = []
+  while k <= value.Len(kept)
+    b = kept[k]
+    if b == 58
+      s = text.Lower(text.FromBytes(word))
+      return value.Len(word) == 0 or s == "http" or s == "https" or s == "mailto" or s == "tel"
+    end
+    isLetter = (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+    if not (isLetter or (value.Len(word) > 0 and ((b >= 48 and b <= 57) or b == 43 or b == 45 or b == 46)))
+      return true
+    end
+    word = list.Append(b, word)
+    k = k + 1
+  end
+  true
+end
+
+urlOk(u) = u == "about:invalid#zCesiaz" or schemeAllowed(u)   (* A URL that a browser opens safely: refused, or of an allowed scheme. *)
+
+unescape(t) = text.Replace("&amp;", "&", text.Replace("&#39;", "'", text.Replace("&quot;", "\"", text.Replace("&gt;", ">", text.Replace("&lt;", "<",
+  text.Replace("&#32;", " ", text.Replace("&#61;", "=", text.Replace("&#96;", "`", text.Replace("&#9;", "\t", text.Replace("&#10;", "\n",
+  text.Replace("&#12;", text.FromBytes([12]), text.Replace("&#13;", "\r", text.Replace("&#xfffd;", text.Char(0xFFFD), t)))))))))))))   (* An attribute's value as a browser reads it. *)
+
+has(bytes, t) = value.IsSome(text.ByteFindAny(bytes, 1, t))
+defn oddEnd(t)
+  (** Does t end with an odd number of \, which would escape the quote after it? *)
+  k = text.ByteLength(t)
+  while k > 0 and text.Byte(k, t) == 92
+    k = k - 1
+  end
+  math.Mod(text.ByteLength(t) - k, 2) == 1
+end
+
+defn allowed(rule, piece, v)
+  (** May a value v come out as piece in a place of this rule? *)
+  if rule == "text" or rule == "srcdoc"
+    return not has("<>\"'", piece)
+  else if rule == "dq"
+    return not has("<>\"", piece)
+  else if rule == "sq"
+    return not has("<>'", piece)
+  else if (rule == "unquotedstart" or rule == "urlunquoted") and v == ""
+    return piece == "\"\""
+  else if rule == "unquoted" or rule == "unquotedstart"
+    return (piece != "" or rule == "unquoted") and not has(" \t\n\r\"'=<>`$(text.FromBytes([12]))", piece)
+  else if rule == "url"
+    return not has("<>\"", piece) and urlOk(unescape(piece))
+  else if rule == "urlsq"
+    return not has("<>'", piece) and urlOk(unescape(piece))
+  else if rule == "urlunquoted"
+    return piece != "" and not has(" \t\n\r\"'=<>`", piece) and urlOk(unescape(piece))
+  else if rule == "component"
+    return value.IsMissing(text.ByteFindAny("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~%", 1, piece, not = true))
+  else if rule == "srcset"
+    return not has("<>\"", piece) and list.All([urlOk(unescape(text.Split(" ", text.Trim(c))[1])) for c in text.Split(",", piece)])
+  else if rule == "json"
+    return not has("<>&", piece) and value.Equal(json.Parse(piece), result.Ok(v))
+  else if rule == "jsonattr"
+    return not has("<>\"", piece) and value.Equal(json.Parse(unescape(piece)), result.Ok(v))
+  else if rule == "jsstr" or rule == "jstmpl"
+    return not has("<>\"'`\n\r", piece) and not oddEnd(piece) and value.Equal(json.Parse("\"$piece\""), result.Ok(v)) and (rule == "jsstr" or not has("$${}", piece))
+  else if rule == "jsstrattr"
+    return not has("<>\"'", piece) and value.Equal(json.Parse("\"$(unescape(piece))\""), result.Ok(v))
+  else if rule == "jsre"
+    return piece == "zCesiaz" or (not has("<>\n\r", piece) and not oddEnd(piece) and value.IsMissing(text.ByteFind("/", 1, text.Replace("\\/", "", text.Replace("\\\\", "", piece)))))
+  else if rule == "jscmt"
+    return not has("<>\n\r", piece) and not text.Contains("*/", piece)
+  else if rule == "css" or rule == "cssattr"
+    return piece == "zCesiaz" or (piece == v and not has("<>\"'();{}\\@&`", piece) and not text.Contains("--", piece))
+  else if rule == "cssstr"
+    return not has("<>\"'\n\r", piece) and not oddEnd(piece)
+  else if rule == "cssurl"
+    return not has("<>\"'() \\", piece) and urlOk(piece)
+  else if rule == "name"
+    return piece == "zCesiaz" or (not has(" =<>\"'/", piece) and not text.StartsWith("on", text.Lower(piece)))
+  else if rule == "tag"
+    return piece == "zCesiaz" or value.IsMissing(text.ByteFindAny("0123456789", 1, piece, not = true))
+  end
+  false
+end
+
+defn staysInItsPlace(v)
+  for p in fuzzPlaces
+    parts = text.Split("{{v}}", p.T)
+    out = http.Template(p.T, {v: v})
+    bug.Assert(text.StartsWith(parts[1], out) and text.EndsWith(parts[2], out), "the template's own text is kept: $(p.T) with $(json.Text(v)): $out")
+    piece = text.ByteSlice(text.ByteLength(parts[1]) + 1, text.ByteLength(out) - text.ByteLength(parts[2]), out)
+    bug.Assert(allowed(p.R, piece, v), "$(p.R): $(p.T) with $(json.Text(v)) gave $(json.Text(piece))")
+  end
+  true
+end
+
+isFuzzedValuesStayInTheirPlace() = test.ForAll(staysInItsPlace, mean, cases = 400)
+
+defn isUnsafeOnlyByItsName()
+  (** Only http.Unsafe writes a value as it is: no map, nor JSON with its field, can pass for it. *)
+  forged = json.Parse("{\"Text\": \"<script>\"}").Value
+  http.Template("<p>{{v}}</p>", {v: http.Unsafe("<i>x</i>")}) == "<p><i>x</i></p>" and http.Template("<p>{{v}}</p>", {v: forged}) != "<p><script></p>" and
+    http.Template("<p>{{v}}</p>", {v: {Text: "<script>"}}) == "<p>{Text: &quot;&lt;script&gt;&quot;}</p>"
+end
+
+defn isSourceKeptAndBounded()
+  (** A source is cut once and kept; 600 sources, more than are kept, and one of 2 MiB, still come out right. *)
+  many = list.All([http.Template("<p data-k=\"$k\">{{v}}</p>", {v: "<$k>"}) == "<p data-k=\"$k\">&lt;$k&gt;</p>" for k in 1..600])
+  big = text.Repeat(200000, "<p>abcdefghi</p>")
+  huge = http.Template("$big<a href=\"{{v}}\">", {v: "javascript:x"})
+  again = http.Template("<p data-k=\"1\">{{v}}</p>", {v: "&"})
+  many and huge == "$big<a href=\"about:invalid#zCesiaz\">" and again == "<p data-k=\"1\">&amp;</p>"
+end
+
+defn isNamesAsBefore()
+  (** {{name}} as before: a missing name stays, a value that holds {{name}} isn't read again, a {{ without its }}
+      stays, a {{ inside another, a name with a byte of markup that no values have. *)
+  vals = {a: "{{b}}", b: "x"}
+  list.All([http.Template(t, vals) == oldTemplate(t, vals) for t in ["<p>{{a}} {{b}} {{ a }} {{a</p>", "{{{a}}} {{a\"b}}", "{{ {{a}} }}", "{{}} {{ }} }}{{a}}{{", "{{a}}{{b}}{{a}}"]])
+end

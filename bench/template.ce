@@ -1,0 +1,26 @@
+use std/http
+use std/io
+use std/list
+use std/math
+use std/sys
+use std/text
+
+(* A page of 20 invoices with http.Template, the time of one page in microseconds: the median of 21 rounds of 500
+   pages. A row's template, rendered for each invoice, its link, number, client, total and state escaped where each
+   lands (an href, the text, a class). template.go (Go's html/template) and template.py (Jinja2) render the same page. *)
+row = "<tr><td><a href=\"/invoices/{{id}}\">{{number}}</a></td><td>{{client}}</td><td class=\"n\">{{total}}</td><td><span class=\"{{state}}\">{{label}}</span></td></tr>"
+rows = [{id: "$(1000 + k)", number: "F-2026-$k", client: if math.Mod(k, 3) == 0 "O'Brien & Sons" else "Client $k" end, total: "$(k * 17).50",
+  state: if math.Mod(k, 2) == 0 "paid" else "due" end, label: if math.Mod(k, 2) == 0 "Paid" else "Due" end} for k in 1..20]
+head = "<!doctype html><html><head><title>Invoices</title></head><body><table>"
+tail = "</table></body></html>"
+page() = "$head$(text.Join("", [http.Template(row, r) for r in rows]))$tail"
+
+times = []
+for round in 1..21
+  t0 = sys.Now()
+  for k in 1..500
+    _ = page()
+  end
+  times = list.Append((sys.Now() - t0) / 500 * 1000000, times)
+end
+io.Print("template: $(math.Round(list.Sort(times)[11] * 10) / 10) us a page, $(text.ByteLength(page())) bytes")

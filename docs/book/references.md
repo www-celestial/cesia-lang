@@ -296,6 +296,21 @@ publisher moves it.
 - The Linux man-pages project. epoll(7) <https://man7.org/linux/man-pages/man7/epoll.7.html>, and epoll_ctl(2), whose
   `EPOLLEXCLUSIVE` came in Linux 4.5 <https://man7.org/linux/man-pages/man2/epoll_ctl.2.html>. How the scheduler waits on
   sockets on Linux, and how one connection wakes one worker.
+- M. Samuel, P. Saxena, D. Song. "Context-Sensitive Auto-Sanitization in Web Templating Languages Using Type
+  Qualifiers". ACM CCS 2011, 587–600. <https://www.comp.nus.edu.sg/~prateeks/papers/csas-ccs11.pdf>. A template's text
+  read once to find the place of each value, and each value escaped for its place: the design of Closure Templates and
+  of Go's `html/template`, and of [http.Template].
+- The Go Authors. Package `html/template` <https://pkg.go.dev/html/template>, and its tests,
+  `src/html/template/escape_test.go` <https://github.com/golang/go/blob/master/src/html/template/escape_test.go>. The
+  places, the escapers and the attacks that [http.Template] follows and is tested against.
+- WHATWG. HTML Living Standard, 13.2.5 Tokenization <https://html.spec.whatwg.org/multipage/parsing.html#tokenization>,
+  13.5 Named character references; URL Standard, the basic URL parser <https://url.spec.whatwg.org/#concept-basic-url-parser>
+  (a URL's tabs and line ends removed, its leading spaces and control characters stripped, before its scheme is read).
+  How [http.Template] reads a page and a URL, as a browser does.
+- OWASP. Cross Site Scripting Prevention Cheat Sheet
+  <https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html>; XSS Filter Evasion
+  Cheat Sheet <https://cheatsheetseries.owasp.org/cheatsheets/XSS_Filter_Evasion_Cheat_Sheet.html>. The rules of each
+  place, and the attacks of `tests/lang/template.ce`.
 - Prometheus. "Exposition formats". <https://prometheus.io/docs/instrumenting/exposition_formats/>. The text that
   [metrics.Text] gives.
 - Deno. "Security and permissions". <https://docs.deno.com/runtime/fundamentals/security/>. A runtime with no access by

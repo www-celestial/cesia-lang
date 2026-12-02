@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="364" viewBox="0 0 720 364">
+<title>Un template dont les valeurs tombent à cinq places, chacune échappée à sa façon : le texte, un attribut sans guillemets, une URL, la query d'une URL, un script</title>
+<style>
+text{font-family:system-ui, sans-serif;font-size:13px;fill:#1f2328}
+.c{font-family:ui-monospace, Menlo, Consolas, monospace;font-size:12px}
+.h{font-weight:600}
+.s{fill:#57606a;font-size:12px}
+.v{fill:#b3261e}
+.o{fill:#1a5fb4}
+.bx{fill:#fff;stroke:#d0d7de;stroke-width:1}
+.tp{fill:#f6f8fa;stroke:#d0d7de;stroke-width:1}
+</style>
+<rect width="720" height="364" fill="#fff"/>
+<text class="h" x="14" y="28">où tombe la valeur</text>
+<text class="h" x="250" y="28">la valeur</text>
+<text class="h" x="490" y="28">ce qui sort</text>
+<rect class="tp" x="8" y="44" width="704" height="50" rx="5"/>
+<text class="s" x="14" y="62">le texte</text>
+<text class="c" x="14" y="82">&lt;p&gt;{{name}}&lt;/p&gt;</text>
+<text class="c v" x="250" y="74">&lt;b&gt;Ana&lt;/b&gt;</text>
+<line x1="468" y1="69" x2="480" y2="69" stroke="#57606a" stroke-width="1.2"/><polygon fill="#57606a" points="484,69 478,65 478,73"/>
+<text class="c o" x="490" y="66">&amp;lt;b&amp;gt;Ana&amp;lt;/b&amp;gt;</text>
+<text class="s" x="490" y="84">les échappements de HTML</text>
+<rect class="tp" x="8" y="102" width="704" height="50" rx="5"/>
+<text class="s" x="14" y="120">un attribut sans guillemets</text>
+<text class="c" x="14" y="140">&lt;p title={{title}}&gt;</text>
+<text class="c v" x="250" y="132">x onmouseover=alert(1)</text>
+<line x1="468" y1="127" x2="480" y2="127" stroke="#57606a" stroke-width="1.2"/><polygon fill="#57606a" points="484,127 478,123 478,131"/>
+<text class="c o" x="490" y="124">x&amp;#32;onmouseover&amp;#61;alert(1)</text>
+<text class="s" x="490" y="142">ses espaces et = aussi</text>
+<rect class="tp" x="8" y="160" width="704" height="50" rx="5"/>
+<text class="s" x="14" y="178">une URL</text>
+<text class="c" x="14" y="198">&lt;a href="{{link}}"&gt;</text>
+<text class="c v" x="250" y="190">javascript:alert(1)</text>
+<line x1="468" y1="185" x2="480" y2="185" stroke="#57606a" stroke-width="1.2"/><polygon fill="#57606a" points="484,185 478,181 478,189"/>
+<text class="c o" x="490" y="182">about:invalid#zCesiaz</text>
+<text class="s" x="490" y="200">un scheme non permis : refusé</text>
+<rect class="tp" x="8" y="218" width="704" height="50" rx="5"/>
+<text class="s" x="14" y="236">la query d'une URL</text>
+<text class="c" x="14" y="256">&lt;a href="/find?q={{q}}"&gt;</text>
+<text class="c v" x="250" y="248">tea &amp; cake</text>
+<line x1="468" y1="243" x2="480" y2="243" stroke="#57606a" stroke-width="1.2"/><polygon fill="#57606a" points="484,243 478,239 478,247"/>
+<text class="c o" x="490" y="240">tea%20%26%20cake</text>
+<text class="s" x="490" y="258">chaque octet en %XX</text>
+<rect class="tp" x="8" y="276" width="704" height="50" rx="5"/>
+<text class="s" x="14" y="294">un script</text>
+<text class="c" x="14" y="314">&lt;script&gt;let u = {{user}};</text>
+<text class="c v" x="250" y="306">{Name: "&lt;/script&gt;"}</text>
+<line x1="468" y1="301" x2="480" y2="301" stroke="#57606a" stroke-width="1.2"/><polygon fill="#57606a" points="484,301 478,297 478,305"/>
+<text class="c o" x="490" y="298">{"Name":"\u003c/script\u003e"}</text>
+<text class="s" x="490" y="316">une valeur JSON, &lt; en \u003c</text>
+</svg>

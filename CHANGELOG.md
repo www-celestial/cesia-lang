@@ -259,6 +259,32 @@
   [MySQL and MariaDB](docs/book/mysql.md); `examples/orders.ce` runs on any of the four; `tools/sql-servers.sh` starts
   the three servers with TLS in Docker, where the release's tests run the same suite on each.
 
+### Templates escaped by place
+
+- `http.Template` escapes each value for the place where it lands, as Go's `html/template` does (Samuel, Saxena and
+  Song, CCS 2011): the text, an attribute with or without quotes, a URL (`href`, `src`, `action`, `formaction`,
+  `srcset`, a meta refresh, a CSS `url()`...), a script or an `on...` attribute, a JavaScript string, template literal,
+  regular expression or comment, a style, a CSS string, an attribute's or a tag's name. The place of each `{{name}}` is
+  found once per source, by reading it as a browser does (HTML's tokenizer, with its character references, its
+  `<script>` escapes, JavaScript's strings and regular expressions, CSS's strings and `url()`), and kept: a page rendered
+  again only escapes its values (512 sources and 4 MiB kept at most). `http.Unsafe(v)` marks a value written as it is,
+  HTML that the program made; no map or JSON can pass for it.
+- What an old program now gets: a value safe for its place comes out byte for byte as before (`tests/lang/template.ce`
+  compares every place with the old code). What changes was a hole: a URL whose scheme is not `http`, `https`,
+  `mailto`, `tel` or none (`javascript:` in any case, with a tab, a line end or leading spaces, `data:`, `vbscript:`)
+  becomes `about:invalid#zCesiaz`, also when the template's own text around the value completes the scheme
+  (`href="java{{x}}"`, `href="{{proto}}://..."`, which Go lets through); a value in a URL's query or fragment is
+  percent-encoded (`tea & cake` gives `tea%20%26%20cake`); a value in a script is a JSON value (a text becomes a string in
+  quotes, a number stays as it was), with `<`, `>` and `&` as `\u003c`...; inside a JavaScript or CSS string, their own
+  escapes instead of HTML's, which a script never decodes; in an attribute without quotes, its spaces, `=` and `` ` ``
+  escaped, an empty value written `""`; a CSS value that is not a plain one, an attribute's name that would be `on...`,
+  `style` or a URL's, a tag's name that is not digits, become `zCesiaz`. A template never stops on a value: only the
+  value is refused. A `{{...}}` whose name holds a byte of HTML's markup (`` <>"'`&={} `` or a control character) is no slot.
+- `http.Escape` gives the same text as before, found in one pass when there is nothing to escape (a value without `& <
+  > " '` is not copied five times).
+- The book: [Escaping](docs/book/http.md#escaping), with what each place does, the attacks it is tested against (OWASP's
+  XSS Filter Evasion Cheat Sheet, Go's `escape_test.go`), and Go and Jinja2 beside it.
+
 ### Cryptography
 
 - `crypto.OpenSsl()` loads OpenSSL's libcrypto, version 3, with `--allow ffi=crypto`, for what libsodium lacks: the RSA

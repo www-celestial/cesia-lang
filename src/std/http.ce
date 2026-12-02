@@ -1378,31 +1378,1572 @@ defn static(folder, rest)
   end
 end
 
+(* A value that Template writes as it is (Unsafe): a struct of this package, which no JSON nor map can make. *)
+struct unsafe { Text }
+
+defn Unsafe(v)
+  (** A value that [Template] writes as it is, unescaped and unchecked, wherever it lands: HTML that your program made,
+      a `data:` URL of an image it drew. Never a value that comes from outside the program, as a visitor's text or a
+      field of a request: written as it is, it can run as code in the page of every other visitor (XSS).
+
+        Template("<p>{{note}}</p>", {note: Unsafe("<b>sent</b>")}) --> "<p><b>sent</b></p>"
+        Template("<p>{{note}}</p>", {note: "<b>sent</b>"}) --> "<p>&lt;b&gt;sent&lt;/b&gt;</p>" *)
+  unsafe(value.Text(v))
+end
+
 (** A text, or any value as its text, with &, <, >, " and ' written as HTML writes them: for what comes from outside, in
-    HTML. A template escapes its values the same way.
+    the text of a page or a quoted attribute. [Template] escapes each value for where it lands, this way among others.
 
       Escape("<a href='x'>Tom & Jerry</a>") --> "&lt;a href=&#39;x&#39;&gt;Tom &amp; Jerry&lt;/a&gt;" *)
-Escape(s) = text.Replace("'", "&#39;", text.Replace("\"", "&quot;", text.Replace(">", "&gt;", text.Replace("<", "&lt;", text.Replace("&", "&amp;", value.Text(s))))))
+Escape(s) = escapeHtml(value.Text(s))
+
+defn escapeHtml(t)
+  (** t with &, <, >, " and ' as HTML writes them; t itself, found in one pass, when it has none. *)
+  if value.IsMissing(text.ByteFindAny("&<>\"'", 1, t))
+    return t
+  end
+  text.Replace("'", "&#39;", text.Replace("\"", "&quot;", text.Replace(">", "&gt;", text.Replace("<", "&lt;", text.Replace("&", "&amp;", t)))))
+end
 
 defn Template(source, values)
-  (** The source with each {{name}} replaced by the escaped value of that name. One pass: a value that holds {{name}} isn't
-      read again.
+  (** The source, a page of HTML, with each {{name}} replaced by the value of that name, escaped for the place where it
+      lands, as Go's html/template does: in the text, `&lt;`; in an attribute without quotes, its spaces too; in a URL
+      (href, src, action...), only http, https, mailto, tel and relative addresses, any other scheme, as `javascript:`,
+      replaced by `about:invalid#zCesiaz`, and in its query or fragment each byte but letters, digits and -._~ as %XX;
+      in a script or an on* attribute, a JSON value, or a JavaScript string's escapes inside its quotes; in a style, a
+      plain CSS value or `zCesiaz`, a CSS string's escapes inside its quotes. The place of each value is found once,
+      when a source is first used, and kept: a page rendered again only escapes its values. A name the values don't
+      have stays as it is, and a value that holds {{name}} isn't read again. [Unsafe] marks a value written as it is.
 
-        Template("<p>Hello, {{name}}!</p>", {name: "<Ana>"}) --> "<p>Hello, &lt;Ana&gt;!</p>" *)
-  parts = text.Split("{{", source)
-  out = list.Fill("", value.Len(parts))
-  out[1] = parts[1]
-  for k in 2..value.Len(parts)
-    part = parts[k]
-    close = text.ByteFind("}}", 1, part)
-    name = if value.IsMissing(close) missing else text.Trim(if close == 1 "" else text.ByteSlice(1, close - 1, part) end) end
-    if value.IsMissing(name) or not dict.Has(name, values)
-      out[k] = "{{$part"
-    else
-      rest = close + 2
-      tail = if rest > text.ByteLength(part) "" else text.ByteSlice(rest, text.ByteLength(part), part) end
-      out[k] = "$(Escape(values[name]))$tail"
+        Template("<p>Hello, {{name}}!</p>", {name: "<Ana>"}) --> "<p>Hello, &lt;Ana&gt;!</p>"
+        Template("<a href=\"{{url}}\">me</a>", {url: "javascript:alert(1)"}) --> "<a href=\"about:invalid#zCesiaz\">me</a>"
+        Template("<a href=\"/find?q={{q}}\">", {q: "tea & cake"}) --> "<a href=\"/find?q=tea%20%26%20cake\">"
+        Template("<script>let user = {{user}};</script>", {user: {Name: "</script>"}}) --> "<script>let user = {\"Name\":\"\\u003c/script\\u003e\"};</script>"
+        Template("<p class={{c}}>", {c: "a onclick=x"}) --> "<p class=a&#32;onclick&#61;x>" *)
+  filled(compiled(source), values)
+end
+
+(* ---------- The cache of the sources, a cell: a channel of one value, {Map, Bytes}, that a call takes and gives back ---------- *)
+
+templates = fiber.Channel(size = 1)
+fiber.Send({Map: {}, Bytes: 0}, templates)
+
+defn compiled(source)
+  (** The pieces of a source, cut and placed once: kept for the next call while the sources kept hold at most 4 MiB and
+      512 of them (then they are forgotten all at once, and kept again as they come); a source of more than 1 MiB is cut
+      at each call. *)
+  size = text.ByteLength(source)
+  if size > 1048576
+    return compile(source)
+  end
+  kept = fiber.Receive(templates, timeout = 0).Value
+  fiber.Send(kept, templates)
+  t = dict.Get(source, kept.Map)
+  if value.IsSome(t)
+    return t
+  end
+  t = compile(source)
+  kept = fiber.Receive(templates, timeout = 0).Value
+  if kept.Bytes + size > 4194304 or value.Len(kept.Map) >= 512
+    kept = {Map: {}, Bytes: 0}
+  end
+  kept.Map[source] = t
+  kept.Bytes += size
+  fiber.Send(kept, templates)
+  t
+end
+
+defn filled(t, values)
+  (** The page of the pieces of a source, with these values. *)
+  slots = t.Slots
+  texts = t.Texts
+  n = value.Len(slots)
+  if n == 0
+    return texts[1]
+  end
+  out = list.Fill("", 2 * n + 1)
+  out[1] = texts[1]
+  for k in 1..n
+    s = slots[k]
+    out[2 * k] = if dict.Has(s.Name, values) put(s, values[s.Name]) else s.Raw end
+    out[2 * k + 1] = texts[k + 1]
+  end
+  text.Join("", out)
+end
+
+defn put(s, v)
+  (** A value escaped for the place of its slot: by its kind, then for each attribute it is inside, the innermost
+      first. *)
+  k = s.K
+  if s.Pending
+    return refused
+  end
+  if not value.IsText(v)
+    raw = match v
+      unsafe(t) -> t
+      else -> missing
+    end
+    if value.IsSome(raw)
+      return raw
+    end
+    if k != "js"
+      v = value.Text(v)
     end
   end
+  out = if k == "text" escapeHtml(v)
+    else if k == "plain" v
+    else if k == "url" urlOf(v, s)
+    else if k == "js" jsValue(v, s)
+    else if k == "jsstr" jsText(v, false)
+    else if k == "css" cssValue(v)
+    else if k == "cssstr" cssText(v, false)
+    else if k == "jstmpl" jsText(v, true)
+    else if k == "jsre" jsRegexp(v, s)
+    else if k == "jscmt" jsComment(v)
+    else if k == "csscmt" cssText(v, true)
+    else if k == "srcset" srcsetOf(v, s)
+    else if k == "meta" metaOf(v)
+    else if k == "name" nameOf(v, s)
+    else if k == "tag" tagOf(v)
+    else "zCesiaz"
+  end
+  for d in s.D
+    out = if d == "q" escapeHtml(out) else unquoted(out, s.Empty) end
+  end
+  out
+end
+
+(* ---------- The escapers ---------- *)
+
+(* What a refused value becomes: a URL that leads nowhere and loads nothing (as Closure's about:invalid#zClosurez), and
+   elsewhere a word that names its cause, as Go's ZgotmplZ: searched for, it leads to this page. *)
+refusedUrl = "about:invalid#zCesiaz"
+ff = text.FromBytes([12])   (* A form feed, white space in HTML and CSS. *)
+nul = text.FromBytes([0])
+unquotedSpecial = "&<>\"' \t\n$(ff)\r=`$(nul)"   (* What an attribute's value without quotes escapes. *)
+cssRefused = "$(nul)\"'()/;@[\\]`{}<>&"   (* What no plain CSS value holds. *)
+cssSpecial = "\\\"'\n\r$(ff)<>&$(nul)"   (* What a CSS string escapes. *)
+refused = "zCesiaz"
+
+defn unquoted(t, empty)
+  (** An attribute's value without quotes: HTML's escapes and those of the bytes that end it or that browsers read
+      as quotes (spaces, =, `), as Go's htmlNospaceEscaper; an empty value at the start of one, before its end, as "",
+      so that it doesn't take the next attribute as its value. *)
+  if t == ""
+    return if empty "\"\"" else "" end
+  end
+  if value.IsMissing(text.ByteFindAny(unquotedSpecial, 1, t))
+    return t
+  end
+  out = escapeHtml(t)
+  for p in [[" ", "&#32;"], ["\t", "&#9;"], ["\n", "&#10;"], [ff, "&#12;"], ["\r", "&#13;"], ["=", "&#61;"], ["`", "&#96;"], [nul, "&#xfffd;"]]
+    out = text.Replace(p[1], p[2], out)
+  end
+  out
+end
+
+defn schemeOk(url)
+  (** Does a URL have no scheme, or one of http, https, mailto and tel? As a browser reads it: the spaces and control
+      characters at its start skipped, the tabs and line ends inside it dropped; a scheme is what comes before a :
+      that comes before any /, ? or #. Anything else before such a :, even what no browser reads as a scheme, is
+      refused: a value is never let through on a doubt. *)
+  u = url
+  if not value.IsMissing(text.ByteFindAny("\t\n\r", 1, u))
+    u = text.Replace("\t", "", text.Replace("\n", "", text.Replace("\r", "", u)))
+  end
+  at = text.ByteFindAny(":/?#", 1, u)
+  if value.IsMissing(at) or text.Byte(at, u) != 58
+    return true
+  end
+  start = text.ByteFindAny(controls, 1, u, not = true)
+  scheme = if value.IsMissing(start) or start >= at "" else text.Lower(text.ByteSlice(start, at - 1, u)) end
+  scheme == "http" or scheme == "https" or scheme == "mailto" or scheme == "tel"
+end
+
+controls = text.FromBytes([b for b in 0..32])   (* The bytes a browser skips at the start of a URL: C0 controls, space. *)
+
+defn urlOf(v, s)
+  (** A value in a URL: its scheme checked where it can still make one (with the template's text around it, s.Pre
+      and s.Post), escaped by its part (s.U): "start" and "open" (the scheme still open: "start" at its first value),
+      "path" (the scheme decided: as it is, the attribute escapes it), "query" (in the query or the fragment: each byte
+      but letters, digits and -._~ as %XX); s.Css for a url() of CSS, which takes no quote, space nor parenthesis. *)
+  u = s.U
+  if u == "start" or u == "open"
+    whole = "$(s.Pre)$v$(s.Post)"
+    if u == "start"
+      if not schemeOk(whole)
+        return refusedUrl
+      end
+    else
+      at = text.ByteFindAny(":/?#", 1, whole)
+      if value.IsSome(at) and text.Byte(at, whole) == 58
+        return refusedUrl
+      end
+    end
+  end
+  if u == "query"
+    return percent(v, unreserved)
+  end
+  if s.Css percent(v, normal) else v end
+end
+
+(* The bytes a URL keeps as they are: those of RFC 3986 (unreserved), and its reserved ones but ', ( and ) too (normal,
+   as Go's urlNormalizer, which keeps a %XX already written). *)
+unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+normal = "$(unreserved)!#$$&*+,/:;=?@[]%"
+inSrcset = "$(unreserved)!#$$&*+/:;=?@[]%"   (* What a URL of a srcset keeps: no comma nor space, which end it. *)
+hexUp = "0123456789ABCDEF"
+
+defn percent(v, keep)
+  (** v with each byte that keep doesn't hold as %XX. *)
+  at = text.ByteFindAny(keep, 1, v, not = true)
+  if value.IsMissing(at)
+    return v
+  end
+  out = []
+  from = 1
+  n = text.ByteLength(v)
+  while value.IsSome(at)
+    b = text.Byte(at, v)
+    out = list.Append(text.ByteSlice(from, at - 1, v), out)
+    out = list.Append("%$(text.ByteSlice(math.Div(b, 16) + 1, math.Div(b, 16) + 1, hexUp))$(text.ByteSlice(math.Mod(b, 16) + 1, math.Mod(b, 16) + 1, hexUp))", out)
+    from = at + 1
+    at = if from > n missing else text.ByteFindAny(keep, from, v, not = true) end
+  end
+  out = list.Append(text.ByteSlice(from, n, v), out)
+  text.Join("", out)
+end
+
+defn srcsetOf(v, s)
+  (** A value in a srcset: at the start of a candidate's URL (s.U "start"), one or more candidates, each URL checked
+      as an href's and each width or density kept only when it is one; inside a URL ("path"), as it is but its commas
+      and spaces as %XX, which would start another candidate; in a descriptor, only digits, a dot and its letter. *)
+  u = s.U
+  if u == "descriptor"
+    return if value.IsMissing(text.ByteFindAny("0123456789.wxh ", 1, v, not = true)) v else refused end
+  end
+  if u == "path" or u == "open"
+    at = text.ByteFindAny(":/?#", 1, "$(s.Pre)$v$(s.Post)")
+    return if u == "open" and value.IsSome(at) and text.Byte(at, "$(s.Pre)$v$(s.Post)") == 58 refusedUrl else percent(v, inSrcset) end
+  end
+  out = []
+  first = true
+  for part in text.Split(",", v)
+    start = text.ByteFindAny(spaces, 1, part, not = true)
+    if value.IsMissing(start)
+      out = list.Append(part, out)
+    else
+      stop = text.ByteFindAny(spaces, start, part)
+      url = if value.IsMissing(stop) text.ByteSlice(start, text.ByteLength(part), part) else text.ByteSlice(start, stop - 1, part) end
+      rest = if value.IsMissing(stop) "" else text.ByteSlice(stop, text.ByteLength(part), part) end
+      whole = if first "$(s.Pre)$url" else url end
+      ok = schemeOk(whole) and value.IsMissing(text.ByteFindAny("0123456789.wxh$(spaces)", 1, rest, not = true))
+      out = list.Append(if ok "$(text.ByteSlice(1, start - 1, part))$(percent(url, inSrcset))$rest" else "$(text.ByteSlice(1, start - 1, part))$refusedUrl" end, out)
+    end
+    first = false
+  end
+  text.Join(",", out)
+end
+
+defn metaOf(v)
+  (** A value in the content of a meta element, outside its url=: kept, unless it holds a url= whose address a
+      refresh would open and whose scheme is not allowed. *)
+  at = text.ByteFind("url", 1, v, fold = true)
+  while value.IsSome(at)
+    j = text.ByteFindAny(spaces, at + 3, v, not = true)
+    if value.IsSome(j) and text.Byte(j, v) == 61
+      tail = text.ByteSlice(j + 1, text.ByteLength(v), v)
+      semi = text.ByteFind(";", 1, tail)
+      url = text.Trim(if value.IsMissing(semi) tail else text.ByteSlice(1, semi - 1, tail) end)
+      for q in ["'", "\""]
+        if text.StartsWith(q, url)
+          url = text.ByteSlice(2, text.ByteLength(url), url)
+        end
+      end
+      if not schemeOk(url)
+        return refused
+      end
+    end
+    at = text.ByteFind("url", at + 3, v, fold = true)
+  end
+  v
+end
+
+defn nameOf(v, s)
+  (** A value that is an attribute's name, or a part of one: letters, digits, - and _, and the whole name (with the
+      template's text around it) a name of plain text, as Go's htmlNameFilter: never an on*, a style, a URL's or one
+      that changes how a page is sent (type, method, http-equiv...). *)
+  whole = text.Lower("$(s.Pre)$v$(s.Post)")
+  if v == "" or not value.IsMissing(text.ByteFindAny("abcdefghijklmnopqrstuvwxyz0123456789-_", 1, text.Lower(v), not = true)) or attrKind(whole) != ""
+    return refused
+  end
+  v
+end
+
+tagOf(v) = if v != "" and value.IsMissing(text.ByteFindAny("0123456789", 1, v, not = true)) v else refused end   (* A value in a tag's name: digits, as h{{level}}. *)
+
+defn jsValue(v, s)
+  (** A value in a script, where a value is expected: its JSON (a text a string, a list an array, a map an object,
+      missing null), with <, >, & and the line ends U+2028 and U+2029 as \uXXXX, so that nothing in it ends the script
+      or opens a comment of HTML; a space on a side where the template's own letter or digit, or a sign, would make one
+      word or one operator with it (s.PadL, s.PadR). *)
+  t = json.Text(v)
+  if not value.IsMissing(text.ByteFindAny(jsonSpecial, 1, t))
+    t = text.Replace(lineSep2, "\\u2029", text.Replace(lineSep, "\\u2028", text.Replace("&", "\\u0026", text.Replace(">", "\\u003e", text.Replace("<", "\\u003c", t)))))
+  end
+  if t == ""
+    return " null "
+  end
+  if s.PadL and value.IsSome(text.ByteFindAny(identSign, 1, text.ByteSlice(1, 1, t)))
+    t = " $t"
+  end
+  if s.PadR and value.IsSome(text.ByteFindAny(ident, 1, text.ByteSlice(text.ByteLength(t), text.ByteLength(t), t)))
+    t = "$t "
+  end
+  t
+end
+
+ident = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789$$_"   (* The ASCII bytes of a JavaScript name. *)
+identSign = "$(ident)+-"
+
+(* The escapes of a value inside a JavaScript string: \ and the quotes, the bytes of HTML, the line ends and the other
+   control characters; in a template literal (`...`), $, { and } too. *)
+jsSpecial = "\\\"'`<>&$(text.FromBytes([b for b in 0..31]))$(text.FromBytes([0xE2]))"
+lineSep = text.Char(0x2028)   (* U+2028 and U+2029, line ends of older JavaScript, even inside a string. *)
+lineSep2 = text.Char(0x2029)
+jsonSpecial = "<>&$(text.FromBytes([0xE2]))"   (* What JSON may hold that a script must not: <, >, & and the first byte of U+2028, U+2029. *)
+reSpecial = "$$()*+-./?[]^{|}"   (* The bytes of a regular expression that mean more than themselves. *)
+
+defn jsText(v, literal)
+  (** v as the inside of a JavaScript string ('...' or "..."), or of a template literal (`...`, literal), in which
+      nothing ends the string, starts an ${...}, nor ends the script. *)
+  special = if literal "$(jsSpecial)$${}" else jsSpecial end
+  at = text.ByteFindAny(special, 1, v)
+  if value.IsMissing(at)
+    return v
+  end
+  out = []
+  from = 1
+  n = text.ByteLength(v)
+  while value.IsSome(at)
+    b = text.Byte(at, v)
+    out = list.Append(text.ByteSlice(from, at - 1, v), out)
+    step = 1
+    if b == 0xE2
+      (* U+2028 and U+2029, E2 80 A8 and E2 80 A9, end a line in older JavaScript; any other character so begun is kept *)
+      if at + 2 <= n and text.Byte(at + 1, v) == 0x80 and (text.Byte(at + 2, v) == 0xA8 or text.Byte(at + 2, v) == 0xA9)
+        out = list.Append(if text.Byte(at + 2, v) == 0xA8 "\\u2028" else "\\u2029" end, out)
+        step = 3
+      else
+        out = list.Append(text.ByteSlice(at, at, v), out)
+      end
+    else
+      out = list.Append(jsEscapeOf(b), out)
+    end
+    from = at + step
+    at = if from > n missing else text.ByteFindAny(special, from, v) end
+  end
+  out = list.Append(text.ByteSlice(from, n, v), out)
+  text.Join("", out)
+end
+
+defn jsEscapeOf(b)
+  (** The escape of one byte in a JavaScript string. *)
+  if b == 92
+    "\\\\"
+  else if b == 10
+    "\\n"
+  else if b == 13
+    "\\r"
+  else if b == 9
+    "\\t"
+  else
+    "\\u00$(text.ByteSlice(math.Div(b, 16) + 1, math.Div(b, 16) + 1, hexLow))$(text.ByteSlice(math.Mod(b, 16) + 1, math.Mod(b, 16) + 1, hexLow))"
+  end
+end
+
+hexLow = "0123456789abcdef"
+
+defn jsRegexp(v, s)
+  (** v inside a regular expression of JavaScript (/.../): its own special bytes escaped too, so that it matches
+      itself; an empty one as (?:), which keeps // from starting a comment. *)
+  if v == ""
+    return "(?:)"
+  end
+  t = jsText(v, false)
+  if value.IsMissing(text.ByteFindAny(reSpecial, 1, t))
+    return t
+  end
+  out = []
+  for k in 1..text.ByteLength(t)
+    c = text.ByteSlice(k, k, t)
+    out = list.Append(if value.IsSome(text.ByteFind(c, 1, reSpecial)) "\\$c" else c end, out)
+  end
+  text.Join("", out)
+end
+
+jsComment(v) = text.Replace("/", "\\/", jsText(v, false))   (* A value in a comment of JavaScript: nothing ends it. *)
+
+defn cssValue(v)
+  (** A value in CSS outside a string: kept when it is a plain value (a color, a size, a name, a list of them), else
+      zCesiaz: no quote, parenthesis, ;, {, }, @, \, /, <, >, & nor --, and no expression nor -moz-binding, as Go's
+      cssValueFilter does, & besides (decoded in the style of an SVG). *)
+  if not value.IsMissing(text.ByteFindAny(cssRefused, 1, v)) or text.Contains("--", v)
+    return refused
+  end
+  low = text.Lower(v)
+  if text.Contains("expression", low) or text.Contains("mozbinding", low) or text.Contains("moz-binding", low)
+    refused
+  else
+    v
+  end
+end
+
+defn cssText(v, comment)
+  (** v inside a CSS string ('...' or "..."), or a comment of CSS (comment): \, the quotes, the line ends, <, > and &
+      (and / in a comment) as CSS hexadecimal escapes, each ended by a space. *)
+  special = if comment "$(cssSpecial)/*" else cssSpecial end
+  at = text.ByteFindAny(special, 1, v)
+  if value.IsMissing(at)
+    return v
+  end
+  out = []
+  from = 1
+  n = text.ByteLength(v)
+  while value.IsSome(at)
+    b = text.Byte(at, v)
+    out = list.Append(text.ByteSlice(from, at - 1, v), out)
+    out = list.Append(if b == 92 "\\\\" else "\\$(text.ByteSlice(math.Div(b, 16) + 1, math.Div(b, 16) + 1, hexLow))$(text.ByteSlice(math.Mod(b, 16) + 1, math.Mod(b, 16) + 1, hexLow)) " end, out)
+    from = at + 1
+    at = if from > n missing else text.ByteFindAny(special, from, v) end
+  end
+  out = list.Append(text.ByteSlice(from, n, v), out)
+  text.Join("", out)
+end
+
+(* ---------- The kinds of attributes, as Go's attr.go ---------- *)
+
+(* The attributes whose value is a URL, and those that change how a page is read or sent, which no value may name. *)
+urlAttrs = ["action", "archive", "background", "cite", "classid", "codebase", "data", "formaction", "href", "icon", "longdesc", "manifest", "poster",
+  "profile", "src", "usemap", "xmlns"]
+unsafeAttrs = ["accept-charset", "async", "challenge", "charset", "content", "crossorigin", "defer", "enctype", "form", "formenctype", "formmethod",
+  "formnovalidate", "http-equiv", "keytype", "language", "method", "novalidate", "pattern", "rel", "sandbox", "type", "value"]
+
+defn attrKind(name)
+  (** The kind of an attribute by its name in lower case: "url", "js" (onclick and every on...), "css" (style), "srcset", "srcdoc", "unsafe",
+      or "" for plain text. data- is read without its prefix, and a name with a prefix (xlink:href) by what follows
+      it; a name that holds src, uri or url is a URL's, as Go reads them. *)
+  n = name
+  if text.StartsWith("data-", n)
+    n = text.ByteSlice(6, text.ByteLength(n), n)
+  else
+    colon = text.ByteFind(":", 1, n)
+    if value.IsSome(colon)
+      if text.ByteSlice(1, colon - 1, n) == "xmlns"
+        return "url"
+      end
+      n = text.ByteSlice(colon + 1, text.ByteLength(n), n)
+    end
+  end
+  if n in urlAttrs
+    "url"
+  else if n == "style"
+    "css"
+  else if n == "srcset"
+    "srcset"
+  else if n == "srcdoc"
+    "srcdoc"
+  else if n in unsafeAttrs
+    "unsafe"
+  else if text.StartsWith("on", n)
+    "js"
+  else if text.Contains("src", n) or text.Contains("uri", n) or text.Contains("url", n)
+    "url"
+  else
+    ""
+  end
+end
+
+(* The JavaScript types of a script element: any other is a template or data a script reads, whose text is HTML. *)
+jsTypes = ["", "application/ecmascript", "application/javascript", "application/json", "application/ld+json", "application/x-ecmascript",
+  "application/x-javascript", "module", "text/ecmascript", "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2",
+  "text/javascript1.3", "text/javascript1.4", "text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript", "text/x-javascript"]
+
+isJsType(t) = text.Trim(text.Lower(text.Split(";", t)[1])) in jsTypes
+
+(* The elements whose text is not HTML: what ends each (</name), and how its text is read. *)
+rawElements = {script: "js", style: "css", textarea: "rcdata", title: "rcdata", xmp: "rcdata", iframe: "rcdata", noembed: "rcdata",
+  noframes: "rcdata", plaintext: "rcdata"}
+
+(* ---------- Where each value lands: a reader of HTML, as a browser reads it, run once over a template's text ---------- *)
+
+(* The place in a page where the reader is (Go's context): S its state, E the element whose text isn't HTML (script,
+   style, textarea, title...) or meta, A the kind of the attribute (attrKind, or scripttype, metacontent), D the quote
+   of its value (", ', a space for none, "" outside a value), Fresh at the start of a value without quotes, U the part
+   of a URL (start, open, path, query) and P its text since its start while its scheme is open, Sub the part of a
+   srcset (between, url, desc), J what a / means in JavaScript (re a regular expression, div a division), B the depths
+   of the braces of the ${...} of template literals, X the escape of a script's text (<!-- and <script inside it),
+   Js whether a script element is JavaScript and Tv its type as written, Dyn a value in that type, In the place inside
+   the document of a srcdoc, Name the attribute's name as read, NameSlot a value in it, Class inside the [...] of a
+   regular expression, Skip a \ at the end of a text, which escapes the next byte. *)
+begin = {S: "text", E: "", A: "", D: "", Fresh: false, U: "", P: "", Sub: "", J: "re", B: [], X: "", Js: true, Tv: "", Dyn: false, In: missing,
+  Name: "", NameSlot: false, Class: false, Skip: false}
+
+(* A slot: the name of its value, the text it came from, its kind, the quotes it is inside (q, u, innermost first),
+   and what its kind needs: U the part of a URL, Pre and Post the template's text around it in that URL or name, Css
+   a url() of CSS, PadL and PadR a space beside a JSON value, Pending a \ of the template just before it (the
+   value refused), Empty an unquoted value's start. *)
+slot(name, raw, k, d) = {Name: name, Raw: raw, K: k, D: d, U: "", Pre: "", Post: "", Css: false, PadL: false, PadR: false, Pending: false, Empty: false}
+
+spaces = " \t\n\r$(text.FromBytes([12]))"   (* HTML's white space. *)
+
+defn compile(source)
+  (** The pieces of a source: {Texts, Slots}, a text before each slot and one after the last, each slot with the kind
+      of the place it lands in, found by reading the texts as a browser does. A {{...}} whose name holds a byte of
+      HTML's markup (<>"'`&={}) or a control character is no slot: it stays as text. *)
+  texts = []
+  slots = []
+  c = begin
+  n = text.ByteLength(source)
+  pos = 1
+  parts = []
+  done = false
+  while not done
+    open = if pos > n missing else text.ByteFind("{{", pos, source) end
+    if value.IsMissing(open)
+      done = true
+    else
+      close = text.ByteFind("}}", open + 2, source)
+      next = text.ByteFind("{{", open + 2, source)
+      if value.IsMissing(close) or (value.IsSome(next) and next < close)
+        upto = if value.IsMissing(next) n else next - 1 end
+        parts = list.Append(text.ByteSlice(pos, upto, source), parts)
+        pos = upto + 1
+      else
+        name = text.Trim(text.ByteSlice(open + 2, close - 1, source))
+        if value.IsSome(text.ByteFindAny(badName, 1, name))
+          parts = list.Append(text.ByteSlice(pos, close + 1, source), parts)
+          pos = close + 2
+        else
+          chunk = text.Join("", list.Append(text.ByteSlice(pos, open - 1, source), parts))
+          parts = []
+          if value.Len(slots) > 0
+            slots[value.Len(slots)] = patched(slots[value.Len(slots)], chunk, false)
+          end
+          c = advance(c, chunk)
+          made = placed(c, chunk, value.Len(slots) > 0)
+          made.Slot.Name = name
+          made.Slot.Raw = text.ByteSlice(open, close + 1, source)
+          texts = list.Append(chunk, texts)
+          slots = list.Append(made.Slot, slots)
+          c = made.C
+          pos = close + 2
+        end
+      end
+    end
+  end
+  last = text.Join("", list.Append(if pos > n "" else text.ByteSlice(pos, n, source) end, parts))
+  if value.Len(slots) > 0
+    slots[value.Len(slots)] = patched(slots[value.Len(slots)], last, true)
+  end
+  {Texts: list.Append(last, texts), Slots: slots}
+end
+
+(* What no name of a slot holds: a byte that, written as it is when the values lack the name, could change the place of
+   what follows. *)
+badName = "<>\"'`&={}$(text.FromBytes([b for b in 0..31]))"
+
+defn patched(s, after, final)
+  (** A slot with what the template's text after it tells: the rest of its URL or name up to what decides it, the byte
+      beside its JSON, whether its empty unquoted value ends there. after is that text, up to the next slot, or to the
+      end (final). *)
+  out = s
+  if s.Empty
+    out.Empty = (after == "" and not final) or (after == "" and final) or value.IsSome(text.ByteFindAny(spaces, 1, text.ByteSlice(1, 1, after))) or text.StartsWith(">", after) or text.StartsWith("/>", after)
+  end
+  if s.K == "js"
+    head = if "q" in s.D or "u" in s.D decodeHtml(text.ByteSlice(1, list.Min([12, text.ByteLength(after)]), after)) else after end
+    out.PadR = (after == "" and not final) or (head != "" and value.IsSome(text.ByteFindAny("$(ident).", 1, text.ByteSlice(1, 1, head))))
+  end
+  if (s.K == "url" or s.K == "name" or s.K == "srcset") and after != ""
+    own = after
+    if value.Len(s.D) > 0
+      quote = s.D[1]
+      stop = if quote == "u" text.ByteFindAny("$(spaces)>", 1, own) else missing end
+      if quote == "q"
+        stop = text.ByteFindAny("\"'", 1, own)
+      end
+      own = decodeHtml(if value.IsMissing(stop) own else text.ByteSlice(1, stop - 1, own) end)
+    else if s.Css
+      own = decodeCss(own)
+    end
+    stops = if s.K == "name" "$(spaces)/=>" else ":/?#$(spaces),)\"'" end
+    at = text.ByteFindAny(stops, 1, own)
+    out.Post = if value.IsMissing(at) own else if s.K == "name" text.ByteSlice(1, at - 1, own) else text.ByteSlice(1, at, own) end
+  end
+  out
+end
+
+defn placed(c, before, afterSlot)
+  (** The slot of a value at the place c (the template's text before it, before; afterSlot when a slot came just
+      before that text) and the place after it: {Slot, C}. *)
+  if c.D != "" and c.A == "srcdoc" and c.S == "attr"
+    (* in the document of a srcdoc: its place in that document, then the quotes of the attribute *)
+    inner = placed(c.In, decodeHtml(before), afterSlot)
+    s = inner.Slot
+    s.D = list.Append(if c.D == " " "u" else "q" end, s.D)
+    s.Empty = c.D == " " and c.Fresh and value.Len(s.D) == 1
+    out = c
+    out.In = inner.C
+    out.Fresh = false
+    return {Slot: s, C: out}
+  end
+  st = c.S
+  if st == "beforevalue"
+    (* <a title={{x}}: the value starts a value without quotes *)
+    c = valueStart(c, " ")
+    st = c.S
+  end
+  d = if c.D == "" [] else if c.D == " " ["u"] else ["q"] end
+  s = slot("", "", "text", d)
+  out = c
+  if st == "text" or st == "rcdata" or st == "htmlcmt" or st == "bogus"
+    s.K = "text"
+    if st == "rcdata" and endBegun(before, c.E)
+      s.K = "refused"
+    end
+  else if st == "lt" or st == "ltslash" or st == "tagname"
+    s.K = "tag"
+    out.S = "tagname"
+  else if st == "tag" or st == "aftername" or st == "attrname"
+    s.K = if st == "attrname" and c.NameSlot "refused" else "name" end
+    s.Pre = if st == "attrname" c.Name else "" end
+    out.S = "attrname"
+    out.Name = if st == "attrname" c.Name else "" end
+    out.NameSlot = true
+  else if st == "attr"
+    s.K = "plain"
+    if c.A == "scripttype"
+      out.Dyn = true
+    end
+  else if st == "url" or st == "metaurl" or st == "cssurl" or st == "cssdqurl" or st == "csssqurl"
+    s.K = "url"
+    s.U = c.U
+    s.Pre = if c.U == "start" or c.U == "open" c.P else "" end
+    s.Css = st != "url" and st != "metaurl"
+    if c.U == "start" or c.U == "open"
+      out.U = "open"
+      out.P = ""
+    end
+  else if st == "srcset"
+    s.K = "srcset"
+    s.U = if c.Sub == "between" "start" else if c.Sub == "desc" "descriptor" else c.U end
+    s.Pre = if c.Sub == "url" and (c.U == "start" or c.U == "open") c.P else "" end
+    if c.Sub == "between" or (c.Sub == "url" and (c.U == "start" or c.U == "open"))
+      out.Sub = "url"
+      out.U = "open"
+      out.P = ""
+    end
+  else if st == "meta"
+    s.K = "meta"
+  else if st == "js"
+    s.K = "js"
+    tail = if c.D == "" before else decodeHtml(before) end
+    s.PadL = (before == "" and afterSlot) or (tail != "" and value.IsSome(text.ByteFindAny(identSign, 1, text.ByteSlice(text.ByteLength(tail), text.ByteLength(tail), tail))))
+    out.J = "div"
+  else if st == "jsdq" or st == "jssq"
+    s.K = "jsstr"
+  else if st == "jstmpl"
+    s.K = "jstmpl"
+  else if st == "jsre"
+    s.K = "jsre"
+  else if st == "jsblock" or st == "jsline"
+    s.K = "jscmt"
+  else if st == "css"
+    s.K = "css"
+  else if st == "cssdq" or st == "csssq"
+    s.K = "cssstr"
+  else if st == "cssblock" or st == "cssline"
+    s.K = "csscmt"
+  else
+    s.K = "refused"
+  end
+  if c.D == "" and (c.E == "script" or c.E == "style") and st != "text" and endBegun(before, c.E)
+    s.K = "refused"
+  end
+  if c.D == " "
+    s.Empty = c.Fresh
+    out.Fresh = false
+  end
+  if c.Skip
+    (* a \ of the template just before: it escapes the value's first byte, which an empty value would leave to the
+       template's next one; the value is refused, its first byte a letter *)
+    s.Pending = true
+    out.Skip = false
+  end
+  {Slot: s, C: out}
+end
+
+defn endBegun(before, element)
+  (** Does the text before a value end with <, </ or the start of </element, which the value could finish? *)
+  at = text.ByteFind("<", list.Max([1, text.ByteLength(before) - text.ByteLength(element) - 1]), before)
+  if value.IsMissing(at)
+    return false
+  end
+  next = text.ByteFind("<", at + 1, before)
+  while value.IsSome(next)
+    at = next
+    next = text.ByteFind("<", at + 1, before)
+  end
+  text.StartsWith(text.Lower(text.ByteSlice(at, text.ByteLength(before), before)), "</$element")
+end
+
+defn valueStart(c, quote)
+  (** The place at the start of an attribute's value, its quote given. *)
+  out = c
+  out.D = quote
+  out.Fresh = quote == " "
+  a = c.A
+  out.S = if a == "url" "url" else if a == "js" "js" else if a == "css" "css" else if a == "srcset" "srcset" else if a == "metacontent" "meta" else "attr" end
+  out.U = "start"
+  out.P = ""
+  out.Sub = "between"
+  out.J = "re"
+  out.B = []
+  out.Skip = false
+  if a == "srcdoc"
+    out.In = begin
+  end
+  if a == "scripttype"
+    out.Tv = ""
+  end
+  out
+end
+
+defn advance(c, s)
+  (** The place after the text s, read from the place c. *)
+  i = 1
+  n = text.ByteLength(s)
+  while i <= n
+    if c.D != ""
+      r = inValue(c, s, i, n)
+    else if c.E == "script" and isJsState(c.S)
+      r = inElement(c, s, i, n, "script")
+    else if c.E == "style" and isCssState(c.S)
+      r = inElement(c, s, i, n, "style")
+    else if c.S == "rcdata"
+      r = inRcdata(c, s, i, n)
+    else
+      r = markup(c, s, i, n)
+    end
+    c = r.C
+    i = r.I
+  end
+  c
+end
+
+isJsState(st) = st == "js" or st == "jsdq" or st == "jssq" or st == "jstmpl" or st == "jsre" or st == "jsblock" or st == "jsline"
+isCssState(st) = st == "css" or st == "cssdq" or st == "csssq" or st == "cssdqurl" or st == "csssqurl" or st == "cssurl" or st == "cssblock" or st == "cssline"
+
+defn inValue(c, s, i, n)
+  (** The text of an attribute's value from i: up to its quote, or for one without quotes up to a space or >, its
+      character references decoded and read by the kind of the attribute; then the tag again. *)
+  stop = if c.D == " " text.ByteFindAny("$(spaces)>", i, s) else text.ByteFind(c.D, i, s) end
+  upto = if value.IsMissing(stop) n else stop - 1 end
+  out = c
+  if upto >= i
+    out.Fresh = false
+    v = decodeHtml(text.ByteSlice(i, upto, s))
+    j = 1
+    m = text.ByteLength(v)
+    while j <= m
+      r = inner(out, v, j, m)
+      out = r.C
+      j = r.I
+    end
+  end
+  if value.IsMissing(stop)
+    return {C: out, I: n + 1}
+  end
+  if c.A == "scripttype"
+    out.Js = out.Dyn or isJsType(out.Tv)
+  end
+  done = begin
+  done.S = "tag"
+  done.E = out.E
+  done.Js = out.Js
+  {C: done, I: if c.D == " " stop else stop + 1 end}
+end
+
+defn inner(c, t, i, n)
+  (** One step of the reader inside a text t that is not HTML (an attribute's value, decoded, or the text of a script
+      or a style), from i to n: {C, I}. *)
+  st = c.S
+  if st == "attr"
+    out = c
+    if c.A == "scripttype"
+      out.Tv = "$(c.Tv)$(text.ByteSlice(i, n, t))"
+    else if c.A == "srcdoc"
+      out.In = advance(c.In, text.ByteSlice(i, n, t))
+    end
+    {C: out, I: n + 1}
+  else if st == "url"
+    {C: urlPart(c, text.ByteSlice(i, n, t)), I: n + 1}
+  else if st == "srcset"
+    srcsetStep(c, t, i, n)
+  else if st == "meta"
+    metaStep(c, t, i, n)
+  else if st == "metaurl"
+    semi = text.ByteFind(";", i, t)
+    if value.IsMissing(semi) or semi > n
+      {C: urlPart(c, text.ByteSlice(i, n, t)), I: n + 1}
+    else
+      out = urlPart(c, text.ByteSlice(i, semi - 1, t))
+      out.S = "meta"
+      {C: out, I: semi + 1}
+    end
+  else if st == "js"
+    jsStep(c, t, i, n)
+  else if st == "jsdq" or st == "jssq" or st == "jsre"
+    jsDelimited(c, t, i, n)
+  else if st == "jstmpl"
+    jsTemplate(c, t, i, n)
+  else if st == "jsblock" or st == "cssblock"
+    at = text.ByteFind("*/", i, t)
+    out = c
+    if value.IsMissing(at) or at + 1 > n
+      {C: c, I: n + 1}
+    else
+      out.S = if st == "jsblock" "js" else "css" end
+      {C: out, I: at + 2}
+    end
+  else if st == "jsline" or st == "cssline"
+    at = text.ByteFindAny(if st == "jsline" "\n\r$(text.FromBytes([0xE2]))" else "\n\r$(text.FromBytes([12]))" end, i, t)
+    out = c
+    if value.IsMissing(at) or at > n
+      {C: c, I: n + 1}
+    else if text.Byte(at, t) == 0xE2 and not (at + 2 <= n and text.Byte(at + 1, t) == 0x80 and (text.Byte(at + 2, t) == 0xA8 or text.Byte(at + 2, t) == 0xA9))
+      {C: c, I: at + 1}
+    else
+      out.S = if st == "jsline" "js" else "css" end
+      {C: out, I: at}
+    end
+  else if st == "css"
+    cssStep(c, t, i, n)
+  else
+    cssString(c, t, i, n)
+  end
+end
+
+defn urlPart(c, seg)
+  (** The part of a URL after its text seg: while its scheme is open (start, open), its text kept in P until a :, /,
+      ? or # decides it; then the path, or the query and fragment after a ? or a #. *)
+  out = c
+  u = c.U
+  if u == "start" or u == "open"
+    at = text.ByteFindAny(":/?#", 1, seg)
+    if value.IsMissing(at)
+      out.P = "$(c.P)$seg"
+      return out
+    end
+    out.P = ""
+    out.U = if text.Byte(at, seg) == 63 or text.Byte(at, seg) == 35 "query" else "path" end
+    u = out.U
+  end
+  if u == "path" and value.IsSome(text.ByteFindAny("?#", 1, seg))
+    out.U = "query"
+  end
+  out
+end
+
+defn srcsetStep(c, t, i, n)
+  (** One step in a srcset: between candidates (spaces, commas), in a candidate's URL (its scheme open, then its path),
+      in its descriptors (up to a comma). *)
+  out = c
+  sub = c.Sub
+  if sub == "between"
+    at = text.ByteFindAny("$(spaces),", i, t, not = true)
+    if value.IsMissing(at) or at > n
+      return {C: c, I: n + 1}
+    end
+    out.Sub = "url"
+    out.U = "start"
+    out.P = ""
+    return {C: out, I: at}
+  end
+  if sub == "url"
+    at = text.ByteFindAny(spaces, i, t)
+    upto = if value.IsMissing(at) or at > n n else at - 1 end
+    out = urlPart(c, text.ByteSlice(i, upto, t))
+    if upto < n
+      out.Sub = "desc"
+    end
+    return {C: out, I: upto + 1}
+  end
+  at = text.ByteFind(",", i, t)
+  if value.IsMissing(at) or at > n
+    return {C: c, I: n + 1}
+  end
+  out.Sub = "between"
+  {C: out, I: at + 1}
+end
+
+defn metaStep(c, t, i, n)
+  (** One step in the content of a meta element: a url= (in any case) starts the address that a refresh opens. *)
+  at = text.ByteFind("url", i, t, fold = true)
+  while value.IsSome(at) and at + 2 <= n
+    j = text.ByteFindAny(spaces, at + 3, t, not = true)
+    if value.IsSome(j) and j <= n and text.Byte(j, t) == 61
+      out = c
+      out.S = "metaurl"
+      out.U = "start"
+      out.P = ""
+      return {C: out, I: j + 1}
+    end
+    at = text.ByteFind("url", at + 3, t, fold = true)
+  end
+  {C: c, I: n + 1}
+end
+
+defn jsStep(c, t, i, n)
+  (** One step of JavaScript's code, as Go's tJS: up to a byte that starts a string, a template literal, a comment, a
+      regular expression or a division, a brace of ${...}, or an HTML-like comment; what a / means after the code
+      before it (J). *)
+  at = text.ByteFindAny("\"`'/{}<-#", i, t)
+  out = c
+  if value.IsMissing(at) or at > n
+    out.J = jsCtx(text.ByteSlice(i, n, t), c.J)
+    return {C: out, I: n + 1}
+  end
+  out.J = jsCtx(text.ByteSlice(i, at - 1, t), c.J)
+  b = text.Byte(at, t)
+  if b == 34 or b == 39 or b == 96
+    out.S = if b == 34 "jsdq" else if b == 39 "jssq" else "jstmpl" end
+    out.J = "re"
+    out.Skip = false
+    return {C: out, I: at + 1}
+  end
+  if b == 47
+    next = if at + 1 <= n text.Byte(at + 1, t) else 0 end
+    if next == 47
+      out.S = "jsline"
+      return {C: out, I: at + 2}
+    else if next == 42
+      out.S = "jsblock"
+      return {C: out, I: at + 2}
+    else if out.J == "re"
+      out.S = "jsre"
+      out.Class = false
+      out.Skip = false
+    else
+      out.J = "re"
+    end
+    return {C: out, I: at + 1}
+  end
+  if b == 60
+    if at + 3 <= n and text.ByteSlice(at, at + 3, t) == "<!--"
+      out.S = "jsline"
+      return {C: out, I: at + 4}
+    end
+    out.J = "re"
+    return {C: out, I: at + 1}
+  end
+  if b == 45
+    if at + 2 <= n and text.ByteSlice(at, at + 2, t) == "-->"
+      out.S = "jsline"
+      return {C: out, I: at + 3}
+    end
+    out.J = jsCtx(text.ByteSlice(i, at, t), c.J)
+    return {C: out, I: at + 1}
+  end
+  if b == 35
+    if at + 1 <= n and text.Byte(at + 1, t) == 33
+      out.S = "jsline"
+      return {C: out, I: at + 2}
+    end
+    stop = text.ByteFindAny(ident, at + 1, t, not = true)
+    out.J = "div"
+    return {C: out, I: if value.IsMissing(stop) or stop > n n + 1 else stop end}
+  end
+  depth = value.Len(c.B)
+  if b == 123
+    if depth > 0
+      out.B[depth] = c.B[depth] + 1
+    end
+    out.J = "re"
+    return {C: out, I: at + 1}
+  end
+  (* } *)
+  if depth > 0 and c.B[depth] == 0
+    out.B = list.Take(depth - 1, c.B)
+    out.S = "jstmpl"
+    return {C: out, I: at + 1}
+  end
+  if depth > 0
+    out.B[depth] = c.B[depth] - 1
+  end
+  out.J = "re"
+  {C: out, I: at + 1}
+end
+
+(* The words after which a / starts a regular expression, as Go's regexpPrecederKeywords. *)
+reWords = ["break", "case", "continue", "delete", "do", "else", "finally", "in", "instanceof", "return", "throw", "try", "typeof", "void", "yield"]
+
+defn jsCtx(seg, before)
+  (** What a / means after the code seg (Go's nextJSCtx): "re" after an operator, a bracket that opens or a word of
+      reWords, "div" after a value; before when seg is only space. *)
+  last = text.ByteLength(seg)
+  while last > 0 and value.IsSome(text.ByteFind(text.ByteSlice(last, last, seg), 1, " \t\n\r$(text.FromBytes([11, 12]))"))
+    last = last - 1
+  end
+  if last == 0
+    return before
+  end
+  b = text.Byte(last, seg)
+  if b == 43 or b == 45
+    k = last
+    while k > 1 and text.Byte(k - 1, seg) == b
+      k = k - 1
+    end
+    return if math.Mod(last - k + 1, 2) == 1 "re" else "div" end
+  end
+  if b == 46
+    return if last > 1 and text.Byte(last - 1, seg) >= 48 and text.Byte(last - 1, seg) <= 57 "div" else "re" end
+  end
+  if value.IsSome(text.ByteFind(text.ByteSlice(last, last, seg), 1, ",<>=*%&|^?!~([:;{}"))
+    return "re"
+  end
+  k = last
+  while k > 0 and value.IsSome(text.ByteFind(text.ByteSlice(k, k, seg), 1, ident))
+    k = k - 1
+  end
+  word = text.ByteSlice(k + 1, last, seg)
+  if word in reWords
+    rest = text.Trim(text.ByteSlice(1, k, seg))
+    return if text.EndsWith(".", rest) "div" else "re" end
+  end
+  "div"
+end
+
+defn jsDelimited(c, t, i, n)
+  (** One step in a string of JavaScript ("..." or '...') or a regular expression (/.../): up to its end, a \ skipping
+      the byte after it, a regular expression's [...] keeping its / inside. *)
+  out = c
+  k = i
+  if c.Skip
+    out.Skip = false
+    k = i + 1
+    if k > n
+      return {C: out, I: n + 1}
+    end
+  end
+  special = if c.S == "jsdq" "\\\"" else if c.S == "jssq" "\\'" else "\\/[]" end
+  while k <= n
+    at = text.ByteFindAny(special, k, t)
+    if value.IsMissing(at) or at > n
+      return {C: out, I: n + 1}
+    end
+    b = text.Byte(at, t)
+    if b == 92
+      if at == n
+        out.Skip = true
+        return {C: out, I: n + 1}
+      end
+      k = at + 2
+    else if b == 91
+      out.Class = true
+      k = at + 1
+    else if b == 93
+      out.Class = false
+      k = at + 1
+    else if b == 47 and out.Class
+      k = at + 1
+    else
+      out.S = "js"
+      out.J = "div"
+      out.Class = false
+      return {C: out, I: at + 1}
+    end
+  end
+  {C: out, I: n + 1}
+end
+
+defn jsTemplate(c, t, i, n)
+  (** One step in a template literal (`...`): its end, a \ skipping a byte, or ${ that opens code. *)
+  out = c
+  k = i
+  if c.Skip
+    out.Skip = false
+    k = i + 1
+  end
+  while k <= n
+    at = text.ByteFindAny("`\\$$", k, t)
+    if value.IsMissing(at) or at > n
+      return {C: out, I: n + 1}
+    end
+    b = text.Byte(at, t)
+    if b == 92
+      if at == n
+        out.Skip = true
+        return {C: out, I: n + 1}
+      end
+      k = at + 2
+    else if b == 36
+      if at + 1 <= n and text.Byte(at + 1, t) == 123
+        out.B = list.Append(0, c.B)
+        out.S = "js"
+        out.J = "re"
+        return {C: out, I: at + 2}
+      end
+      k = at + 1
+    else
+      out.S = "js"
+      out.J = "div"
+      return {C: out, I: at + 1}
+    end
+  end
+  {C: out, I: n + 1}
+end
+
+defn cssStep(c, t, i, n)
+  (** One step of CSS outside a string, as Go's tCSS: a url( or src( starts a URL, a quote a string, /* or // a
+      comment. *)
+  k = i
+  while k <= n
+    at = text.ByteFindAny("(\"'/", k, t)
+    if value.IsMissing(at) or at > n
+      return {C: c, I: n + 1}
+    end
+    b = text.Byte(at, t)
+    out = c
+    if b == 40
+      head = text.Lower(text.Trim(text.ByteSlice(i, at - 1, t)))
+      if text.EndsWith("url", head) or text.EndsWith("src", head)
+        j = text.ByteFindAny(spaces, at + 1, t, not = true)
+        q = if value.IsSome(j) and j <= n text.Byte(j, t) else 0 end
+        out.S = if q == 34 "cssdqurl" else if q == 39 "csssqurl" else "cssurl" end
+        out.U = "start"
+        out.P = ""
+        return {C: out, I: if q == 34 or q == 39 j + 1 else at + 1 end}
+      end
+      k = at + 1
+    else if b == 47
+      next = if at + 1 <= n text.Byte(at + 1, t) else 0 end
+      if next == 42 or next == 47
+        out.S = if next == 42 "cssblock" else "cssline" end
+        return {C: out, I: at + 2}
+      end
+      k = at + 1
+    else
+      out.S = if b == 34 "cssdq" else "csssq" end
+      return {C: out, I: at + 1}
+    end
+  end
+  {C: c, I: n + 1}
+end
+
+defn cssString(c, t, i, n)
+  (** One step in a string of CSS or a url(...): up to its end, a \ skipping a byte; in a URL, its parts read from
+      its text, CSS's escapes decoded. *)
+  st = c.S
+  ends = if st == "cssdq" or st == "cssdqurl" "\\\"" else if st == "csssq" or st == "csssqurl" "\\'" else "\\$(spaces))" end
+  out = c
+  k = i
+  if c.Skip
+    out.Skip = false
+    k = i + 1
+  end
+  isUrl = st == "cssdqurl" or st == "csssqurl" or st == "cssurl"
+  while k <= n
+    at = text.ByteFindAny(ends, k, t)
+    if value.IsMissing(at) or at > n
+      if isUrl
+        out = urlPart(out, decodeCss(text.ByteSlice(i, n, t)))
+      end
+      return {C: out, I: n + 1}
+    end
+    if text.Byte(at, t) == 92
+      if at == n
+        out.Skip = true
+        if isUrl
+          out = urlPart(out, decodeCss(text.ByteSlice(i, n - 1, t)))
+        end
+        return {C: out, I: n + 1}
+      end
+      k = at + 2
+    else
+      if isUrl
+        out = urlPart(out, decodeCss(text.ByteSlice(i, at - 1, t)))
+      end
+      out.S = "css"
+      return {C: out, I: at + 1}
+    end
+  end
+  if isUrl
+    out = urlPart(out, decodeCss(text.ByteSlice(i, n, t)))
+  end
+  {C: out, I: n + 1}
+end
+
+defn inElement(c, s, i, n, element)
+  (** The text of a script or a style from i: read as JavaScript or CSS up to its end tag (</script> outside the
+      escapes of <!-- and <script> that HTML keeps in a script; </style> in a style), then HTML again. *)
+  found = rawEnd(c, s, i, n, element)
+  upto = if value.IsMissing(found.At) n else found.At - 1 end
+  out = c
+  j = i
+  while j <= upto
+    r = inner(out, s, j, upto)
+    out = r.C
+    j = r.I
+  end
+  out.X = found.X
+  if value.IsMissing(found.At)
+    return {C: out, I: n + 1}
+  end
+  done = begin
+  {C: done, I: found.At}
+end
+
+defn rawEnd(c, s, i, n, element)
+  (** Where the end tag of a script or style is, from i: {At, X}, At missing when the text holds none, X the escape of
+      the script's text there (HTML's script data states: <!-- escapes, <script> inside it escapes twice, -->
+      ends both). *)
+  x = c.X
+  k = i
+  while k <= n
+    at = text.ByteFindAny("<-", k, s)
+    if value.IsMissing(at)
+      return {At: missing, X: x}
+    end
+    if text.Byte(at, s) == 45
+      if element == "script" and x != "" and text.ByteSlice(at, list.Min([at + 2, n]), s) == "-->"
+        x = ""
+      end
+      k = at + 1
+    else
+      rest = text.Lower(text.ByteSlice(at, list.Min([at + 9, n]), s))
+      if element == "script" and x == "" and text.StartsWith("<!--", rest)
+        x = "esc"
+        k = at + 4
+      else if element == "script" and x == "esc" and text.StartsWith("<script", rest) and tagEnds(s, at + 7, n)
+        x = "dbl"
+        k = at + 7
+      else if text.StartsWith("</$element", rest) and tagEnds(s, at + 2 + text.ByteLength(element), n)
+        if x == "dbl"
+          x = "esc"
+          k = at + 8
+        else
+          return {At: at, X: ""}
+        end
+      else
+        k = at + 1
+      end
+    end
+  end
+  {At: missing, X: x}
+end
+
+tagEnds(s, at, n) = at <= n and value.IsSome(text.ByteFind(text.ByteSlice(at, at, s), 1, "$(spaces)/>"))   (* Does a tag's name end at this byte? *)
+
+defn inRcdata(c, s, i, n)
+  (** The text of a textarea, a title (and xmp, iframe, noembed, noframes, plaintext) from i, up to its end tag. *)
+  if c.E == "plaintext"
+    return {C: c, I: n + 1}
+  end
+  k = i
+  while k <= n
+    at = text.ByteFind("</", k, s)
+    if value.IsMissing(at)
+      return {C: c, I: n + 1}
+    end
+    if text.ByteFind(c.E, 1, text.Lower(text.ByteSlice(at + 2, list.Min([at + 1 + text.ByteLength(c.E), n]), s))) == 1 and tagEnds(s, at + 2 + text.ByteLength(c.E), n)
+      return {C: begin, I: at}
+    end
+    k = at + 2
+  end
+  {C: c, I: n + 1}
+end
+
+defn markup(c, s, i, n)
+  (** One step of HTML outside an attribute's value: its text, a tag, its attributes' names and =, a comment. *)
+  st = c.S
+  out = c
+  if st == "text"
+    return htmlText(c, s, i, n)
+  end
+  if st == "lt" or st == "ltslash"
+    b = text.Byte(i, s)
+    if st == "lt" and b == 47
+      out.S = "ltslash"
+      return {C: out, I: i + 1}
+    end
+    if isAlpha(b)
+      out.S = "tagname"
+      return {C: out, I: i}
+    end
+    out.S = if b == 33 or b == 63 or st == "ltslash" "bogus" else "text" end
+    return {C: out, I: if out.S == "bogus" i + 1 else i end}
+  end
+  if st == "tagname"
+    at = text.ByteFindAny("$(spaces)/>", i, s)
+    if value.IsMissing(at)
+      return {C: c, I: n + 1}
+    end
+    out.S = "tag"
+    out.E = ""
+    return {C: out, I: at}
+  end
+  if st == "htmlcmt"
+    a = text.ByteFind("-->", i, s)
+    b = text.ByteFind("--!>", i, s)
+    if value.IsMissing(a) and value.IsMissing(b)
+      return {C: c, I: n + 1}
+    end
+    stop = if value.IsMissing(b) or (value.IsSome(a) and a < b) a + 3 else b + 4 end
+    return {C: begin, I: stop}
+  end
+  if st == "bogus"
+    at = text.ByteFind(">", i, s)
+    return if value.IsMissing(at) {C: c, I: n + 1} else {C: begin, I: at + 1} end
+  end
+  if st == "tag"
+    at = text.ByteFindAny("$(spaces)/", i, s, not = true)
+    if value.IsMissing(at)
+      return {C: c, I: n + 1}
+    end
+    if text.Byte(at, s) == 62
+      done = begin
+      e = c.E
+      done.S = if e == "script" and c.Js "js" else if e == "style" "css" else if e != "" and e != "script" and e != "meta" "rcdata" else "text" end
+      done.E = if e == "script" and not c.Js "" else e end
+      return {C: done, I: at + 1}
+    end
+    stop = text.ByteFindAny("$(spaces)/=>", at + 1, s)
+    out.Name = text.Lower(text.ByteSlice(at, if value.IsMissing(stop) n else stop - 1 end, s))
+    out.NameSlot = false
+    if value.IsMissing(stop)
+      out.S = "attrname"
+      return {C: out, I: n + 1}
+    end
+    out.S = "aftername"
+    out.A = kindFor(out.Name, c.E)
+    return {C: out, I: stop}
+  end
+  if st == "attrname"
+    stop = text.ByteFindAny("$(spaces)/=>", i, s)
+    out.Name = "$(c.Name)$(text.Lower(text.ByteSlice(i, if value.IsMissing(stop) n else stop - 1 end, s)))"
+    if value.IsMissing(stop)
+      return {C: out, I: n + 1}
+    end
+    out.S = "aftername"
+    out.A = if c.NameSlot "" else kindFor(out.Name, c.E) end
+    return {C: out, I: stop}
+  end
+  if st == "aftername"
+    at = text.ByteFindAny(spaces, i, s, not = true)
+    if value.IsMissing(at)
+      return {C: c, I: n + 1}
+    end
+    out.S = if text.Byte(at, s) == 61 "beforevalue" else "tag" end
+    return {C: out, I: if out.S == "beforevalue" at + 1 else at end}
+  end
+  (* beforevalue *)
+  at = text.ByteFindAny(spaces, i, s, not = true)
+  if value.IsMissing(at)
+    return {C: c, I: n + 1}
+  end
+  b = text.Byte(at, s)
+  if b == 62
+    out.S = "tag"
+    return {C: out, I: at}
+  end
+  if b == 34 or b == 39
+    return {C: valueStart(c, text.ByteSlice(at, at, s)), I: at + 1}
+  end
+  {C: valueStart(c, " "), I: at}
+end
+
+defn kindFor(name, element)
+  (** The kind of an attribute of an element: a script's type and a meta's content have their own. *)
+  if element == "script" and name == "type"
+    "scripttype"
+  else if element == "meta" and name == "content"
+    "metacontent"
+  else
+    k = attrKind(name)
+    if k == "unsafe" "" else k end
+  end
+end
+
+isAlpha(b) = (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+
+defn htmlText(c, s, i, n)
+  (** One step of HTML's text: up to a < that starts a tag, an end tag, a comment, or what HTML reads as a bogus
+      comment (<!, <?, </ and no name). *)
+  k = i
+  while k <= n
+    at = text.ByteFind("<", k, s)
+    if value.IsMissing(at)
+      return {C: c, I: n + 1}
+    end
+    out = c
+    if at == n
+      out.S = "lt"
+      return {C: out, I: n + 1}
+    end
+    b = text.Byte(at + 1, s)
+    if b == 33
+      if text.ByteSlice(at, list.Min([at + 3, n]), s) == "<!--"
+        tail = text.ByteSlice(at + 4, list.Min([at + 5, n]), s)
+        if text.StartsWith(">", tail)
+          return {C: c, I: at + 5}
+        else if tail == "->"
+          return {C: c, I: at + 6}
+        end
+        out.S = "htmlcmt"
+        return {C: out, I: at + 4}
+      end
+      out.S = "bogus"
+      return {C: out, I: at + 2}
+    end
+    if b == 63
+      out.S = "bogus"
+      return {C: out, I: at + 2}
+    end
+    if b == 47
+      if at + 1 == n
+        out.S = "ltslash"
+        return {C: out, I: n + 1}
+      end
+      b2 = text.Byte(at + 2, s)
+      if isAlpha(b2)
+        stop = text.ByteFindAny("$(spaces)/>", at + 2, s)
+        out.E = ""
+        out.S = if value.IsMissing(stop) "tagname" else "tag" end
+        return {C: out, I: if value.IsMissing(stop) n + 1 else stop end}
+      end
+      if b2 == 62
+        k = at + 3
+      else
+        out.S = "bogus"
+        return {C: out, I: at + 2}
+      end
+    else if isAlpha(b)
+      stop = text.ByteFindAny("$(spaces)/>", at + 1, s)
+      name = text.Lower(text.ByteSlice(at + 1, if value.IsMissing(stop) n else stop - 1 end, s))
+      out.E = if dict.Has(name, rawElements) or name == "meta" name else "" end
+      out.Js = true
+      out.S = if value.IsMissing(stop) "tagname" else "tag" end
+      return {C: out, I: if value.IsMissing(stop) n + 1 else stop end}
+    else
+      k = at + 1
+    end
+  end
+  {C: c, I: n + 1}
+end
+
+(* ---------- Character references of HTML and escapes of CSS, decoded in the template's own text ---------- *)
+
+(* The named references that stand for a byte of ASCII: those that can change how a value's place is read. *)
+named = {Tab: "\t", NewLine: "\n", excl: "!", quot: "\"", QUOT: "\"", num: "#", dollar: "$$", percnt: "%", amp: "&", AMP: "&", apos: "'",
+  lpar: "(", rpar: ")", ast: "*", midast: "*", plus: "+", comma: ",", period: ".", sol: "/", colon: ":", semi: ";", lt: "<", LT: "<",
+  equals: "=", gt: ">", GT: ">", quest: "?", commat: "@", lsqb: "[", lbrack: "[", bsol: "\\", rsqb: "]", rbrack: "]", Hat: "^",
+  lowbar: "_", UnderBar: "_", grave: "`", DiacriticalGrave: "`", lcub: "{", lbrace: "{", verbar: "|", vert: "|", VerticalLine: "|",
+  rcub: "}", rbrace: "}", nbsp: " ", NonBreakingSpace: " "}
+legacy = {amp: "&", AMP: "&", lt: "<", LT: "<", gt: ">", GT: ">", quot: "\"", QUOT: "\""}   (* Those that a browser reads without their ;. *)
+alnum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+defn decodeHtml(t)
+  (** t with its character references decoded as a browser decodes an attribute's value: &#NN; and &#xHH; (their ;
+      optional), the named ones of ASCII, and &amp;, &lt;, &gt;, &quot; without ; when no letter, digit nor = follows;
+      any other & as it is. *)
+  at = text.ByteFind("&", 1, t)
+  if value.IsMissing(at)
+    return t
+  end
+  n = text.ByteLength(t)
+  out = []
+  from = 1
+  while value.IsSome(at)
+    out = list.Append(text.ByteSlice(from, at - 1, t), out)
+    r = reference(t, at, n)
+    out = list.Append(r.Text, out)
+    from = r.Next
+    at = if from > n missing else text.ByteFind("&", from, t) end
+  end
+  out = list.Append(text.ByteSlice(from, n, t), out)
+  text.Join("", out)
+end
+
+defn reference(t, at, n)
+  (** The character reference at at: {Text, Next}. *)
+  if at + 1 <= n and text.Byte(at + 1, t) == 35
+    isHex = at + 2 <= n and (text.Byte(at + 2, t) == 120 or text.Byte(at + 2, t) == 88)
+    from = if isHex at + 3 else at + 2 end
+    digits = if isHex "0123456789abcdefABCDEF" else "0123456789" end
+    stop = text.ByteFindAny(digits, from, t, not = true)
+    upto = if value.IsMissing(stop) n else stop - 1 end
+    if upto < from
+      return {Text: "&", Next: at + 1}
+    end
+    code = 0
+    for k in from..list.Min([upto, from + 7])
+      d = text.Byte(k, t)
+      v = if d <= 57 d - 48 else if d <= 70 d - 55 else d - 87 end
+      code = code * (if isHex 16 else 10 end) + v
+    end
+    if upto > from + 7 or code == 0 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF)
+      code = 0xFFFD
+    end
+    next = if upto + 1 <= n and text.Byte(upto + 1, t) == 59 upto + 2 else upto + 1 end
+    return {Text: text.Char(code), Next: next}
+  end
+  stop = text.ByteFindAny(alnum, at + 1, t, not = true)
+  upto = if value.IsMissing(stop) n else stop - 1 end
+  name = text.ByteSlice(at + 1, upto, t)
+  if upto + 1 <= n and text.Byte(upto + 1, t) == 59 and dict.Has(name, named)
+    return {Text: named[name], Next: upto + 2}
+  end
+  if dict.Has(name, legacy) and not (upto + 1 <= n and text.Byte(upto + 1, t) == 61)
+    return {Text: legacy[name], Next: upto + 1}
+  end
+  {Text: "&", Next: at + 1}
+end
+
+defn decodeCss(t)
+  (** t with CSS's escapes decoded: \ and one to six hexadecimal digits, then one space it ends with, the character of
+      that number; \ and any other byte, that byte. *)
+  at = text.ByteFind("\\", 1, t)
+  if value.IsMissing(at)
+    return t
+  end
+  n = text.ByteLength(t)
+  out = []
+  from = 1
+  while value.IsSome(at)
+    out = list.Append(text.ByteSlice(from, at - 1, t), out)
+    if at == n
+      from = n + 1
+      at = missing
+    else
+      stop = text.ByteFindAny("0123456789abcdefABCDEF", at + 1, t, not = true)
+      upto = list.Min([if value.IsMissing(stop) n else stop - 1 end, at + 6])
+      if upto >= at + 1
+        code = 0
+        for k in at + 1..upto
+          d = text.Byte(k, t)
+          code = code * 16 + (if d <= 57 d - 48 else if d <= 70 d - 55 else d - 87 end)
+        end
+        out = list.Append(text.Char(if code == 0 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF) 0xFFFD else code end), out)
+        from = if upto + 1 <= n and value.IsSome(text.ByteFind(text.ByteSlice(upto + 1, upto + 1, t), 1, spaces)) upto + 2 else upto + 1 end
+      else
+        out = list.Append(text.ByteSlice(at + 1, at + 1, t), out)
+        from = at + 2
+      end
+      at = if from > n missing else text.ByteFind("\\", from, t) end
+    end
+  end
+  out = list.Append(if from > n "" else text.ByteSlice(from, n, t) end, out)
   text.Join("", out)
 end

@@ -515,7 +515,7 @@ app = http.App() then http.Route("POST", "/scans", upload, stream = 10485760)
 | read a request | [http.BodyJson] its body as JSON, [http.Form] as a form, [http.HeaderValue] a header by its name in lower case; `r.Peer` is the address of the client, without its port, as [net.Peer] gives it, to limit a client by; [http.ParseUrl] takes a URL apart |
 | pass data on | a middleware puts a key in the request, as the person signed in, and the handler finds it there: see [http.Wrap] |
 | wrap | [http.Logger], [http.Metrics], [http.Cors], which lets the pages of another origin read the responses, and [http.SameOrigin], which refuses the requests of another site: see below |
-| write HTML | [http.Escape] escapes a value for a page, [http.Template] fills `{{name}}` with escaped values |
+| write HTML | [http.Template] fills `{{name}}` with values escaped for the place where each lands, [http.Escape] escapes a value for a page's text, [http.Unsafe] marks HTML your program made, written as it is |
 | the defaults | [http.DefaultTimeout] is 60 seconds, [http.DefaultMaxBody] 1,048,576 bytes |
 
 ```cesia
@@ -528,9 +528,83 @@ http.Template("<p>Hello, {{name}}!</p>", {name: "<Ana>"}) -->
 
 ### Escaping
 
-[http.Template] and [http.Escape] write `<` as `&lt;`, `&` as `&amp;` and the quotes as `&quot;` and `&#39;`. Without
-that, a name typed by a visitor, as `<script>...</script>`, would run as code in the page of every other visitor: *cross-site
-scripting*, XSS. A value goes into a page escaped, as a value goes into SQL through `?`.
+A value that comes from outside, as a name a visitor typed, goes into a page escaped: written so that it shows as it is
+and never runs as code. Without that, a name such as `<script>...</script>` would run in the page of every other visitor:
+*cross-site scripting*, XSS. A value goes into a page escaped, as a value goes into SQL through `?`. [http.Escape] writes
+`<` as `&lt;`, `&` as `&amp;` and the quotes as `&quot;` and `&#39;`: what the text of a page or an attribute in quotes
+needs.
+
+But the text is not the only place a value lands. In `href="{{link}}"` a link `javascript:alert(1)` runs when it is
+clicked, and it holds none of those five characters; in `title={{t}}`, without quotes, a space ends the attribute and
+`x onmouseover=alert(1)` adds one; in a script, `<` is no danger but a quote or a line end is. [http.Template] escapes
+each value for the place where it lands, as Go's `html/template` does, after the design of Samuel, Saxena and Song
+(*Context-Sensitive Auto-Sanitization*, CCS 2011, see [References](references.md#the-server-and-the-network)):
+
+```cesia
+page = "<a href=\"{{link}}\" title={{title}}>{{name}}</a><script>let user = {{user}};</script>"
+http.Template(page, {link: "javascript:alert(1)", title: "x onmouseover=alert(1)", name: "<b>Ana</b>", user: {Name: "</script>"}}) -->
+http.Template("<a href=\"/find?q={{q}}\">{{q}}</a>", {q: "tea & cake"}) -->
+http.Template("<p style=\"color: {{color}}\">", {color: "red; background: url(//evil.example/x)"}) -->
+```
+
+![A template whose values land in five places, each escaped its own way: the text of a p as HTML, an attribute without quotes with its spaces and =, an href whose javascript: scheme becomes about:invalid#zCesiaz, a query as %XX, a script as a JSON value whose < becomes \u003c.](images/http-template.svg)
+
+| Where the value lands | What it becomes |
+|---|---|
+| the text, a `<title>`, a `<textarea>`, a comment | `&lt;`, `&gt;`, `&amp;`, `&quot;`, `&#39;`, as [http.Escape] writes them |
+| an attribute in quotes | the same |
+| an attribute without quotes | the same, and the bytes that would end it, a space, a tab, a line end, `=`, `` ` ``, as `&#32;`, `&#9;`, `&#10;`, `&#61;`, `&#96;`; an empty value as `""`, so that it doesn't take the next attribute |
+| a URL: `href`, `src`, `action`, `formaction`, `poster`, `cite`, `data`, `background`, `srcset`, `xlink:href`, the `url=` of a meta refresh, a CSS `url(...)`, and any attribute whose name holds `src`, `uri` or `url` | where its scheme is written, only `http`, `https`, `mailto`, `tel`, or none (a relative address); any other, `javascript:` in any case, with a tab or a line end inside or spaces before, `data:`, `vbscript:`, becomes `about:invalid#zCesiaz`, an address that opens nothing and loads nothing; in its query or fragment (after `?` or `#`), each byte but letters, digits and `-._~` as `%XX` |
+| JavaScript: a `<script>`, an `onclick` or any `on...` attribute | a JSON value: a text a string, a number a number, a list an array, a map an object, missing `null`; `<`, `>`, `&` as `\u003c`, `\u003e`, `\u0026`, so that nothing in it ends the script |
+| a JavaScript string, `"..."`, `'...'`, or a template literal, `` `...` `` | its escapes: `\u0022`, `\u0027`, `\\`, `\n`, `\u003c`...; in a template literal `$`, `{` and `}` too, so that no `${...}` opens |
+| a regular expression of JavaScript, `/.../` | the same, and its own special characters, so that it matches itself |
+| CSS: a `<style>`, a `style` attribute | a plain value, a color, a size, a name, as it is; one with a quote, a parenthesis, `;`, `{`, `}`, `\`, `@`, `&`, `--`, `expression` or `-moz-binding` becomes `zCesiaz` |
+| a CSS string | its escapes: `\22 `, `\27 `, `\3c `... |
+| an attribute's name, a tag's name | a plain name, never `on...`, `style` nor one of a URL's; a tag's name only digits, as in `<h{{level}}>`; else `zCesiaz` |
+
+`zCesiaz` and `about:invalid#zCesiaz` are what a refused value becomes: harmless where they land, and searched for, they
+lead to this page. A template never stops on a value: a value it can't place safely is the one refused, and the rest of
+the page is written.
+
+[http.Unsafe] marks a value written as it is, unescaped and unchecked: HTML that your program made, a `data:` URL of an
+image it drew. Its name says the risk: never a value that comes from outside the program. Only it can do that: a map or
+a JSON that a visitor sends, with the same fields, can't pass for it.
+
+```cesia
+http.Template("<p>{{note}}</p><img src=\"{{dot}}\">", {note: http.Unsafe("<b>sent</b>"), dot: http.Unsafe("data:image/gif;base64,R0lGODlhAQABAAAAACw=")}) -->
+```
+
+#### How the place is found
+
+The first time a source is used, Template reads it once as a browser does, by the states of HTML's tokenizer (WHATWG):
+the text, a tag and its name, an attribute's name, its value with or without quotes and its character references
+decoded (`&quot;` in `onclick="f(&quot;{{x}}&quot;)"` is a quote of JavaScript), a comment, the raw text of a
+`<script>` with its `<!--` and `<script>` that HTML keeps escaped, of a `<style>`, a `<textarea>`, a `<title>`. Inside a
+URL it follows its part (its scheme, its path, its query); inside JavaScript its strings, its template literals and
+their `${...}`, its comments, and its regular expressions, told from a division by the token before the `/`, as Go's
+`nextJSCtx` does; inside CSS its strings, its comments and its `url(...)`. Each `{{name}}` keeps its place; the next
+calls of the same source only look its pieces up and escape each value. The sources are kept up to 512 of them and
+4 MiB; one of more than 1 MiB is read at each call.
+
+A scheme is checked where a value can still write one, with the template's own text around it: in `href="java{{x}}"`,
+`script:alert(1)` makes `javascript:`, and in `href="{{proto}}://{{host}}/"`, `javascript` before `://` does too; both
+are refused. Go's `html/template` lets both through (`javascript:alert%281%29`, run as it is percent-decoded).
+
+#### What changed since 1.2
+
+A value safe for its place comes out byte for byte as before: the tests render pages of every place with the old code
+and compare. What changes is what was a hole: a scheme refused in a URL, a value in a query or a fragment as `%XX`, a
+value in a script as JSON (a text becomes a string in quotes: a number stays as it was), escapes of JavaScript or CSS
+inside their strings instead of those of HTML (which a script never decodes), the spaces of an attribute without
+quotes, a refused name.
+
+#### Against Go and Jinja2
+
+Go's `html/template` escapes by place too, and Cesia's follows its design and its tests. It differs where the table
+says: Go refuses at `Execute` a template it can't follow, where Cesia refuses only the value; it lets a scheme be made
+across the template's text (above); it doesn't check the URLs inside a `srcdoc`, nor `tel:`. Jinja2 and Django escape
+HTML only, the same in every place: with Jinja2 3.1.6 the page above gives
+`<a href="javascript:alert(1)" title=x onmouseover=alert(1)>`, two scripts that run.
 
 ### Requests from another site
 

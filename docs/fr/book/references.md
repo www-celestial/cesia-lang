@@ -337,6 +337,21 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
 - The Linux man-pages project. epoll(7) <https://man7.org/linux/man-pages/man7/epoll.7.html>, et epoll_ctl(2), dont
   le `EPOLLEXCLUSIVE` est arrivé dans Linux 4.5 <https://man7.org/linux/man-pages/man2/epoll_ctl.2.html>. Comment le
   scheduler attend les sockets sous Linux, et comment une connexion réveille un seul worker.
+- M. Samuel, P. Saxena, D. Song. "Context-Sensitive Auto-Sanitization in Web Templating Languages Using Type
+  Qualifiers". ACM CCS 2011, 587–600. <https://www.comp.nus.edu.sg/~prateeks/papers/csas-ccs11.pdf>. Le texte d'un
+  template lu une fois pour trouver la place de chaque valeur, et chaque valeur échappée pour sa place : le principe des
+  Closure Templates, du `html/template` de Go, et de [http.Template].
+- The Go Authors. Package `html/template` <https://pkg.go.dev/html/template>, et ses tests,
+  `src/html/template/escape_test.go` <https://github.com/golang/go/blob/master/src/html/template/escape_test.go>. Les
+  places, les fonctions d'échappement et les attaques que [http.Template] suit et contre lesquelles il est testé.
+- WHATWG. HTML Living Standard, 13.2.5 Tokenization <https://html.spec.whatwg.org/multipage/parsing.html#tokenization>,
+  13.5 Named character references ; URL Standard, le basic URL parser <https://url.spec.whatwg.org/#concept-basic-url-parser>
+  (les tabulations et fins de ligne d'une URL retirées, ses espaces et caractères de contrôle du début enlevés, avant de
+  lire son scheme). Comment [http.Template] lit une page et une URL, comme un navigateur.
+- OWASP. Cross Site Scripting Prevention Cheat Sheet
+  <https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html> ; XSS Filter Evasion
+  Cheat Sheet <https://cheatsheetseries.owasp.org/cheatsheets/XSS_Filter_Evasion_Cheat_Sheet.html>. Les règles de chaque
+  place, et les attaques de `tests/lang/template.ce`.
 - Prometheus. "Exposition formats". <https://prometheus.io/docs/instrumenting/exposition_formats/>. Le texte que donne
   [metrics.Text].
 - Deno. "Security and permissions". <https://docs.deno.com/runtime/fundamentals/security/>. Un runtime sans aucun accès

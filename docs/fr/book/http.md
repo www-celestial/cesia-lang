@@ -543,7 +543,7 @@ app = http.App() then http.Route("POST", "/scans", upload, stream = 10485760)
 | lire une requête | [http.BodyJson] son corps en JSON, [http.Form] comme formulaire, [http.HeaderValue] un header par son nom en minuscules ; `r.Peer` est l'adresse du client, sans son port, telle que [net.Peer] la donne, pour limiter un client ; [http.ParseUrl] décompose une URL |
 | passer des données | un middleware met une clé dans la requête, comme la personne connectée, et le handler l'y trouve : voir [http.Wrap] |
 | envelopper | [http.Logger], [http.Metrics], [http.Cors], qui laisse les pages d'une autre origine (d'un autre site) lire les réponses, et [http.SameOrigin], qui refuse les requêtes d'un autre site : voir plus bas |
-| écrire du HTML | [http.Escape] échappe une valeur pour une page, [http.Template] remplit `{{name}}` avec des valeurs échappées |
+| écrire du HTML | [http.Template] remplit `{{name}}` avec des valeurs échappées pour la place où chacune tombe, [http.Escape] échappe une valeur pour le texte d'une page, [http.Unsafe] marque du HTML que votre programme a fait, écrit tel quel |
 | les valeurs par défaut | [http.DefaultTimeout] vaut 60 secondes, [http.DefaultMaxBody] 1 048 576 octets |
 
 ```cesia
@@ -556,11 +556,87 @@ http.Template("<p>Hello, {{name}}!</p>", {name: "<Ana>"}) -->
 
 ### Échapper
 
-[http.Template] et [http.Escape] écrivent `<` comme `&lt;`, `&` comme `&amp;` et les guillemets comme `&quot;` et `&#39;` :
-ils échappent la valeur, c'est-à-dire qu'ils écrivent ses caractères spéciaux pour qu'ils s'affichent tels quels. Sans
-cela, un nom tapé par un visiteur, comme `<script>...</script>`, s'exécuterait comme du code dans la page de tous les
-autres visiteurs : c'est le *cross-site scripting*, XSS. Une valeur entre dans une page échappée, comme une valeur entre
-dans du SQL par `?`.
+Une valeur qui vient de l'extérieur, comme un nom tapé par un visiteur, entre dans une page échappée : écrite pour
+qu'elle s'affiche telle quelle et ne s'exécute jamais comme du code. Sans cela, un nom comme `<script>...</script>`
+s'exécuterait dans la page de tous les autres visiteurs : c'est le *cross-site scripting*, XSS. Une valeur entre dans une
+page échappée, comme une valeur entre dans du SQL par `?`. [http.Escape] écrit `<` comme `&lt;`, `&` comme `&amp;` et les
+guillemets comme `&quot;` et `&#39;` : ce dont ont besoin le texte d'une page et un attribut entre guillemets.
+
+Mais le texte n'est pas le seul endroit où tombe une valeur. Dans `href="{{link}}"`, un lien `javascript:alert(1)`
+s'exécute quand on clique, et il ne contient aucun de ces cinq caractères ; dans `title={{t}}`, sans guillemets, une
+espace termine l'attribut et `x onmouseover=alert(1)` en ajoute un ; dans un script, `<` n'est pas un danger, mais un
+guillemet ou une fin de ligne l'est. [http.Template] échappe chaque valeur pour la place où elle tombe (son *contexte*),
+comme le fait le `html/template` de Go, d'après le travail de Samuel, Saxena et Song (*Context-Sensitive
+Auto-Sanitization*, CCS 2011, voir les [Références](references.md#le-serveur-et-le-réseau)) :
+
+```cesia
+page = "<a href=\"{{link}}\" title={{title}}>{{name}}</a><script>let user = {{user}};</script>"
+http.Template(page, {link: "javascript:alert(1)", title: "x onmouseover=alert(1)", name: "<b>Ana</b>", user: {Name: "</script>"}}) -->
+http.Template("<a href=\"/find?q={{q}}\">{{q}}</a>", {q: "tea & cake"}) -->
+http.Template("<p style=\"color: {{color}}\">", {color: "red; background: url(//evil.example/x)"}) -->
+```
+
+![Un template dont les valeurs tombent à cinq places, chacune échappée à sa façon : le texte d'un p en HTML, un attribut sans guillemets avec ses espaces et son =, un href dont le scheme javascript: devient about:invalid#zCesiaz, une query en %XX, un script en valeur JSON dont le < devient \u003c.](images/http-template-fr.svg)
+
+| Où tombe la valeur | Ce qu'elle devient |
+|---|---|
+| le texte, un `<title>`, un `<textarea>`, un commentaire | `&lt;`, `&gt;`, `&amp;`, `&quot;`, `&#39;`, comme les écrit [http.Escape] |
+| un attribut entre guillemets | pareil |
+| un attribut sans guillemets | pareil, et les octets qui le termineraient, une espace, une tabulation, une fin de ligne, `=`, `` ` ``, en `&#32;`, `&#9;`, `&#10;`, `&#61;`, `&#96;` ; une valeur vide en `""`, pour qu'elle ne prenne pas l'attribut suivant |
+| une URL : `href`, `src`, `action`, `formaction`, `poster`, `cite`, `data`, `background`, `srcset`, `xlink:href`, le `url=` d'un meta refresh, un `url(...)` de CSS, et tout attribut dont le nom contient `src`, `uri` ou `url` | là où s'écrit son scheme (le `https:` du début), seulement `http`, `https`, `mailto`, `tel`, ou aucun (une adresse relative) ; tout autre, `javascript:` dans n'importe quelle casse, avec une tabulation ou une fin de ligne dedans ou des espaces devant, `data:`, `vbscript:`, devient `about:invalid#zCesiaz`, une adresse qui n'ouvre et ne charge rien ; dans sa query ou son fragment (après `?` ou `#`), chaque octet sauf les lettres, les chiffres et `-._~` en `%XX` |
+| du JavaScript : un `<script>`, un `onclick` ou tout attribut `on...` | une valeur JSON : un texte une chaîne, un nombre un nombre, une liste un tableau, une map un objet, missing `null` ; `<`, `>`, `&` en `\u003c`, `\u003e`, `\u0026`, pour que rien dedans ne termine le script |
+| une chaîne de JavaScript, `"..."`, `'...'`, ou un template literal (une chaîne entre accents graves, `` `...` ``, où `${...}` insère du code) | ses échappements : `\u0022`, `\u0027`, `\\`, `\n`, `\u003c`... ; dans un template literal, `$`, `{` et `}` aussi, pour qu'aucun `${...}` ne s'ouvre |
+| une expression régulière de JavaScript, `/.../` | pareil, et ses propres caractères spéciaux, pour qu'elle se cherche elle-même |
+| du CSS : un `<style>`, un attribut `style` | une valeur simple, une couleur, une taille, un nom, telle quelle ; une valeur avec un guillemet, une parenthèse, `;`, `{`, `}`, `\`, `@`, `&`, `--`, `expression` ou `-moz-binding` devient `zCesiaz` |
+| une chaîne de CSS | ses échappements : `\22 `, `\27 `, `\3c `... |
+| le nom d'un attribut, le nom d'une balise | un nom simple, jamais `on...`, `style` ni celui d'une URL ; le nom d'une balise, seulement des chiffres, comme dans `<h{{level}}>` ; sinon `zCesiaz` |
+
+`zCesiaz` et `about:invalid#zCesiaz` sont ce que devient une valeur refusée : inoffensifs là où ils tombent, et si on les
+cherche, ils mènent à cette page. Un template ne s'arrête jamais sur une valeur : celle qu'il ne peut pas placer sans
+danger est la seule refusée, et le reste de la page est écrit.
+
+[http.Unsafe] marque une valeur écrite telle quelle, sans échappement ni vérification : du HTML que votre programme a
+fait, une URL `data:` d'une image qu'il a dessinée. Son nom dit le risque : jamais une valeur qui vient de l'extérieur du
+programme. Lui seul le peut : une map ou un JSON qu'envoie un visiteur, avec les mêmes champs, ne peut pas se faire
+passer pour lui.
+
+```cesia
+http.Template("<p>{{note}}</p><img src=\"{{dot}}\">", {note: http.Unsafe("<b>sent</b>"), dot: http.Unsafe("data:image/gif;base64,R0lGODlhAQABAAAAACw=")}) -->
+```
+
+#### Comment la place est trouvée
+
+La première fois qu'une source sert, Template la lit une fois comme un navigateur, par les états du tokenizer (le
+découpeur) de HTML du WHATWG : le texte, une balise et son nom, le nom d'un attribut, sa valeur avec ou sans guillemets et
+ses références de caractères décodées (les `&...;` qui écrivent un caractère : `&quot;` dans `onclick="f(&quot;{{x}}&quot;)"` est un guillemet de JavaScript),
+un commentaire, le texte brut d'un `<script>` avec ses `<!--` et `<script>` que HTML garde échappés, d'un `<style>`, d'un
+`<textarea>`, d'un `<title>`. Dans une URL, il suit sa partie (son scheme, son chemin, sa query) ; dans du JavaScript,
+ses chaînes, ses template literals et leurs `${...}`, ses commentaires, et ses expressions régulières, distinguées d'une
+division par le mot avant le `/`, comme le `nextJSCtx` de Go ; dans du CSS, ses chaînes, ses commentaires et ses
+`url(...)`. Chaque `{{name}}` garde sa place ; les appels suivants de la même source retrouvent ses morceaux et
+échappent seulement chaque valeur. Les sources sont gardées jusqu'à 512 et 4 Mio ; une de plus de 1 Mio est lue à
+chaque appel.
+
+Un scheme est vérifié là où une valeur peut encore en écrire un, avec le texte du template autour d'elle : dans
+`href="java{{x}}"`, `script:alert(1)` fait `javascript:`, et dans `href="{{proto}}://{{host}}/"`, `javascript` avant
+`://` aussi ; les deux sont refusés. Le `html/template` de Go laisse passer les deux (`javascript:alert%281%29`, qui
+s'exécute une fois décodé).
+
+#### Ce qui change depuis 1.2
+
+Une valeur sans danger pour sa place sort octet pour octet comme avant : les tests rendent des pages de toutes les places
+avec l'ancien code et comparent. Ce qui change, c'est ce qui était une faille : un scheme refusé dans une URL, une valeur
+dans une query ou un fragment en `%XX`, une valeur dans un script en JSON (un texte devient une chaîne entre guillemets :
+un nombre reste comme avant), les échappements de JavaScript ou de CSS dans leurs chaînes au lieu de ceux de HTML (qu'un
+script ne décode jamais), les espaces d'un attribut sans guillemets, un nom refusé.
+
+#### Face à Go et Jinja2
+
+Le `html/template` de Go échappe aussi par place, et celui de Cesia suit son principe et ses tests. Il diffère là où le
+tableau le dit : Go refuse à `Execute` un template qu'il ne sait pas suivre, là où Cesia refuse seulement la valeur ; il
+laisse un scheme se former à travers le texte du template (plus haut) ; il ne vérifie ni les URL dans un `srcdoc`, ni
+`tel:`. Jinja2 et Django n'échappent que le HTML, de la même façon partout : avec Jinja2 3.1.6, la page plus haut donne
+`<a href="javascript:alert(1)" title=x onmouseover=alert(1)>`, deux scripts qui s'exécutent.
 
 ### Des requêtes d'un autre site
 
