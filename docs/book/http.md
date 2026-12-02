@@ -599,6 +599,18 @@ value in a script as JSON (a text becomes a string in quotes: a number stays as 
 inside their strings instead of those of HTML (which a script never decodes), the spaces of an attribute without
 quotes, a refused name.
 
+#### What it costs
+
+A source is read once, at its first render, and the place of each value kept (512 sources and 4 MiB at most): a page
+then only escapes its values. The page of 20 invoices of `bench/template.ce`, a row's source rendered 20 times, takes
+111.4 µs, 42 % less than the 192.9 µs of the `Template` that escaped HTML only (the median of 11 processes each, 95 %
+interval of the change [-44.1, -39.2] %, load 2.7 to 5.8). The first render of a source costs more, as it reads the
+source the way a browser does: 123.6 µs for that row instead of 8.4, 1.13 ms for a page of 4 KB with 24 values in every
+kind of place instead of 23.1 µs. So build a source once, a text of the program or a file read at start, and put what
+changes in `{{name}}`: a source made anew at each request pays its first render each time, and what it holds isn't
+escaped. A request that renders no template pays nothing; the escaper's code, loaded with `std/http`, holds about 80 KB
+of memory (the heap of Centauri's invoices example at its first ready answer: +78 KB).
+
 #### Against Go and Jinja2
 
 Go's `html/template` escapes by place too, and Cesia's follows its design and its tests. It differs where the table

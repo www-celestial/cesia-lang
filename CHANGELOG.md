@@ -283,6 +283,10 @@
   value is refused. A `{{...}}` whose name holds a byte of HTML's markup (`` <>"'`&={} `` or a control character) is no slot.
 - `http.Escape` gives the same text as before, found in one pass when there is nothing to escape (a value without `& <
   > " '` is not copied five times).
+- What it costs: the page of 20 rows of `bench/template.ce` takes 111.4 µs instead of 192.9 (-42 %, n=11, load 2.7 to
+  5.8), as a source's places are kept; the first render of a source, which reads it, 123.6 µs for a row instead of 8.4
+  and 1.13 ms for a page of 4 KB with 24 values instead of 23.1 µs. A source made anew at each request pays it each
+  time. The escaper's code, loaded with `std/http`, holds about 80 KB more of memory.
 - The book: [Escaping](docs/book/http.md#escaping), with what each place does, the attacks it is tested against (OWASP's
   XSS Filter Evasion Cheat Sheet, Go's `escape_test.go`), and Go and Jinja2 beside it.
 
