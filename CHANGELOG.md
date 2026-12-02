@@ -112,10 +112,10 @@
   `cesia.Definitions` gives each import, `Kind: "import"`, which Cemacs's completion reads. Every `use x` and
   `use x as y` reads and runs as before. The chapter Packages tells it in « Names one by one », in English and in French.
   Measured, the time of the processor of the whole run, before and now in turn, medians of 21 rounds, each the median of
-  21, 11 or 5 runs, on two cores of their own, at a load of 1.9 to 3.6: a hello 2.41 and 2.39 ms, the load of the
-  invoices app of Centauri 48.8 and 49.4 ms, a file of 6,000 calls to 30 names of a package 3.23 ms written in full
-  before, 3.22 ms in full now and 3.14 ms imported, `cesia fmt --check` of a file of 3,849 lines 130.3 and 129.7 ms: no
-  difference passes the Mann-Whitney test (p from 0.16 to 0.96), but the imported form, which takes 3 % less (p = 0.001).
+  21, 11, 7 or 5 runs, on two cores of their own, at a load of 2.4 to 3.3: a hello 2.62 and 2.66 ms, the load of the
+  invoices app of Centauri 47.9 and 47.4 ms, a file of 6,000 calls to 30 names of a package 3.69 ms written in full
+  before, 3.66 ms in full now and 3.62 ms imported, `cesia fmt --check` of a file of 3,849 lines 116.2 and 113.9 ms: no
+  difference passes the Mann-Whitney test (p from 0.13 to 0.90).
 - An `if` with nothing before its `else` is an error when the file loads, which says to write the value in parentheses or
   on a line of its own: a value that starts with a minus sign right after the condition was read as part of it, so that
   `if x < 0 -1 else 0 end` meant `if x < 0 - 1 (nothing) else 0 end`, and gave `missing` where -1 was meant, with no
@@ -432,6 +432,11 @@
 
 ### Speed
 
+- `cesia fmt`, `cesia check`, `cesia lsp`, `cesia pkg` and `cesia upgrade` keep their program in the cache of loaded
+  packages, as `cesia run` keeps a program, under a key that no path can be: each was read from its source at every run.
+  `cesia fmt --check` of a small file runs 5.7 million instructions instead of 10.1, and takes 3.56 ms of the processor
+  instead of 4.58 (medians of 21 rounds, p < 0.001); Cemacs runs it at each save of a file of Cesia, and `cesia check`
+  after each pause.
 - A pool of domains for the slow calls of C (`c.Fn(..., slow = true)`, as `crypto.HashPassword` and `CheckPassword`) and
   for the names that `net.Connect` looks up: in a burst, each call starting less than 2 ms after the end of the last, as
   a loop or a line of sign-ins, the domain of a call waits for the next, so 5,000 slow calls in a row cost 13 µs a call [10, 17] instead of 104 [97, 214], and no

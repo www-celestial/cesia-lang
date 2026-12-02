@@ -1,0 +1,6 @@
+the copy: exit 0
+fmt: exit 0
+fmt: as many entries as the copy of its program
+fmt: exit 0
+fmt again: the same entries, none written again
+exit 0

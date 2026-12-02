@@ -1109,7 +1109,8 @@ let run_tool w name args =
         | Some src -> src
         | None -> use_error ~file:path ~pos ~kind:"name" (Messages.use_missing path)
       in
-      let ((_, m, _, _) as prepared) = prepare ctx ~path ~src ~lookup:(lookup w) in
+      (* Kept in the cache of loaded packages as a program is, under a key that no path can be. *)
+      let ((_, m, _, _) as prepared) = prepare ~key:(tool_root ^ "/" ^ name) ctx ~path ~src ~lookup:(lookup w) in
       run_prepared ctx prepared;
       match List.assoc_opt "Main" w.modules.(m).mnames with
       | None -> use_error ~file:path ~pos ~kind:"name" Messages.no_main

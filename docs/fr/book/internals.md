@@ -1877,7 +1877,10 @@ que `cesia check` et les verdicts de `cesia test` lisent avec leurs propres règ
 octets, que le parser lit plus vite qu'on ne trouve et ne vérifie leur entrée. Comme le nom tient le build, deux
 versions de Cesia utilisées tour à tour, comme un ancien binaire gardé à côté d'un nouveau, gardent chacune leurs
 propres entrées ; jusqu'au 2026-11-24 elles avaient les mêmes noms, et chaque run écrivait par-dessus celles de l'autre,
-donc chaque run relisait ses packages depuis leurs sources.
+donc chaque run relisait ses packages depuis leurs sources. Un outil de Cesia, comme `cesia fmt`, `cesia check` ou
+`cesia lsp`, est gardé comme un programme l'est, sous un nom qu'aucun dossier ne peut avoir ; jusqu'au 2026-12-02, il
+était relu depuis sa source à chaque run, et `cesia fmt --check` d'un petit fichier exécutait 10,1 millions
+d'instructions, là où il en exécute 5,7 maintenant.
 
 **Ce qu'un run vérifie avant d'utiliser une entrée**, dans cet ordre :
 
