@@ -1,0 +1,15 @@
+(** Colours: a CMYK JPEG, as printers write them, comes to the web's sRGB; written as PNG it is converted by itself, as
+    PNG has no CMYK. *)
+use std/image
+use std/io
+use std/sys
+use std/text
+
+cmyk = image.Read(sys.Read("files/cmyk.jpg")!)!
+i = image.Info(cmyk)!
+io.Print("cmyk.jpg: $(i.Space), $(i.Bands) bands")
+s = image.Info(image.Srgb(cmyk))!
+io.Print("Srgb: $(s.Space), $(s.Bands) bands")
+png = image.Read(image.Encode("png", cmyk)!)!
+p = image.Pixels(png)!
+io.Print("as PNG: $(image.Info(png)!.Space), its first pixel $(text.Bytes(text.ByteSlice(1, p.Bands, p.Bytes)))")

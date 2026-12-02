@@ -1,0 +1,4 @@
+cmyk.jpg: cmyk, 4 bands
+Srgb: srgb, 3 bands
+as PNG: srgb, its first pixel [232, 31, 42]
+exit 0
