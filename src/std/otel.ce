@@ -152,11 +152,12 @@ defn Start(service = "app", version = "", instance = missing, environment = miss
   if value.IsSome(environment)
     res["deployment.environment.name"] = environment
   end
+  enc = encoder()
   t = {Service: service, Endpoint: base, Protocol: protocol, Zip: zip, Headers: headers, Sample: sample, Errors: "errors" in always,
     Slow: if "slow" in always slow else missing end, Trust: trust, Traces: "traces" in signals, Metrics: "metrics" in signals,
     Logs: "logs" in signals, Most: queue, Batch: batch, Every: every, MetricsEvery: metricsEvery, Timeout: timeout,
     Queue: fiber.Channel(), Busy: cell(false), Ended: fiber.Channel(size = 1), Counts: cell({Spans: 0, Logs: 0, Dropped: 0, Exports: 0, Failed: 0, Bytes: 0}),
-    Send: send, Secure: secure, Keep: http.Kept(idle = 90), Started: sys.Now(), Resource: res, Pb: pbResource(res), Js: jsResource(res)}
+    Send: send, Secure: secure, Keep: http.Kept(idle = 90), Started: sys.Now(), Resource: res, Enc: enc, Pb: pbResource(enc, res), Js: jsResource(enc, res)}
   fiber.Spawn(() -> gathering(t))
   if t.Metrics
     fiber.Spawn(() -> measuring(t))
@@ -304,11 +305,11 @@ defn engineSpan(name, start, seconds, got)
   if dict.Has(name, quiet) or not value.IsDict(up)
     return missing
   end
-  named = fiber.Recall(name, 0, made)
+  named = fiber.Recall(name, 0, up.T.Enc.Made)
   if value.IsMissing(named)
     parts = text.Split(".", name)
     named = {Name: text.Join(" ", parts), Attributes: if dict.Has(parts[1], databases) {"db.system.name": parts[1], "db.operation.name": parts[2]} else {"code.function.name": name} end}
-    fiber.Remember(name, named, 1e18, made)
+    fiber.Remember(name, named, 1e18, up.T.Enc.Made)
   end
   failed = result.IsErr(got)
   attrs = named.Attributes
@@ -428,9 +429,9 @@ defn gathering(t)
       else if value.Len(spans) + value.Len(logs) >= t.Most
         count(t, "Dropped", 1)
       else if dict.Has("Log", v)
-        logs = list.Append(if t.Protocol == "json" json.Text(jsLog(v)) else bytesOf(2, pbLog(v)) end, logs)
+        logs = list.Append(if t.Protocol == "json" json.Text(jsLog(t.Enc, v)) else bytesOf(t.Enc, 2, pbLog(t.Enc, v)) end, logs)
       else
-        spans = list.Append(if t.Protocol == "json" json.Text(jsSpan(v)) else framed(pbSpan(v)) end, spans)
+        spans = list.Append(if t.Protocol == "json" json.Text(jsSpan(t.Enc, v)) else framed(t.Enc, pbSpan(t.Enc, v)) end, spans)
       end
     end
     if value.IsSome(flush)
@@ -546,12 +547,21 @@ random() = hexNumber(ids(12)) / 281474976710656   (* A float from 0 to 1, drawn.
 (* Protobuf, as OTLP's .proto files of opentelemetry-proto 1.x lay it out: each field its number and wire type, the
    messages written from the inside out, each after its length. *)
 
-small = [text.FromBytes([k]) for k in 0..127]   (* The varints of one byte, made once. *)
+defn encoder()
+  (** What the encoders of a tracer read again and again, made once by Start, so that the package makes nothing when it
+      loads: the varints of one byte (Small), the keys of a span's first fields, the scope of its batches (its
+      instrumentation: Cesia's std/otel), and a table of what was made before (Made): each attribute as its KeyValue, which most spans give again
+      (a method, a route, a status, a database), each block of attributes, and the name of each engine's span; its size
+      bounds it. *)
+  b = {Small: [text.FromBytes([k]) for k in 0..127]}
+  {Small: b.Small, Made: fiber.Table(4096), K1: key(b, 1, 2), K2: key(b, 2, 2), K5: key(b, 5, 2), K6: key(b, 6, 0), K7: key(b, 7, 1),
+    K8: key(b, 8, 1), N16: varint(b, 16), N8: varint(b, 8), Scope: bytesOf(b, 1, bytesOf(b, 1, "cesia"))}
+end
 
-defn varint(n)
-  (** A number of protobuf, 7 bits a byte, the lowest first. *)
+defn varint(enc, n)
+  (** A number of protobuf, 7 bits a byte, the lowest first: one of enc.Small, made once by the tracer, below 128. *)
   if n < 128
-    return small[n + 1]
+    return enc.Small[n + 1]
   end
   out = []
   while n >= 128
@@ -561,9 +571,9 @@ defn varint(n)
   text.FromBytes(list.Append(n, out))
 end
 
-key(number, wire) = varint(number * 8 + wire)                 (* The key of a field: its number and its wire type. *)
-bytesOf(number, s) = "$(key(number, 2))$(varint(text.ByteLength(s)))$s"   (* A field of bytes, a text or a message. *)
-fixed64(number, seconds) = "$(key(number, 1))$(nanos(seconds))"            (* A time as OTLP's fixed64 nanoseconds. *)
+key(enc, number, wire) = varint(enc, number * 8 + wire)                 (* The key of a field: its number and its wire type. *)
+bytesOf(enc, number, s) = "$(key(enc, number, 2))$(varint(enc, text.ByteLength(s)))$s"   (* A field of bytes, a text or a message. *)
+fixed64(enc, number, seconds) = "$(key(enc, number, 1))$(nanos(seconds))"            (* A time as OTLP's fixed64 nanoseconds. *)
 
 defn nanos(seconds)
   (** A time in seconds as 8 bytes of nanoseconds, to the microsecond, which sys.Now holds. *)
@@ -571,134 +581,122 @@ defn nanos(seconds)
   text.FromNumbers("u32", [math.Mod(ns, 4294967296), math.Div(ns, 4294967296)])
 end
 
-defn pbValue(v)
+defn pbValue(enc, v)
   (** An AnyValue: a text, a bool, a whole number (a negative one as a float), a float, or a list. *)
   if value.IsText(v)
-    bytesOf(1, v)
+    bytesOf(enc, 1, v)
   else if value.IsBool(v)
-    "$(key(2, 0))$(varint(if v 1 else 0 end))"
+    "$(key(enc, 2, 0))$(varint(enc, if v 1 else 0 end))"
   else if value.IsInt(v) and v >= 0
-    "$(key(3, 0))$(varint(v))"
+    "$(key(enc, 3, 0))$(varint(enc, v))"
   else if value.IsNumber(v)
-    "$(key(4, 1))$(text.FromNumbers("f64", [v]))"
+    "$(key(enc, 4, 1))$(text.FromNumbers("f64", [v]))"
   else if value.IsArray(v)
-    bytesOf(5, text.Join("", [bytesOf(1, pbValue(x)) for x in v]))
+    bytesOf(enc, 5, text.Join("", [bytesOf(enc, 1, pbValue(enc, x)) for x in v]))
   else
-    bytesOf(1, value.Text(v))
+    bytesOf(enc, 1, value.Text(v))
   end
 end
 
-(* The attributes made before, each pair as its KeyValue: most come again at each span (a method, a route, a status, a
-   database), and a table hands them back for a lookup; its size bounds it. *)
-made = fiber.Table(4096)
-
-defn pbAttribute(k, v)
+defn pbAttribute(enc, k, v)
   (** A KeyValue of protobuf, from the table when it was made before. *)
   id = if value.IsText(v) "$k\t$v" else "$k\t$(value.Text(v))\t$(if value.IsInt(v) "i" else if value.IsBool(v) "b" else "f" end)" end
-  got = fiber.Recall(id, 0, made)
+  got = fiber.Recall(id, 0, enc.Made)
   if value.IsSome(got)
     return got
   end
-  out = "$(bytesOf(1, k))$(bytesOf(2, pbValue(v)))"
-  fiber.Remember(id, out, 1e18, made)
+  out = "$(bytesOf(enc, 1, k))$(bytesOf(enc, 2, pbValue(enc, v)))"
+  fiber.Remember(id, out, 1e18, enc.Made)
   out
 end
 
-defn pbAttributes(number, attrs)
+defn pbAttributes(enc, number, attrs)
   (** The attributes of a message, each a field of this number: the whole block from the table when the same map came
       before, as the spans of one route do. *)
   id = "$number\t$(json.Text(attrs))"
-  got = fiber.Recall(id, 0, made)
+  got = fiber.Recall(id, 0, enc.Made)
   if value.IsSome(got)
     return got
   end
-  out = attributesOf(number, attrs)
-  fiber.Remember(id, out, 1e18, made)
+  out = attributesOf(enc, number, attrs)
+  fiber.Remember(id, out, 1e18, enc.Made)
   out
 end
 
-defn attributesOf(number, attrs)
+defn attributesOf(enc, number, attrs)
   (** The attributes of a message, made. *)
   parts = []
   for p in dict.Pairs(attrs)
     if value.IsSome(p.Value)
-      kv = pbAttribute(p.Key, p.Value)
-      parts = list.Append(kv, list.Append(varint(text.ByteLength(kv)), list.Append(key(number, 2), parts)))
+      kv = pbAttribute(enc, p.Key, p.Value)
+      parts = list.Append(kv, list.Append(varint(enc, text.ByteLength(kv)), list.Append(key(enc, number, 2), parts)))
     end
   end
   text.Join("", parts)
 end
 
-pbResource(res) = pbAttributes(1, res)
-scope = "$(bytesOf(1, "cesia"))"                                 (* The instrumentation scope: Cesia's std/otel. *)
+pbResource(enc, res) = pbAttributes(enc, 1, res)
 unhex(h) = bin(h)                                             (* The bytes of an id in hexadecimal. *)
-k1 = key(1, 2)
-k2 = key(2, 2)
-k5 = key(5, 2)
-k6 = key(6, 0)
-k7 = key(7, 1)
-k8 = key(8, 1)
-n16 = varint(16)
-n8 = varint(8)
 
-defn pbSpan(s)
+defn pbSpan(enc, s)
   (** A Span of OTLP. *)
-  parts = [k1, n16, unhex(s.TraceId), k2, n8, unhex(s.SpanId)]
+  parts = [enc.K1, enc.N16, unhex(s.TraceId), enc.K2, enc.N8, unhex(s.SpanId)]
   if s.State != ""
-    parts = list.Append(bytesOf(3, s.State), parts)
+    parts = list.Append(bytesOf(enc, 3, s.State), parts)
   end
   if s.Parent != ""
-    parts = list.Append(bytesOf(4, unhex(s.Parent)), parts)
+    parts = list.Append(bytesOf(enc, 4, unhex(s.Parent)), parts)
   end
-  parts = list.Concat(parts, [k5, varint(text.ByteLength(s.Name)), s.Name, k6, varint(s.Kind), k7, nanos(s.Start), k8, nanos(s.End), pbAttributes(9, s.Attributes)])
+  parts = list.Concat(parts, [enc.K5, varint(enc, text.ByteLength(s.Name)), s.Name, enc.K6, varint(enc, s.Kind), enc.K7, nanos(s.Start), enc.K8, nanos(s.End), pbAttributes(enc, 9, s.Attributes)])
   for e in s.Events
-    parts = list.Append(bytesOf(11, "$(fixed64(1, e.At))$(bytesOf(2, e.Name))$(pbAttributes(3, e.Attributes))"), parts)
+    parts = list.Append(bytesOf(enc, 11, "$(fixed64(enc, 1, e.At))$(bytesOf(enc, 2, e.Name))$(pbAttributes(enc, 3, e.Attributes))"), parts)
   end
   for l in s.Links
-    parts = list.Append(bytesOf(13, "$(bytesOf(1, unhex(l.TraceId)))$(bytesOf(2, unhex(l.SpanId)))$(key(6, 5))$(text.FromNumbers("u32", [if l.Sampled 769 else 768 end]))"), parts)
+    parts = list.Append(bytesOf(enc, 13, "$(bytesOf(enc, 1, unhex(l.TraceId)))$(bytesOf(enc, 2, unhex(l.SpanId)))$(key(enc, 6, 5))$(text.FromNumbers("u32", [if l.Sampled 769 else 768 end]))"), parts)
   end
   if s.Status != 0 or s.Message != ""
-    parts = list.Append(bytesOf(15, "$(if s.Message == "" "" else bytesOf(2, s.Message) end)$(key(3, 0))$(varint(s.Status))"), parts)
+    parts = list.Append(bytesOf(enc, 15, "$(if s.Message == "" "" else bytesOf(enc, 2, s.Message) end)$(key(enc, 3, 0))$(varint(enc, s.Status))"), parts)
   end
   text.Join("", parts)
 end
 
-framed(x) = "$k2$(varint(text.ByteLength(x)))$x"                 (* A span as a field of ScopeSpans. *)
-pbTraces(t, spans) = bytesOf(1, "$(bytesOf(1, t.Pb))$(bytesOf(2, "$(bytesOf(1, scope))$(text.Join("", spans))"))")   (* spans: framed *)
+framed(enc, x) = "$(enc.K2)$(varint(enc, text.ByteLength(x)))$x"                 (* A span as a field of ScopeSpans. *)
+pbTraces(t, spans) = bytesOf(t.Enc, 1, "$(bytesOf(t.Enc, 1, t.Pb))$(bytesOf(t.Enc, 2, "$(t.Enc.Scope)$(text.Join("", spans))"))")   (* spans: framed *)
 
 severities = {info: 9, warn: 13, error: 17}
 
-defn pbLog(r)
+defn pbLog(enc, r)
   (** A LogRecord of OTLP: its time, its severity, its message as body, its fields as attributes, its trace. *)
-  parts = [fixed64(1, r.At), fixed64(11, r.At), "$(key(2, 0))$(varint(dict.GetOr(r.Level, 9, severities)))", bytesOf(3, r.Level), bytesOf(5, pbValue(r.Message))]
+  parts = [fixed64(enc, 1, r.At), fixed64(enc, 11, r.At), "$(key(enc, 2, 0))$(varint(enc, dict.GetOr(r.Level, 9, severities)))", bytesOf(enc, 3, r.Level), bytesOf(enc, 5, pbValue(enc, r.Message))]
   if value.IsDict(r.Fields)
-    parts = list.Append(pbAttributes(6, r.Fields), parts)
+    parts = list.Append(pbAttributes(enc, 6, r.Fields), parts)
   end
   if value.IsSome(r.Ids)
-    parts = list.Concat(parts, ["$(key(8, 5))$(text.FromNumbers("u32", [r.Ids.Flags]))", bytesOf(9, unhex(r.Ids.TraceId)), bytesOf(10, unhex(r.Ids.SpanId))])
+    parts = list.Concat(parts, ["$(key(enc, 8, 5))$(text.FromNumbers("u32", [r.Ids.Flags]))", bytesOf(enc, 9, unhex(r.Ids.TraceId)), bytesOf(enc, 10, unhex(r.Ids.SpanId))])
   end
   text.Join("", parts)
 end
 
-pbLogs(t, logs) = bytesOf(1, "$(bytesOf(1, t.Pb))$(bytesOf(2, "$(bytesOf(1, scope))$(text.Join("", logs))"))")   (* logs: framed *)
+pbLogs(t, logs) = bytesOf(t.Enc, 1, "$(bytesOf(t.Enc, 1, t.Pb))$(bytesOf(t.Enc, 2, "$(t.Enc.Scope)$(text.Join("", logs))"))")   (* logs: framed *)
 
 defn pbMetric(t, f, now)
   (** A Metric of OTLP from a family of Families: a counter as a cumulative monotonic Sum, a histogram as a cumulative
       Histogram of explicit bounds. *)
+  enc = t.Enc
   points = []
   for p in f.Points
-    head = "$(pbAttributes(if f.Kind == "histogram" 9 else 7 end, p.Labels))$(fixed64(2, t.Started))$(fixed64(3, now))"
+    head = "$(pbAttributes(enc, if f.Kind == "histogram" 9 else 7 end, p.Labels))$(fixed64(enc, 2, t.Started))$(fixed64(enc, 3, now))"
     if f.Kind == "histogram"
-      points = list.Append(bytesOf(1, "$head$(key(4, 1))$(text.FromNumbers("u32", [p.Count, 0]))$(key(5, 1))$(text.FromNumbers("f64", [p.Sum]))$(bytesOf(6, text.FromNumbers("u32", list.Flatten([[k, 0] for k in p.Buckets]))))$(bytesOf(7, text.FromNumbers("f64", f.Bounds)))"), points)
+      points = list.Append(bytesOf(enc, 1, "$head$(key(enc, 4, 1))$(text.FromNumbers("u32", [p.Count, 0]))$(key(enc, 5, 1))$(text.FromNumbers("f64", [p.Sum]))$(bytesOf(enc, 6, text.FromNumbers("u32", list.Flatten([[k, 0] for k in p.Buckets]))))$(bytesOf(enc, 7, text.FromNumbers("f64", f.Bounds)))"), points)
     else
-      points = list.Append(bytesOf(1, "$head$(key(4, 1))$(text.FromNumbers("f64", [p.Value]))"), points)
+      points = list.Append(bytesOf(enc, 1, "$head$(key(enc, 4, 1))$(text.FromNumbers("f64", [p.Value]))"), points)
     end
   end
   body = text.Join("", points)
-  "$(bytesOf(1, f.Name))$(if f.Kind == "histogram" bytesOf(9, "$body$(key(2, 0))$(varint(2))") else bytesOf(7, "$body$(key(2, 0))$(varint(2))$(key(3, 0))$(varint(1))") end)"
+  "$(bytesOf(enc, 1, f.Name))$(if f.Kind == "histogram" bytesOf(enc, 9, "$body$(key(enc, 2, 0))$(varint(enc, 2))") else bytesOf(enc, 7, "$body$(key(enc, 2, 0))$(varint(enc, 2))$(key(enc, 3, 0))$(varint(enc, 1))") end)"
 end
 
-pbMetrics(t, families) = bytesOf(1, "$(bytesOf(1, t.Pb))$(bytesOf(2, "$(bytesOf(1, scope))$(text.Join("", [bytesOf(2, pbMetric(t, f, sys.Now())) for f in families]))"))")
+pbMetrics(t, families) = bytesOf(t.Enc, 1, "$(bytesOf(t.Enc, 1, t.Pb))$(bytesOf(t.Enc, 2, "$(t.Enc.Scope)$(text.Join("", [bytesOf(t.Enc, 2, pbMetric(t, f, sys.Now())) for f in families]))"))")
 
 (* JSON, as OTLP/JSON writes it: names in lowerCamelCase, ids in hexadecimal, kinds as numbers, 64-bit numbers as texts. *)
 
@@ -721,23 +719,23 @@ defn jsValue(v)
   end
 end
 
-defn jsAttributes(attrs)
+defn jsAttributes(enc, attrs)
   (** The attributes of OTLP/JSON, from the table when the same map came before. *)
   id = "j\t$(json.Text(attrs))"
-  got = fiber.Recall(id, 0, made)
+  got = fiber.Recall(id, 0, enc.Made)
   if value.IsSome(got)
     return got
   end
   out = [{key: p.Key, value: jsValue(p.Value)} for p in dict.Pairs(attrs) if value.IsSome(p.Value)]
-  fiber.Remember(id, out, 1e18, made)
+  fiber.Remember(id, out, 1e18, enc.Made)
   out
 end
-jsResource(res) = {attributes: jsAttributes(res)}
+jsResource(enc, res) = {attributes: jsAttributes(enc, res)}
 
-defn jsSpan(s)
+defn jsSpan(enc, s)
   (** A Span of OTLP/JSON. *)
   out = {traceId: s.TraceId, spanId: s.SpanId, name: s.Name, kind: s.Kind, startTimeUnixNano: nanoText(s.Start), endTimeUnixNano: nanoText(s.End),
-    attributes: jsAttributes(s.Attributes)}
+    attributes: jsAttributes(enc, s.Attributes)}
   if s.Parent != ""
     out.parentSpanId = s.Parent
   end
@@ -745,7 +743,7 @@ defn jsSpan(s)
     out.traceState = s.State
   end
   if value.Len(s.Events) > 0
-    out.events = [{timeUnixNano: nanoText(e.At), name: e.Name, attributes: jsAttributes(e.Attributes)} for e in s.Events]
+    out.events = [{timeUnixNano: nanoText(e.At), name: e.Name, attributes: jsAttributes(enc, e.Attributes)} for e in s.Events]
   end
   if value.Len(s.Links) > 0
     out.links = [{traceId: l.TraceId, spanId: l.SpanId, flags: if l.Sampled 1 else 0 end} for l in s.Links]
@@ -759,10 +757,10 @@ end
 (* The batches of JSON, written around the spans or lines already written. *)
 jsTraces(t, spans) = "{\"resourceSpans\":[{\"resource\":$(json.Text(t.Js)),\"scopeSpans\":[{\"scope\":{\"name\":\"cesia\"},\"spans\":[$(text.Join(",", spans))]}]}]}"
 
-defn jsLog(r)
+defn jsLog(enc, r)
   (** A LogRecord of OTLP/JSON. *)
   out = {timeUnixNano: nanoText(r.At), observedTimeUnixNano: nanoText(r.At), severityNumber: dict.GetOr(r.Level, 9, severities), severityText: r.Level,
-    body: jsValue(r.Message), attributes: if value.IsDict(r.Fields) jsAttributes(r.Fields) else [] end}
+    body: jsValue(r.Message), attributes: if value.IsDict(r.Fields) jsAttributes(enc, r.Fields) else [] end}
   if value.IsSome(r.Ids)
     out.traceId = r.Ids.TraceId
     out.spanId = r.Ids.SpanId
@@ -775,13 +773,14 @@ jsLogs(t, logs) = "{\"resourceLogs\":[{\"resource\":$(json.Text(t.Js)),\"scopeLo
 
 defn jsMetric(t, f, now)
   (** A Metric of OTLP/JSON. *)
+  enc = t.Enc
   start = nanoText(t.Started)
   at = nanoText(now)
   if f.Kind == "histogram"
-    return {name: f.Name, histogram: {aggregationTemporality: 2, dataPoints: [{attributes: jsAttributes(p.Labels), startTimeUnixNano: start, timeUnixNano: at,
+    return {name: f.Name, histogram: {aggregationTemporality: 2, dataPoints: [{attributes: jsAttributes(enc, p.Labels), startTimeUnixNano: start, timeUnixNano: at,
       count: "$(p.Count)", sum: p.Sum, bucketCounts: ["$k" for k in p.Buckets], explicitBounds: f.Bounds} for p in f.Points]}}
   end
-  {name: f.Name, sum: {aggregationTemporality: 2, isMonotonic: true, dataPoints: [{attributes: jsAttributes(p.Labels), startTimeUnixNano: start, timeUnixNano: at,
+  {name: f.Name, sum: {aggregationTemporality: 2, isMonotonic: true, dataPoints: [{attributes: jsAttributes(enc, p.Labels), startTimeUnixNano: start, timeUnixNano: at,
     asDouble: p.Value} for p in f.Points]}}
 end
 
