@@ -1,0 +1,4 @@
+(* One spelling per name and file: an imported name is written alone. *)
+use tests/lang/mods/figures {Point}
+
+p = figures.Point(1, 2)

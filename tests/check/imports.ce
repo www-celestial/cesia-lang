@@ -1,0 +1,9 @@
+(* An imported name that the file never reads is a warning: the braces list what the file uses. *)
+use std/io
+use std/text {Lower, Upper as Up}
+use tests/lang/mods/figures {
+  Point,
+  Rect as Box,
+  Twice}
+
+io.Print(Up("a"), Twice(2), Point(1, 2).X)

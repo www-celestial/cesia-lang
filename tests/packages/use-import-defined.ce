@@ -1,0 +1,4 @@
+(* A name a file imports can't be one that another file of its package defines: it would name two things there. *)
+use tests/packages/importdef
+use std/io
+io.Print(importdef.Made)

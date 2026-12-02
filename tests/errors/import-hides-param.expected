@@ -1,0 +1,4 @@
+import-hides-param.ce:4:3: Box is imported from tests/lang/mods/figures at line 2: choose another name here.
+  4 | f(Box) = Box
+    |   ^
+exit 1

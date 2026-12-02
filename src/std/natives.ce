@@ -2076,9 +2076,11 @@ use std/test
 
 (** cesia.SameTree(a, b)
     For tools: do two sources read as the same program, whatever their spaces, line ends and comments? An Ok of a boolean,
-    or an Err of {Line, Message} for a source that doesn't read. Nothing runs: cesia fmt asks it before it writes a file.
+    or an Err of {Line, Message} for a source that doesn't read. A name a use imports reads as its qualified form, so the
+    order of the braces doesn't count either. Nothing runs: cesia fmt asks it before it writes a file.
 
       cesia.SameTree("x = 1 + 2", "x  =  1 + 2   (* three *)")? --> true
+      cesia.SameTree("use std/text {Upper}\nx = Upper(s)", "use std/text\nx = text.Upper(s)")? --> true
       cesia.SameTree("x = 1 + 2", "x = 1 + 3")? --> false
       cesia.SameTree("x = (", "x = 1").Error.Line --> 1 *)
 
@@ -2102,15 +2104,17 @@ use std/test
 
 (** cesia.Definitions(source)
     For tools: what a source defines at its top, as the parser reads it, in an Ok: a list of structs with Name, Owner (the
-    struct of a method, or missing), Kind ("function", "method", "static", "struct", "interface", "value" or "use"), Line
-    and Column (where the name is, from 1, in characters), and the Signature and Text of its documentation, "" when it has
-    none; a use has the name the code gives the package, and its path as its Signature. An Err of {Line, Message} for a
-    source that doesn't read. Nothing runs: cesia lsp finds a name with it.
+    struct of a method, or missing), Kind ("function", "method", "static", "struct", "interface", "value", "use" or
+    "import"), Line and Column (where the name is, from 1, in characters), and the Signature and Text of its documentation,
+    "" when it has none; a use has the name the code gives the package, and its path as its Signature; each name its braces
+    import has the name the code gives it, and its package's path and its name there as its Signature. An Err of {Line,
+    Message} for a source that doesn't read. Nothing runs: cesia lsp finds a name with it.
 
       cesia.Definitions("x = 1")?[1].Kind --> "value"
       cesia.Definitions("defn (r Rect) Area()\n  (** Its area. *)\n  1\nend")?[1].Text --> "Its area."
       cesia.Definitions("defn (r Rect) Area()\n  1\nend")?[1].Column --> 15
       cesia.Definitions("use std/set as sets")?[1].Signature --> "std/set"
+      cesia.Definitions("use src/web {View as Form}")?[2].Signature --> "src/web.View"
       [d.Name for d in cesia.Definitions("[q, r] = [1, 2]")?] --> ["q", "r"]
       cesia.Definitions("x = (").Error.Line --> 1 *)
 

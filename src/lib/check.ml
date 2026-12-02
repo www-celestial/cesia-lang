@@ -63,8 +63,6 @@ let rec gives w known (c : call) =
           b)
   | _ -> false
 
-let kinds = [ "Int"; "Float"; "Number"; "Bool"; "Text"; "Array"; "Dict"; "Function" ]
-
 (* What a value surely is, when the code says it. *)
 let rec found w (e : expr) =
   match e.e with
@@ -84,7 +82,7 @@ let rec found w (e : expr) =
        (match Resolve.struct_fields proto.func, proto.func.ret with
         | Some _, _ -> Some (Built (m, k, proto.func.fname))
         | None, Some { tbang = true; _ } -> Some Result
-        | None, Some { tname; tpkg = None; topt = false; tb = Unresolved; _ } when List.mem tname kinds -> Some (Kind tname)
+        | None, Some { tname; tpkg = None; topt = false; tb = Unresolved; _ } when List.mem tname Resolve.kinds -> Some (Kind tname)
         | _ -> None)
      | _ -> None)
   (* f(x)? and f(x)! give the value of the Ok, whose type f's says before its !: Int! is an Ok of an Int. *)
@@ -92,7 +90,7 @@ let rec found w (e : expr) =
     (match target w c.callee with
      | Some (_, _, Fun { proto; _ }) ->
        (match proto.func.ret with
-        | Some { tbang = true; tname; tpkg = None; topt = false; tb = Unresolved; _ } when List.mem tname kinds -> Some (Kind tname)
+        | Some { tbang = true; tname; tpkg = None; topt = false; tb = Unresolved; _ } when List.mem tname Resolve.kinds -> Some (Kind tname)
         | Some { tbang = true; topt = false; tb = Cell { m; k; _ }; _ } when m < Array.length w.modules && k < Array.length w.modules.(m).cells ->
           (match w.modules.(m).cells.(k) with
            | Fun { proto = s; _ } when Resolve.struct_fields s.func <> None -> Some (Built (m, k, s.func.fname))
@@ -116,7 +114,7 @@ let fits w (t : ptype) found =
   in
   match found, t.tb with
   | Absent, _ -> t.topt
-  | _, Unresolved when List.mem t.tname kinds ->
+  | _, Unresolved when List.mem t.tname Resolve.kinds ->
     (match found with
      | Kind k -> k = t.tname || (t.tname = "Number" && (k = "Int" || k = "Float")) || (t.tname = "Float" && k = "Int")
                  || (k = "Number" && (t.tname = "Int" || t.tname = "Float"))
@@ -215,6 +213,7 @@ let rec walk w add known host (u : use) (e : expr) =
     go Kept subject;
     Array.iter (fun a -> Option.iter (go Plain) a.guard; go u a.abody) arms
   | Lambda f | Fn_def (_, f) -> func w add known host f
+  | Use { unamed; _ } -> List.iter (fun i -> if not i.read then add i.ipos true (Messages.import_unread i.local)) unamed
   | _ -> Resolve.children (go Kept) e
 
 (* A function: its body, whose last value goes out, and its result type. *)

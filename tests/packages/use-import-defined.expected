@@ -1,0 +1,4 @@
+importdef/a.ce:2:30: Point is imported from tests/lang/mods/figures at line 2: choose another name here.
+  2 | use tests/lang/mods/figures {Point}
+    |                              ^
+exit 1

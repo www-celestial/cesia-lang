@@ -1,0 +1,74 @@
+(** Imports by name: use PATH {Name, Name as Other} lets a file write the names it lists alone, each the sugar of its
+    qualified form, in code, patterns, types and the holes of texts. *)
+use std/cesia
+use std/list
+use std/result {Err, Ok}
+use std/text as str {Upper}
+use std/value
+use tests/lang/mods/figures {Point, Rect as Box, Shape, Text, Total, Twice, Unit}
+use tests/lang/mods/shapes {Circle, Rect}
+
+defn area(b Box) Int
+  (** A renamed struct as the type of a parameter. *)
+  b.Area()
+end
+
+measured(s Shape) = s.Area()   (** An imported interface as a type. *)
+
+label(x Text) Text = Text(x)   (** Text is imported as a function, and Text as a type stays the kind. *)
+
+defn sum(p)
+  (** An imported struct, and a renamed one, in patterns. *)
+  match p
+    Point(x, y) -> x + y
+    Box(w, h) -> w * h
+    else -> 0
+  end
+end
+
+defn unwrapped(r)
+  (** Ok and Err imported from std/result, in patterns. *)
+  match r
+    Ok(v) -> v
+    Err(e) -> -e
+  end
+end
+
+isValue() = Unit == 1
+isFunction() = Twice(4) == 8
+isFunctionAsValue() = value.Equal(list.Map(Twice, [1, 2]), [2, 4])
+isInLambda() = value.Equal(list.Map(x -> Twice(x) + Unit, [1, 2]), [3, 5])
+isStruct() = Point(1, 2).X == 1 and Point(1, 2).Y == 2
+isMethodOfImportedStruct() = Point(1, 2).Sum() == 3
+isStaticMethod() = Point.Of({X: 3, Y: 4}).Y == 4
+isRenamedStruct() = Box(2, 3).Area() == 6 and Box(2, 3).W == 2
+isRenamedStaticMethod() = Box.Square(3).Area() == 9
+isRenamedAsFunctionValue() = value.Equal(list.Map(w -> Box(w, 1).Area(), [2, 3]), [2, 3])
+isClashSettledByAs() = Rect(2).Side == 2 and Box(2, 5).H == 5
+isOtherPackageToo() = Circle(2).Area() == 12
+isRenamedType() = area(Box(2, 2)) == 4
+isInterfaceType() = measured(Box(1, 5)) == 5 and Total(Box(2, 5)) == 10
+isKindStaysKind() = label("a") == "<a>"
+isPattern() = sum(Point(1, 2)) == 3
+isRenamedPattern() = sum(Box(2, 3)) == 6 and sum(Rect(2)) == 0
+isResultBuilt() = unwrapped(Ok(3)) == 3 and unwrapped(Err(2)) == -2
+isResultOfStd() = result.IsOk(Ok(1)) and result.IsErr(Err(1))
+isTextHole() = "$(Twice(4)) $(Box(1, 2).Area())" == "8 2"
+isAliasAndBraces() = Upper("a") == "A" and str.Lower("B") == "b"
+isNamesNotListedKeepTheirPackage() = figures.Other() == 7 and shapes.First == 1
+
+(* The tree of a source that imports a name is the tree of its qualified form: the import is sugar, and costs nothing
+   past the parser. *)
+before = "use tests/lang/mods/figures\nb = figures.Rect(1, 2)\nmatch b\n  figures.Rect(w, h) -> figures.Twice(w)\nend\nf(r figures.Rect) = \"$$(figures.Twice(r.W))\""
+after = "use tests/lang/mods/figures {Rect as Box, Twice}\nb = Box(1, 2)\nmatch b\n  Box(w, h) -> Twice(w)\nend\nf(r Box) = \"$$(Twice(r.W))\""
+isSameTree() = cesia.SameTree(after, before)!
+isSameTreeOfStd() = cesia.SameTree("use std/text {Upper}\nx = Upper(\"a\")", "use std/text\nx = text.Upper(\"a\")")!
+isSameTreeWhateverTheOrder() = cesia.SameTree("use std/text {Upper, Lower}\nx = 1", "use std/text {Lower, Upper}\nx = 1")!
+isNotSameTreeOnAnotherWord() = not cesia.SameTree(after, str.Replace("Twice(w)", "Twice(h)", before))!
+isNotSameTreeOnAnotherPackage() = not cesia.SameTree("use std/text {Upper}\nx = Upper(1)", "use std/list\nx = list.Upper(1)")!
+
+isDefinitionsGiveImports() = value.Equal(
+  [{Kind: d.Kind, Name: d.Name, Signature: d.Signature} for d in cesia.Definitions("use std/text as t {Upper, Lower as Small}")!],
+  [{Kind: "use", Name: "t", Signature: "std/text"}, {Kind: "import", Name: "Upper", Signature: "std/text.Upper"},
+   {Kind: "import", Name: "Small", Signature: "std/text.Lower"}])
+isDefinitionsPlaceImports() = value.Equal([d.Line for d in cesia.Definitions("use std/text {\n  Upper,\n  Lower as Small}")!], [1, 2, 3])

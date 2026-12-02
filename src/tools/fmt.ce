@@ -336,12 +336,83 @@ defn shaped(src)
   {Lines: out, Even: not lost and value.Len(list.Filter(it == "k" or it == "t", blocks)) == 0}
 end
 
+width = 120   (* the columns a use fills with the names of its braces before it wraps *)
+
+defn braced(whole)
+  (** A use with braces, its lines joined, in the style: the names sorted by the name each imports and written
+      {A, B as C}, on one line, or wrapped at width columns with the lines after it two spaces in; missing for one that fmt
+      leaves as it is, with a comment or a text in it. *)
+  m = regex.Find("^(use [^{]*[^{ ]) *[{]([^}]*)[}] *$", whole)
+  if value.IsMissing(m) or text.Contains("(*", whole) or text.Contains("\"", whole)
+    return missing
+  end
+  names = [regex.Replace("[ \t]+", " ", text.Trim(n)) for n in text.Split(",", m.Groups[2]) if text.Trim(n) != ""]
+  names = list.SortBy(n -> text.Split(" ", n)[1], names)
+  lines = []
+  line = "$(m.Groups[1]) {"
+  for k in 1..value.Len(names)
+    piece = "$(names[k])$(if k < value.Len(names) "," else "}" end)"
+    if k > 1 and value.Len(line) + 1 + value.Len(piece) > width
+      lines = list.Append(line, lines)
+      line = "  $piece"
+    else
+      line = if k == 1 "$line$piece" else "$line $piece" end
+    end
+  end
+  if value.Len(names) == 0
+    line = "$line}"
+  end
+  list.Append(line, lines)
+end
+
+defn withBraces(src)
+  (** Does a line that starts with use hold a brace? Each such line is found by text.ByteFind, which jumps to the next
+      one: a regular expression read each byte of the file, a sixth of the time of fmt on a file of 4,000 lines. *)
+  at = if text.StartsWith("use ", src) 1 else text.ByteFind("\nuse ", 1, src) end
+  while value.IsSome(at)
+    stop = text.ByteFind("\n", at + 1, src)
+    if text.Contains("{", text.ByteSlice(at, if value.IsMissing(stop) text.ByteLength(src) else stop end, src))
+      return true
+    end
+    at = if value.IsMissing(stop) missing else text.ByteFind("\nuse ", stop, src) end
+  end
+  false
+end
+
+defn imports(src)
+  (** The source with each use that names what it imports in the style that braced gives. A line keeps its own line end,
+      \r\n or \n. A source with no such use, most of them, is given back at once: see withBraces. *)
+  if not withBraces(src)
+    return src
+  end
+  lines = scan(src)
+  out = []
+  i = 1
+  while i <= value.Len(lines)
+    j = i
+    start = lines[i]
+    braces = start.In == "code" and start.Open == 0 and text.StartsWith("use ", start.Text) and text.Contains("{", start.Text)
+    while braces and lines[j].Close > 0 and j < value.Len(lines)
+      j += 1
+    end
+    made = if braces braced(text.Join(" ", [trimEnd(lines[k].Text) for k in i..j])) else missing end
+    if value.IsMissing(made)
+      out = list.Concat(out, [lines[k].Text for k in i..j])
+    else
+      cr = if text.EndsWith("\r", lines[j].Text) "\r" else "" end
+      out = list.Concat(out, ["$l$cr" for l in made])
+    end
+    i = j + 1
+  end
+  text.Join("\n", out)
+end
+
 defn formatted(src)
   (** A source in the style, in {Text, Even}: its lines, at most one blank line in a row and none at its start or end, and
-      a line end at its end; Even as shaped gives it. *)
+      a line end at its end; Even as shaped gives it. The names of the braces of a use are sorted and wrapped first. *)
   kept = []
   blank = true
-  shape = shaped(src)
+  shape = shaped(imports(src))
   for line in shape.Lines
     if not (line.Blank and blank)
       kept = list.Append(line, kept)
@@ -371,7 +442,7 @@ defn checked(file, src)
   if not shape.Even
     return result.Err("$file: fmt can't tell where a block of this file ends, so it leaves it as it is. This is a bug of fmt.")
   end
-  if not same.Value or visible(src) != visible(out)
+  if not same.Value or visible(imports(src)) != visible(out)
     return result.Err("$file: fmt would change what this file means, so it leaves it as it is. This is a bug of fmt.")
   end
   result.Ok(out)

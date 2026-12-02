@@ -102,6 +102,199 @@ use std/encode
 encode.hexDigit
 ```
 
+## Les noms un par un
+
+Un use peut lister, entre accolades après son chemin, des noms de son package que le fichier écrit ensuite seuls, sans
+le package ni son point. Voici les shapes (les formes qu'une valeur venue de l'extérieur doit avoir) de [std/check], la
+struct `Date` de [std/date], et `Ok` et `Err` de [std/result], dans un fichier qui lit une facture envoyée de
+l'extérieur :
+
+```cesia
+use std/check {Date as Day, Int, Record, Text}
+use std/date {Date}
+use std/result {Err, Ok}
+
+Invoice = Record({Client: Text(1, 120), Due: Day(), Amount: Int(1, 1000000)})   (** What an invoice from outside holds. *)
+
+defn read(body) Text
+  (** An invoice from outside as a line: who pays, how much and by when, or what is wrong with it. *)
+  match check.Read(Invoice, body)
+    Ok(i) -> "$(i.Client) pays $(i.Amount) by $(date.FormatDate(date.FromUnix(i.Due)))"
+    Err(wrong) -> "refused: $wrong"
+  end
+end
+
+read({Client: " Ada ", Due: "2026-12-31", Amount: 120}) -->
+read({Client: "", Due: "soon", Amount: 120}) -->
+date.Weekday(Date(2026, 12, 31)) -->
+```
+
+Chaque nom des accolades est du [syntax sugar](glossary.md#syntax-sugar) (une écriture plus courte d'une autre) pour
+son nom qualifié, comme `a..b` l'est pour `list.Range(a, b)` : `Record(...)` est `check.Record(...)`, `Ok(i)` est
+`result.Ok(i)`, et `Day()`, importé avec `as`, est `check.Date()`. Le même fichier, écrit avec ses packages :
+
+```text
+use std/check
+use std/date
+use std/result
+
+Invoice = check.Record({Client: check.Text(1, 120), Due: check.Date(), Amount: check.Int(1, 1000000)})
+
+defn read(body) Text
+  match check.Read(Invoice, body)
+    result.Ok(i) -> "$(i.Client) pays $(i.Amount) by $(date.FormatDate(date.FromUnix(i.Due)))"
+    result.Err(wrong) -> "refused: $wrong"
+  end
+end
+```
+
+![Deux colonnes : à gauche, ce que le fichier écrit, use std/check {Date as Day, Int, Record, Text}, puis Record(...), Day() et check.Read(...) ; à droite, ce que Cesia lit, use std/check, puis check.Record(...), check.Date() et check.Read(...), une flèche de chaque ligne vers sa jumelle. En dessous : les vérifications, le compilateur et le JIT reçoivent la colonne de droite, le même programme.](../../book/images/packages-braces-fr.svg)
+
+Quand Cesia lit un fichier, il écrit chaque nom importé sous la forme de son nom qualifié, et rien d'autre ne change :
+les vérifications, le compilateur et le JIT reçoivent le programme de la seconde forme, si bien qu'un nom importé ne
+coûte rien quand le programme tourne. [cesia.SameTree], qui dit si deux sources sont un même programme, le confirme :
+
+```cesia
+use std/cesia
+cesia.SameTree("use std/date {Date}\nd = Date(2026, 12, 31)", "use std/date\nd = date.Date(2026, 12, 31)")! -->
+```
+
+### Ce qu'un nom importé peut être
+
+Tout ce qui est public dans son package, partout où va son nom qualifié : une fonction appelée ou passée comme valeur,
+une valeur, une struct avec ses méthodes statiques, une interface, un pattern (le motif d'un `match`, `Ok(i) ->`
+ci-dessus), un type (`d Date`), le code d'un texte. Les noms que les accolades ne listent pas gardent leur package :
+`check.Read` ci-dessus, et `date.FormatDate`. Un use garde son nom pour le package, `check`, et peut toujours en prendre
+un autre avec `as` avant ses accolades : `use std/text as str {Upper}` donne `Upper` et `str.Lower`.
+
+Dans un type, `Int`, `Float`, `Number`, `Bool`, `Text`, `Array`, `Dict` et `Function` restent les sortes de valeurs,
+même si le fichier importe un `Text` et un `Int` de [std/check] : dans `defn read(body) Text`, `Text` est un texte. Une
+valeur et un type ne se trouvent jamais au même endroit du code, si bien qu'aucun lecteur ne prend l'un pour l'autre.
+
+### Un autre nom avec as
+
+`B as C` importe `B` sous le nom `C`. Deux packages donnent un nom que le fichier veut prendre aux deux, ici `Date`, la
+struct de [std/date] et la shape d'un jour de [std/check] : `as` donne à l'un d'eux un autre nom, et rien n'est choisi
+en silence. Un nom importé avec `as` n'a que son nouveau nom dans le fichier : `Day()` est `check.Date()`, et `Date` est
+`date.Date`.
+
+`as` nomme aussi une chose pour ce qu'elle est dans le fichier : le formulaire de Ceres a une `View`, qui seule se lirait
+comme n'importe quelle vue ; `use src/form {View as Form}` l'appelle un formulaire.
+
+### Une seule écriture par nom
+
+Dans un fichier, un nom s'écrit d'une seule façon. Listé dans les accolades, il s'écrit seul, et sa forme qualifiée est
+refusée au chargement du fichier ; absent des accolades, il s'écrit avec son package. Aucun fichier ne mélange donc
+`Text` et `check.Text` :
+
+```cesia fails
+check.Text(1, 20)
+```
+
+Un nom que le package n'a pas est refusé au use, avec le nom le plus proche qu'il a :
+
+```cesia fails
+use std/json {Parses}
+```
+
+Les autres règles, chacune refusée au chargement du fichier, avec le message que Cesia donne :
+
+| Le fichier | Le message |
+|---|---|
+| `use src/shapes {point}` | `The field or method "point" is private to the package that declares it.` |
+| `use src/shapes {Point as p}` | `An imported name starts with a capital: Point as P, not p.` |
+| `use src/shapes {Point}` et `use src/geo {Point}` | `"Point" already names src/shapes.Point, at line 1.` et `Give one of them another name with as.` |
+| `use src/shapes {Point}`, puis `Point = 3`, ou un paramètre, une fonction, une struct ou un pattern nommé `Point` | `Point is imported from src/shapes at line 1: choose another name here.` |
+| `use src/shapes {Point}` dans un fichier, et `Point = 3` dans un autre fichier de son package | le même message, au `Point` des accolades |
+| `use src/shapes {Point as P}`, puis `Point(1, 2)` | `Name "Point" doesn't exist.` |
+| une ligne de code, puis `use src/shapes {Point}` | `A use that names what it imports comes before the code of the file.` |
+| `use src/shapes {*}` | `Expected a name, found *.` |
+
+Les accolades viennent avant la première ligne de code, comme les imports en Go, en Java et en Haskell : un lecteur
+trouve tous les noms du fichier en haut. Un use sans accolades reste libre de venir plus loin, comme avant.
+
+### Pourquoi pas de {*}
+
+Un use ne peut pas prendre tous les noms de son package. Un nom public ajouté un jour à un package, disons un `Badge`
+dans le `web` de Ceres, rencontrerait le `Badge` d'un fichier qui a tout pris de `web`, et ce fichier, qui se chargeait
+la veille, ne se chargerait plus : un changement qui ne devrait nuire à personne casserait du code qui marche. Les guides
+de style d'autres langages le refusent pour la même raison, et parce qu'un lecteur ne peut pas dire d'où vient un nom :
+les [code review comments](https://go.dev/wiki/CodeReviewComments#import-dot) de Go, la
+[PEP 8](https://peps.python.org/pep-0008/#imports) de Python et le
+[style Java de Google](https://google.github.io/styleguide/javaguide.html#s3.3.1-wildcard-imports).
+
+### Quand importer un nom
+
+- Importez ce que le fichier écrit souvent et ce qui se lit clairement seul : les composants d'une page (`Stack`,
+  `Table`), les structs (`Date`, `Invoice`), les shapes (`Record`, `Text`), `Ok` et `Err`.
+- Gardez le package sur les verbes et les noms courts et génériques : `list.Map`, `io.Print`, `text.Split`,
+  `check.Read`. `Map(f, xs)` seul cacherait que c'est celui des listes.
+
+`cesia check` avertit d'un nom que les accolades listent et que le fichier ne lit jamais. `cesia fmt` trie les noms des
+accolades par le nom que chacun prend à son package, garde chaque `as`, et coupe une liste de plus de 120 colonnes, les
+lignes qui suivent le use décalées de deux espaces ; il ne fait jamais passer un nom des accolades à sa forme qualifiée.
+Dans Cemacs, Tab propose les noms des packages avec leur package et la première ligne de leur documentation, et en
+accepter un l'ajoute aux accolades de son use, ou écrit le use : voir [Éditeurs](editors.md).
+
+### Une page de Ceres, avant et après
+
+La page des factures de l'exemple de Ceres, avant : `web.` 25 fois, `form.` 7 fois.
+
+```text
+use examples/invoices/check
+use src/form
+use src/web
+use std/plot
+
+defn Page(p)
+  clients = web.Live("clients", p)
+  draft = form.New({Client: missing, Due: missing, Amount: missing}, check.Invoice)
+  web.Stack([
+    web.Title("Invoices"),
+    form.View(draft, () -> web.Act("addInvoice", form.Values(draft), p), [
+      form.Choice("Client", clients, c -> c.Id, c -> c.Name),
+      form.Date("Due"),
+      form.Number("Amount"),
+      form.Submit("Add"),
+    ]),
+    web.Table(web.Pages("all", p), [
+      web.Column("Number", i -> i.Number, sort = "Number", width = 120),
+      web.Column("Total", i -> web.Money(i.Total), width = 140),
+    ], height = 330, label = "All invoices"),
+  ])
+end
+```
+
+Après : les composants nommés une fois, en haut ; les verbes et les noms génériques gardent leur package. `form.Number`
+reste, puisqu'un `Number` seul se lit comme la sorte des nombres, et `View` devient `Form` :
+
+```text
+use examples/invoices/check
+use src/form {Choice, Date, Submit, View as Form}
+use src/web {Column, Live, Money, Pages, Stack, Table, Title}
+use std/plot
+
+defn Page(p)
+  clients = Live("clients", p)
+  draft = form.New({Client: missing, Due: missing, Amount: missing}, check.Invoice)
+  Stack([
+    Title("Invoices"),
+    Form(draft, () -> web.Act("addInvoice", form.Values(draft), p), [
+      Choice("Client", clients, c -> c.Id, c -> c.Name),
+      Date("Due"),
+      form.Number("Amount"),
+      Submit("Add"),
+    ]),
+    Table(Pages("all", p), [
+      Column("Number", i -> i.Number, sort = "Number", width = 120),
+      Column("Total", i -> Money(i.Total), width = 140),
+    ], height = 330, label = "All invoices"),
+  ])
+end
+```
+
+Dans une app, la ligne du use nomme la dépendance : `use deps/www-celestial/ceres/src/web {Stack, Table}`, la même règle.
+
 ## cesia.toml
 
 `cesia new shop` crée un projet : un `cesia.toml`, `src/main.ce`, un `.gitignore`, `std/`, une copie des bibliothèques

@@ -1,0 +1,2 @@
+(* No import of every name: a name added to a package would break the files that import it all. *)
+use tests/lang/mods/figures {*}

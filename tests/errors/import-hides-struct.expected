@@ -1,0 +1,4 @@
+import-hides-struct.ce:4:8: Point is imported from tests/lang/mods/figures at line 2: choose another name here.
+  4 | struct Point { A }
+    |        ^
+exit 1

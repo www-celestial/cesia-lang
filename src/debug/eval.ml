@@ -7,17 +7,20 @@ let prompt_path = "<prompt>"
 
 let get v name = Trie.find v (Trie.hash (Text name)) (Text name)
 
-let use_line (alias, path) =
-  if String.equal (Filename.basename path) alias then "use " ^ path ^ "\n" else "use " ^ path ^ " as " ^ alias ^ "\n"
+let use_line (alias, (path, names)) =
+  (if String.equal (Filename.basename path) alias then "use " ^ path else "use " ^ path ^ " as " ^ alias) ^ names ^ "\n"
 
 let parsed path src = Parser.program ~file:path ~nesting:max_int (Lexer.tokens ~file:path ~nesting:max_int src)
 
-(* The uses of a source, as aliases and paths; none when it doesn't parse, as its error comes later. *)
+(* The uses of a source, as aliases, paths and the braces of the names they import, so that code run in a frame writes
+   those names as its file does; none when it doesn't parse, as its error comes later. *)
 let uses_in path src =
+  let names (i : Ast.import) = if String.equal i.local i.orig then i.orig else i.orig ^ " as " ^ i.local in
+  let braces = function [] -> "" | l -> " {" ^ String.concat ", " (List.map names l) ^ "}" in
   match parsed path src with
   | fn ->
     List.filter_map
-      (fun (e : Ast.expr) -> match e.e with Use { upath; ualias } -> Some (ualias, upath) | _ -> None)
+      (fun (e : Ast.expr) -> match e.e with Use { upath; ualias; unamed } -> Some (ualias, (upath, braces unamed)) | _ -> None)
       (Array.to_list (Lazy.force fn.body))
   | exception Pos.Load_error _ -> []
 

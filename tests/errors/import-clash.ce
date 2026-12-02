@@ -1,0 +1,3 @@
+(* Two packages give one name: as settles it, nothing is chosen in silence. *)
+use tests/lang/mods/figures {Rect}
+use tests/lang/mods/shapes {Rect}

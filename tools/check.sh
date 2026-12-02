@@ -5,14 +5,14 @@ cd "$(dirname "$0")/.."
 
 fail() { echo "check: $1" >&2; exit 1; }
 
-# Budget: 28,500 handwritten lines of the core, src/lib, src/bin and src/sys, the ceiling of the owner (raised from 26,000
-# on 2026-11-08, for the speed of maps and loops, from 27,000 on 2026-11-12, for the load of packages, and from 28,000
+# Budget: 28,700 handwritten lines of the core, src/lib, src/bin and src/sys, the ceiling of the owner (raised from 26,000
+# on 2026-11-08, for the speed of maps and loops, from 27,000 on 2026-11-12, for the load of packages, from 28,000
 # on 2026-11-26, for the calls of compiled code to OCaml's natives, a native table of sessions, a native Base64 and a
-# pool of domains for slow calls)
+# pool of domains for slow calls, and from 28,500 on 2026-12-02, for imports by name and annotations)
 # (src/lib/super.ml, src/lib/embedded.ml, src/lib/casefold.ml and src/sys/backend.ml are generated). The plugins the
 # binary loads at their first use, src/jit, src/sqlite, src/testing, src/debug and src/native, are outside it.
 lines=$(cat $(ls src/lib/*.ml src/lib/*.mli src/bin/*.ml src/sys/*.ml src/sys/*.mli src/sys/*.ml.in 2>/dev/null | grep -vE 'src/lib/(super|embedded|casefold)\.ml$|src/sys/backend\.ml$') 2>/dev/null | wc -l)
-[ "$lines" -le 28500 ] || fail "over budget: $lines lines of the core of 28500"
+[ "$lines" -le 28700 ] || fail "over budget: $lines lines of the core of 28700"
 
 # File names are separated with -. OCaml can't: a file name is a module name there.
 if hits=$(find . \( -name '*_*.ce' -o -name '*_*.cen' -o -name '*_*.sh' \) -not -path './_build/*' -not -path './docs/*' 2>/dev/null | grep .); then

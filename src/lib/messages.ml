@@ -415,6 +415,12 @@ let not_installed folder = plain (Printf.sprintf "%s isn't installed: run cesia 
 let use_dep upath =
   plain (Printf.sprintf "%s names no package: a use of deps/ is deps/OWNER/REPO then the path of a folder from its root, as the [deps] of cesia.toml bring it." upath)
 let no_name alias name = plain (Printf.sprintf "Module \"%s\" has no name \"%s\"." alias name)
+let import_missing alias name near = { (no_name alias name) with hint = Option.map (Printf.sprintf "Did you mean %s?") near }
+let import_qualified alias orig local = plain (Printf.sprintf "%s.%s is imported by its use: write %s." alias orig local)
+let import_late = hinted "A use that names what it imports comes before the code of the file." "Move it up, before the first line of code."
+let import_hides local path line = plain (Printf.sprintf "%s is imported from %s at line %d: choose another name here." local path line)
+let import_capital o l = plain (Printf.sprintf "An imported name starts with a capital: %s as %s, not %s." o (String.capitalize_ascii l) l)
+let import_unread local = hinted (Printf.sprintf "%s is imported and never read." local) "Take it out of the braces of its use."
 (* The narrowest permission that would do: the file, the port, the host, the command, the variable or the library asked for. *)
 let exit_code a = plain (Printf.sprintf "sys.Exit takes a code from 0 to 255, not %s." a)
 

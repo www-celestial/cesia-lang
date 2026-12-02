@@ -10,7 +10,7 @@ let store = ref None
 (* The digests of the sources, only once an entry is there to check, or one is written. *)
 type slot = { name : string; kept : store; nesting : int; digests : string list Lazy.t; paths : string list }
 type place = { first : int; count : int; natives : int option; used : int array; package : int -> int array }
-type use = { upath : string; ualias : string; upos : Pos.t; unames : string list }
+type use = { upath : string; ualias : string; upos : Pos.t; unames : string list; uimports : string list }
 
 (* An entry that isn't what it should be: it is not used. *)
 exception Bad
@@ -237,7 +237,7 @@ module Out = struct
     | Destructure (p, v) -> byte o 30; pat o p; expr o v
     | Match { subject; arms } ->
       byte o 31; expr o subject; arr (fun o a -> pat o a.pt; opt expr o a.guard; expr o a.abody) o arms
-    | Use { upath; ualias } -> byte o 32; str o upath; str o ualias
+    | Use { upath; ualias; unamed } -> byte o 32; str o upath; str o ualias; list (fun o i -> str o i.local; str o i.orig; pos o i.ipos) o unamed
     | Interface i -> byte o 33; iface o i
     | Question a -> byte o 34; expr o a
     | Hook h -> byte o 35; str o (Bytes.to_string h.live)
@@ -282,7 +282,7 @@ module Out = struct
       Buffer.add_string o.tail record
     end
 
-  let use o u = str o u.upath; str o u.ualias; pos o u.upos; list str o u.unames
+  let use o u = str o u.upath; str o u.ualias; pos o u.upos; list str o u.unames; list str o u.uimports
 
   (* A hoisted function or an interface is the one of a definition of the file: it is kept as its place in the body, so
      that it stays the same value once read. They come in the order of the body. *)
@@ -478,7 +478,8 @@ module In = struct
       let arm d = let pt = pat d in let guard = opt expr d in let abody = expr d in { pt; guard; abody } in
       let arms = arr arm d in
       Match { subject; arms }
-    | 32 -> let upath = str d in let ualias = str d in Use { upath; ualias }
+    | 32 -> let upath = str d in let ualias = str d in
+      Use { upath; ualias; unamed = list (fun d -> let local = str d in let orig = str d in { local; orig; ipos = pos d; read = true }) d }
     | 33 -> Interface (iface d)
     | 34 -> Question (expr d)
     | 35 -> Hook { live = Bytes.of_string (str d) }
@@ -576,7 +577,8 @@ module In = struct
     let ualias = str d in
     let upos = pos d in
     let unames = list str d in
-    { upath; ualias; upos; unames }
+    let uimports = list str d in
+    { upath; ualias; upos; unames; uimports }
 
   let layout d (fn : func) =
     let cell_names = arr str d in

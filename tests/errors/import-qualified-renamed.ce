@@ -1,0 +1,4 @@
+(* A name imported with as is written with its new name only. *)
+use tests/lang/mods/figures {Rect as Box}
+
+r = figures.Rect(1, 2)

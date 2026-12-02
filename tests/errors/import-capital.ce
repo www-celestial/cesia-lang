@@ -1,0 +1,2 @@
+(* The name an import takes with as is public too: a capital. *)
+use tests/lang/mods/figures {Point as p}

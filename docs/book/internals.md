@@ -1675,7 +1675,9 @@ package of the run loaded that code. Nothing is kept for what the debugger adds 
 the verdicts of `cesia test` read with their own rules, and packages of less than 512 bytes, which parse faster than
 their entry is found and checked. Since the name holds the build, two versions of Cesia used in turn, as an old binary
 kept beside a new one, keep each their own entries; until 2026-11-24 they had the same names, and each run wrote over the
-other's, so every run read its packages from their sources.
+other's, so every run read its packages from their sources. A tool of Cesia, as `cesia fmt`, `cesia check` or
+`cesia lsp`, is kept as a program is, under a name that no folder can have; until 2026-12-02 it was read from its source
+at each run, and `cesia fmt --check` of a small file ran 10.1 million instructions, where it runs 5.7 now.
 
 **What a run checks before it uses an entry**, in this order:
 

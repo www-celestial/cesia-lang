@@ -1,0 +1,30 @@
+A b c 3.0 5.0
+1.0 2.0 2 2.0 3 3 4
+imports.ce
+check: 1
+imports.ce
+fmt: 0
+(* cesia fmt sorts the names a use imports by the name each takes from its package, keeps each as, and wraps a list
+   longer than 120 columns: the lines after the use go two spaces in. *)
+use std/io
+use std/text {Lower as Small, Trim, Upper}
+use std/math {Abs as AbsoluteValue, Ceil as RoundedUp, Floor as RoundedDown, Hypot as Hypotenuse, Round,
+  Sqrt as SquareRoot}
+use std/list as l {Max, Sum}
+
+io.Print(Upper("a"), Small("B"), Trim(" c "), SquareRoot(9), Hypotenuse(3, 4))
+io.Print(RoundedDown(1.5), RoundedUp(1.5), AbsoluteValue(-2), Round(2.4), Sum([1, 2]), Max([1, 3]), l.Min([4, 5]))
+A b c 3.0 5.0
+1.0 2.0 2 2.0 3 3 4
+check again: 0
+one.ce
+two.ce
+check one, two: 1
+one.ce
+two.ce
+use std/text {Lower, Upper}
+(* a *)~
+use std/text {Lower, Upper}~
+~
+x = Lower(Upper("a"))~
+exit 0

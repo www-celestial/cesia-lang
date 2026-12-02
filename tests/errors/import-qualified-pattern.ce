@@ -1,0 +1,7 @@
+(* In a pattern too, an imported name is written alone. *)
+use tests/lang/mods/figures {Point}
+
+x = match Point(1, 2)
+  figures.Point(a, b) -> a
+  else -> 0
+end

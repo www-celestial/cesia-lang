@@ -23,6 +23,8 @@ type p = {
   mutable its : int;  (* the [it] read so far: arguments that read none need no search for one *)
   mutable after_if : int;  (* how the next [expr] takes an [if] after its value: 0 [a if c else b], 1 also a guard, 2 not *)
   mutable guard : (Pos.t * expr) option;  (* the [if c] of [return x if c], read by [expr] *)
+  mutable imports : (string * (string * string * import)) list;  (* use x {B as C}: C to x, its path and the import *)
+  mutable code : bool;  (* a statement other than a use is read at the top of the file *)
 }
 
 let error p pos (m : Messages.t) =
@@ -86,6 +88,13 @@ let name text = { text; b = Unresolved }
 
 (* A name given a value: a variable, a parameter, a function, a struct, an interface, a loop variable or a pattern name. *)
 let bind p text pos = p.bound <- (text, pos) :: p.bound
+
+(* The package and the name that an imported name stands for, marked read: use x {B as C} makes C read x.B. *)
+let imported p n = match List.assoc_opt n p.imports with Some (a, _, i) -> i.read <- true; Some a, i.orig | None -> None, n
+
+(* x.B, where the file imports B of x: one spelling per name and file, the one its braces give. *)
+let qualified p pos a n =
+  List.iter (fun (_, (b, _, i)) -> if String.equal a b && String.equal n i.orig then error p pos (Messages.import_qualified a n i.local)) p.imports
 
 (* A name, or the error that says what was wanted. *)
 let[@inline] word p what = match (cur p).t with NAME n -> advance p; n | _ -> unexpected p what
@@ -320,7 +329,9 @@ and param p what =
 and type_ref p =
   let tpos = (cur p).pos in
   let first = word p "a type" in
-  let tpkg, tname = if (cur p).t == DOT then (advance p; Some first, word p "a type") else None, first in
+  let tpkg, tname =
+    if (cur p).t == DOT then (advance p; let n = word p "a type" in qualified p tpos first n; Some first, n)
+    else if List.mem first Resolve.kinds then None, first else imported p first in
   let topt = (cur p).t == QUESTION in
   if topt then advance p;
   let tbang = (cur p).t == BANG in
@@ -586,6 +597,7 @@ and postfix_after p e =
   | DOT ->
     advance p;
     let n = word p "a field name" in
+    (match e.e with Var { text; _ } -> qualified p e.pos text n | _ -> ());
     postfix_after p (node p t.pos (Field (e, n)))
   | _ -> e
 
@@ -662,10 +674,10 @@ and pattern p =
   let t = cur p in
   match t.t with
   | NAME "_" -> advance p; Pwild
-  | NAME n when p.toks.(p.i + 1).t == LP && not p.toks.(p.i + 1).sp -> advance p; constructor p None n t.pos
+  | NAME n when p.toks.(p.i + 1).t == LP && not p.toks.(p.i + 1).sp -> advance p; let a, o = imported p n in constructor p a o t.pos
   | NAME a when p.toks.(p.i + 1).t == DOT && p.toks.(p.i + 3).t == LP && not p.toks.(p.i + 3).sp ->
     (match p.toks.(p.i + 2).t with
-     | NAME n -> advance p; advance p; advance p; constructor p (Some a) n t.pos
+     | NAME n -> qualified p t.pos a n; advance p; advance p; advance p; constructor p (Some a) n t.pos
      | _ -> unexpected p "a pattern")
   | NAME n -> bind p n t.pos; advance p; Pname (name n)
   | LB ->
@@ -859,7 +871,7 @@ and primary p =
   | TEXT parts -> advance p; text p t.pos parts
   | NAME n ->
     if String.equal n "it" then p.its <- p.its + 1;
-    literal p t (Var (name n))
+    (match imported p n with Some a, o -> literal p t (Field (node p t.pos (Var (name a)), o)) | None, _ -> literal p t (Var (name n)))
   | LP ->
     advance p;
     let e = with_mode p Ignore (fun () -> expr p) in
@@ -980,6 +992,7 @@ and block p stop =
             if (cur p).t == EOF then unexpected p "end";
             let pos = (cur p).pos in
             let s = stmt p in
+            (match s.e with Use _ -> () | _ -> if not p.in_function then p.code <- true);
             (* A file-level definition and a use run nothing: no stop on them. *)
             (match s.e with
              | Fn_def _ when not p.in_function -> ()
@@ -1059,7 +1072,19 @@ and stmt p =
       | NAME "as" -> advance p; word p "a name"
       | _ -> default
     in
-    node p start (Use { upath; ualias })
+    (* use x {B, C as D}: names of x the code writes alone, listed before the code of the file. *)
+    let one p =
+      let ipos = (cur p).pos in
+      let orig = word p "a name" in
+      if not (Lexer.is_public orig) then error p ipos (Messages.private_member orig);
+      let local = match (cur p).t with NAME "as" -> advance p; word p "a name" | _ -> orig in
+      if not (Lexer.is_public local) then error p ipos (Messages.import_capital orig local);
+      let i = { local; orig; ipos; read = false } in
+      p.imports <- (local, (ualias, upath, i)) :: p.imports;
+      i
+    in
+    let unamed = if (cur p).t != LC then [] else (if p.code then error p start Messages.import_late; advance p; with_mode p Ignore (fun () -> comma_list p RC one)) in
+    node p start (Use { upath; ualias; unamed })
   | (LB | LC) when after_close p == ASSIGN ->
     let pt = pattern p in
     let pos = (cur p).pos in
@@ -1094,6 +1119,8 @@ and stmt p =
       else node p pos (Set { root = name n.text; path = Array.of_list steps; value = rhs })
     in
     let update op =
+      (* Point = 3, Point imported: the name written is what hides refuses, not the package it reads as. *)
+      (match p.toks.(p.stmt_at).t with NAME n when List.mem_assoc n p.imports -> bind p n p.toks.(p.stmt_at).pos | _ -> ());
       ignore (path e []);
       let pos = (cur p).pos in
       advance p;
@@ -1113,19 +1140,21 @@ and stmt p =
     | SLASHEQ -> update (Some Div)
     | _ -> e
 
-(* A name the file gives a value to can't be a package it uses: text = "hi" would hide text.Upper. The first one tells. *)
+(* A name the file gives a value to can't be a package it uses, nor a name it imports: text = "hi" would hide text.Upper.
+   The first one tells. *)
 let hides p (body : block) =
   let aliases = Array.fold_left (fun acc (e : expr) -> match e.e with Use { ualias; _ } -> ualias :: acc | _ -> acc) [] body in
   if aliases <> [] then
-    match List.fold_left (fun first (text, pos) -> if List.mem text aliases then Some (text, pos) else first) None p.bound with
+    match List.fold_left (fun first (text, pos) -> if List.mem text aliases || List.mem_assoc text p.imports then Some (text, pos) else first) None p.bound with
     | Some (text, pos) ->
-      let m = Messages.hides_package text in
+      let m = match List.assoc_opt text p.imports with Some (_, path, i) -> Messages.import_hides text path (Pos.line i.ipos) | None -> Messages.hides_package text in
       raise (Pos.Load_error { file = p.file; pos; kind = "name"; text = m.text; hint = m.hint })
     | None -> ()
 
 let program ?(hooks = false) ~file ~nesting toks =
   let p = { toks; file; nesting; hooks; i = 0; depth = 0; mode = Lines; next_id = 0; loop = None; in_function = false;
-            in_index = 0; saw_end = false; stmt_at = 0; bound = []; first = None; its = 0; after_if = 0; guard = None } in
+            in_index = 0; saw_end = false; stmt_at = 0; bound = []; first = None; its = 0; after_if = 0; guard = None;
+            imports = []; code = false } in
   let body = block p (fun t -> t == EOF) in
   hides p body;
   { fname = ""; params = [||]; ret = None; body = Lazy.from_val body; nnodes = p.next_id; fpos = Pos.make 1 1; nvars = 0;

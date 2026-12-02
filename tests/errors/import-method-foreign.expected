@@ -1,0 +1,5 @@
+import-method-foreign.ce:4:1: There is no struct or interface "Point" in this package.
+  4 | (p Point) Double() = 2 * p.X
+    | ^
+  A method belongs to a struct or an interface declared in the same package.
+exit 1

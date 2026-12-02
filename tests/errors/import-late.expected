@@ -1,0 +1,5 @@
+import-late.ce:4:5: A use that names what it imports comes before the code of the file.
+  4 | use tests/lang/mods/figures {Point}
+    |     ^
+  Move it up, before the first line of code.
+exit 1

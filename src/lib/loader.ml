@@ -249,17 +249,20 @@ let home w name =
          || (match own_library p with Some (path, src) -> defines path src name | None -> false))
       homes
 
-(* use a/util and use b/util: the name in the code is their last part, so the second one must not vanish in silence. *)
+(* use a/util and use b/util: the name in the code is their last part, so the second one must not vanish in silence; nor
+   a name of use x {B} that another use gives. *)
 let check_uses path (fn : Ast.func) =
   let seen = Hashtbl.create 8 in
   Array.iter
     (fun (e : Ast.expr) ->
        match e.e with
-       | Use { upath; ualias } ->
-         (match Hashtbl.find_opt seen ualias with
-          | Some (other, at) ->
-            use_error ~file:path ~pos:e.pos ~kind:"name" (Messages.use_same ualias other (Pos.line at))
-          | None -> Hashtbl.add seen ualias (upath, e.pos))
+       | Use { upath; ualias; unamed } ->
+         List.iter
+           (fun (name, what, pos) ->
+              match Hashtbl.find_opt seen name with
+              | Some (other, at) -> use_error ~file:path ~pos ~kind:"name" (Messages.use_same name other (Pos.line at))
+              | None -> Hashtbl.add seen name (what, pos))
+           ((ualias, upath, e.pos) :: List.map (fun (i : Ast.import) -> i.local, upath ^ "." ^ i.orig, i.ipos) unamed)
        | _ -> ())
     (Lazy.force fn.body)
 
@@ -295,11 +298,28 @@ let natives_only w upath names =
   | Some natives when not (List.exists (fun n -> not (List.mem_assoc n natives)) names && has_source w upath) -> Some natives
   | _ -> None
 
-(* Loads what a file uses, in order. [use] returns the module of each use, given the names the file reads from it. Gives the
-   names of the uses with the first module of each package they name, and the module of each use. *)
-let load_uses w ~use uses =
+(* The edit distance of two names: the fewest letters to add, take out or change, a row of the table at a time. *)
+let distance a b =
+  let row = Array.init (String.length b + 1) Fun.id in
+  String.iteri (fun i c -> let diag = ref i in row.(0) <- i + 1;
+    String.iteri (fun j c' -> let up = row.(j + 1) in row.(j + 1) <- min (min up row.(j) + 1) (!diag + Bool.to_int (c <> c')); diag := up) b) a;
+  row.(String.length b)
+
+(* The public name of the package of module [m] nearest to [n], at most two letters apart: Point for Pointe. *)
+let near w m n =
+  let best = ref (3, None) in
+  let look (x, _) = let d = distance n x in if d < fst !best && Lexer.is_public x && Lexer.is_plain_name x then best := (d, Some x) in
+  Array.iter (fun k -> List.iter look w.modules.(k).mnames) w.modules.(m).package;
+  snd !best
+
+(* Loads what a file uses, in order. [use] returns the module of each use, given the names the file reads from it, and
+   each name its braces list must be in the package, else the nearest public one is named. Gives the names of the uses
+   with the first module of each package they name, and the module of each use. *)
+let load_uses w ~path ~use uses =
   let one (u : Cache.use) =
     let m = use ~pos:u.upos ~names:u.unames u.upath in
+    let missing n = use_error ~file:path ~pos:u.upos ~kind:"name" (Messages.import_missing u.ualias n (near w m n)) in
+    if m >= 0 then List.iter (fun n -> if in_package w m n = None then missing n) u.uimports;
     (* A check goes on past a use that failed: every name of it passes, so that one error says it. *)
     if m < 0 then ((u.ualias, fun _ -> Some Ast.Unresolved), 0), m else ((u.ualias, in_package w m), w.modules.(m).host), m
   in
@@ -319,11 +339,13 @@ let parse ?(rewrite = ignore) ?file w ~hooks ~path ~src ~use =
     List.filter_map
       (fun (e : Ast.expr) ->
          match e.e with
-         | Use { upath; ualias } -> Some { Cache.upath; ualias; upos = e.pos; unames = names ualias }
+         | Use { upath; ualias; unamed } ->
+           let uimports = List.map (fun i -> i.Ast.orig) unamed in
+           Some { Cache.upath; ualias; upos = e.pos; unames = uimports @ names ualias; uimports }
          | _ -> None)
       (Array.to_list (Lazy.force fn.body))
   in
-  file, fn, uses, load_uses w ~use uses
+  file, fn, uses, load_uses w ~path ~use uses
 
 (* The methods of a package are looked for by a value, which knows its struct and not the cells. The struct can be in another
    file than its method: they meet at the host. *)
@@ -390,6 +412,11 @@ let resolve_files ?report ?log ?outer w ~lookup ~first ~old parsed =
       Array.of_list (List.rev !names)
     in
     let keeps = List.mapi keep_of parsed in
+    (* A name a file of the package imports can't be one that another of its files defines. *)
+    let clash path (e : Ast.expr) = match e.e with
+      | Use u -> List.iter (fun (i : Ast.import) -> if Hashtbl.mem seen i.local then use_error ~file:path ~pos:i.ipos ~kind:"name" (Messages.import_hides i.local u.upath (Pos.line i.ipos))) u.unamed
+      | _ -> () in
+    List.iter (fun (path, _, (fn : Ast.func), _) -> Array.iter (clash path) (Lazy.force fn.body)) parsed;
     let look name =
       match Hashtbl.find_opt seen name with
       | Some b -> Some b
@@ -435,7 +462,7 @@ let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?out
            (fun i (path, src) ->
               let file = register_file w path src in
               let uses = (Cache.uses saved).(i) in
-              file, uses, load_uses w ~use:(use_of path) uses)
+              file, uses, load_uses w ~path ~use:(use_of path) uses)
            sources)
     | _ -> None
   in
@@ -1082,7 +1109,8 @@ let run_tool w name args =
         | Some src -> src
         | None -> use_error ~file:path ~pos ~kind:"name" (Messages.use_missing path)
       in
-      let ((_, m, _, _) as prepared) = prepare ctx ~path ~src ~lookup:(lookup w) in
+      (* Kept in the cache of loaded packages as a program is, under a key that no path can be. *)
+      let ((_, m, _, _) as prepared) = prepare ~key:(tool_root ^ "/" ^ name) ctx ~path ~src ~lookup:(lookup w) in
       run_prepared ctx prepared;
       match List.assoc_opt "Main" w.modules.(m).mnames with
       | None -> use_error ~file:path ~pos ~kind:"name" Messages.no_main

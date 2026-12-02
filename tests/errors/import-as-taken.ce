@@ -1,0 +1,2 @@
+(* as can't give a name the file already has from an import. *)
+use tests/lang/mods/figures {Point, Rect as Point}

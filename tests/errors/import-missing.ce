@@ -1,0 +1,2 @@
+(* A name the package lacks is refused at its use, with the nearest name it has. *)
+use tests/lang/mods/figures {Pointe}

@@ -704,8 +704,8 @@ let definitions ctx (a : t array) =
       toks;
     let es = entries src in
     let item (e : Ast.expr) =
-      let line = Pos.line e.pos in
-      let found ?signature kind owner name =
+      let found ?signature ?(at = e.pos) kind owner name =
+        let line = Pos.line at in
         let key = match owner with Some o -> o ^ "." ^ name | None -> name in
         let doc = List.find_opt (fun d -> String.equal d.name key && d.line = line) es in
         (* The first token of the name on the line where the definition starts: Area in (r Rect) Area. *)
@@ -713,7 +713,7 @@ let definitions ctx (a : t array) =
         let signature = match signature, doc with Some s, _ -> s | None, Some d -> d.signature | None, None -> "" in
         Trie.record definition_keys
           [| Text name; (match owner with Some o -> Text o | None -> Missing); Text kind; Int line;
-             Int (if column = max_int then Pos.col e.pos else column); Text signature;
+             Int (if column = max_int then Pos.col at else column); Text signature;
              Text (match doc with Some d -> d.text | None -> "") |]
       in
       match e.e with
@@ -732,8 +732,9 @@ let definitions ctx (a : t array) =
         in
         List.rev (names [] pt)
       | Interface i -> [ found "interface" None i.iname ]
-      (* A use: the name the code gives the package, its path as its signature. *)
-      | Use { upath; ualias } -> [ found ~signature:upath "use" None ualias ]
+      (* A use: the name the code gives the package, its path as its signature; each import, its package's path and name. *)
+      | Use { upath; ualias; unamed } ->
+        found ~signature:upath "use" None ualias :: List.map (fun i -> found ~signature:(upath ^ "." ^ i.Ast.orig) ~at:i.ipos "import" None i.local) unamed
       | _ -> []
     in
     Value.ok w (Arrays.list (Array.of_list (List.concat_map item (Array.to_list (Lazy.force fn.body)))))
