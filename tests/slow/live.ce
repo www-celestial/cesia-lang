@@ -106,10 +106,10 @@ defn watch(join, s)
   ch
 end
 
-defn serve(screen, actions = {})
-  (** The base URL of an app of live screens at /live, on a free port. *)
+defn serve(screen, actions = {}, failed = missing)
+  (** The base URL of an app of live screens at /live, on a free port; failed told of an action's panic. *)
   l = net.Listen(0)?
-  fiber.Spawn(() -> http.Serve(http.App() then live.Route("/live", screen, actions = actions), listener = l))
+  fiber.Spawn(() -> http.Serve(http.App() then live.Route("/live", screen, actions = actions, failed = failed), listener = l))
   result.Ok("127.0.0.1:$(net.Port(l))")
 end
 
@@ -333,6 +333,22 @@ defn isActionReplied()
   value.Equal([m.Ack for m in got], [1, 2, 3, 4, 5, 6]) and got[1].Ok == 7 and got[2].Ok == 42 and got[3].Ok == "plain" and
     got[4].Err.Code == "conflict" and got[5].Err.Message == "The action Boom failed." and
     got[6].Err.Message == "This screen has no action Nothing."
+end
+
+defn isActionPanicTold()
+  (** An action that stops on a bug is told to failed, its name, its kind, its file and the screen's request; the page
+      gets the same reply as without it, and the next action runs. *)
+  told = fiber.Channel()
+  app = serve(s -> [], actions = {Boom: (s, a) -> a.Missing.Field, Add: (s, a) -> a.X + 1},
+    failed = (name, e, s) -> fiber.Send({Name: name, Kind: e.Kind, File: e.File, Path: s.Request.Path}, told))?
+  c = open(app)?
+  act(c, 1, "Boom", {})
+  act(c, 2, "Add", {X: 1})
+  got = acks(c, 2)
+  websocket.Close(c)
+  t = fiber.Receive(told, timeout = 5)
+  got[1].Err.Message == "The action Boom failed." and got[2].Ok == 2 and result.IsOk(t) and t.Value.Name == "Boom" and t.Value.Kind == "index" and
+    text.EndsWith("live.ce", t.Value.File) and t.Value.Path == "/live"
 end
 
 defn isScreenOfTheRequest()

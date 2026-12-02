@@ -137,6 +137,10 @@
   `Err` it gives closes the connection and is Fetch's. A program that asks an address it was given checks the very
   address a name was found at, with no second lookup (against server-side request forgery and DNS rebinding).
 - `tls.Client` takes `ca`, the path of a PEM file of the authorities to trust instead of the system's, as a company's own.
+- `http.Serve` and `std/http3` take `failed(error, request)`, told of a handler that stopped on a bug (its Err
+  `{Message, Kind, File, Line}`) and giving the answer, in a fiber of its own within a second (`http.Caught`); `live.Route`
+  takes `failed(name, error, s)` for an action. A server writes the bug where it keeps its errors and answers its own
+  500; without it, or when it fails itself, the plain 500 as before (`tests/net/http-caught.ce`, `tests/slow/live.ce`).
 
 ### Cryptography
 

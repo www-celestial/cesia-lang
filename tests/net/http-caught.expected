@@ -1,0 +1,28 @@
+http-caught.ce:19:8: broken
+  19 |     bug.Panic("broken")
+     |        ^
+  in handle (http-caught.ce:19)
+  called from dispatch (std/http.ce:N)
+  called from <anonymous> (std/http.ce:N)
+  called from <anonymous> (std/http.ce:N)
+  called from answer (std/http.ce:N)
+Ok("HTTP/1.1 500 Internal Server Error | we know: broken")
+user http-caught.ce 19 /boom: broken
+http-caught.ce:21:7: This dictionary has no key: the text "Missing".
+  21 |     {}.Missing
+     |       ^
+  in handle (http-caught.ce:21)
+  called from dispatch (std/http.ce:N)
+  called from <anonymous> (std/http.ce:N)
+  called from <anonymous> (std/http.ce:N)
+  called from answer (std/http.ce:N)
+http-caught.ce:29:8: the hook too
+  29 |     bug.Panic("the hook too")
+     |        ^
+  in failed (http-caught.ce:29)
+  called from <anonymous> (std/http.ce:N)
+  called from Caught (std/http.ce:N)
+Ok("HTTP/1.1 500 Internal Server Error | Internal Server Error")
+index http-caught.ce 21 /key: This dictionary has no key: the text "Missing".
+Ok("HTTP/1.1 200 OK | fine")
+exit 0

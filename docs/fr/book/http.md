@@ -326,6 +326,35 @@ minimale répondait à 57 000 à 60 000 requêtes par seconde sans eux, 44 000 �
 scrape (la lecture des compteurs par Prometheus) lit les comptes du worker qui lui répond ; leurs lignes de log ne se
 coupent pas les unes les autres.
 
+### Un handler qui s'arrête sur un bug
+
+Un handler (la fonction qui répond à une route) qui s'arrête sur un bug, comme une clé absente d'un dictionnaire ou un
+champ lu sur `missing`, n'arrête que sa propre fiber : le serveur répond `500 Internal Server Error` et continue.
+`failed`, donné à [http.Serve], en est prévenu : `failed(error, request)` reçoit l'erreur de la fiber,
+`{Message, Kind, File, Line}`, et la requête, et donne la réponse. Un serveur écrit le bug là où il garde ses erreurs
+(son log, un suivi des erreurs comme les issues de Centauri) et répond son propre 500, avec le numéro de la requête à
+citer. Il tourne dans une fiber à lui et dispose d'une seconde : un `failed` qui s'arrête lui-même sur un bug, ne donne
+pas de réponse ou prend plus longtemps laisse le 500 simple, comme sans lui. [http.Caught] est ce qui l'appelle :
+
+```cesia
+use std/http
+told = (e, r) -> http.Plain("Sorry, we were told: $(e.File) line $(e.Line).", status = 500)
+http.Caught(told, {Message: "boom", Kind: "bug", File: "shop.ce", Line: 3}, {Path: "/stock"}).Body --> "Sorry, we were told: shop.ce line 3."
+http.Caught(missing, {Message: "boom"}, {}).Status --> 500
+```
+
+```cesia norun
+use std/log
+http.Serve(shop, failed = defn (e, r)
+  log.Error("a bug", {Path: r.Path, Error: e.Message, File: e.File, Line: e.Line})
+  http.Plain("Something went wrong on our side.", status = 500)
+end)
+```
+
+[std/http3] prend le même `failed`, et `live.Route` de [std/live] le sien, `failed(name, error, s)`, pour une action
+qui s'arrête sur un bug ([Les actions](#les-actions)). Tant qu'aucun handler n'échoue, il ne coûte rien : une valeur
+portée dans les options du serveur.
+
 ### OpenTelemetry
 
 [std/otel] envoie ce que fait un serveur à un *collector* d'[OpenTelemetry](https://opentelemetry.io/) (le programme
@@ -769,8 +798,9 @@ chaque changement qu'elle a manqué, et la mémoire d'un écran ne grandit jamai
 `actions` associe des noms à des fonctions `(s, args)`, `args` étant les valeurs que la page a envoyées. La valeur d'une
 action revient à la page comme sa réponse : la valeur d'un `Ok`, ou toute valeur qui n'est pas un `Err`, confirme
 l'action, et un `Err` l'annule. Les actions d'une page tournent l'une après l'autre, dans l'ordre où elle les a
-demandées, chacune dans une fiber à elle : une panic dans l'une est écrite dans [std/log], et la page apprend seulement
-que l'action a échoué. Une action que l'écran n'a pas, une page qui envoie autre chose que ce qu'envoie `live.js`, sont
+demandées, chacune dans une fiber à elle : une panic dans l'une est écrite dans [std/log], donnée à
+`failed(name, error, s)` quand `live.Route` en a un (comme celle d'un handler, [Un handler qui s'arrête sur un
+bug](#un-handler-qui-sarrête-sur-un-bug)), et la page apprend seulement que l'action a échoué. Une action que l'écran n'a pas, une page qui envoie autre chose que ce qu'envoie `live.js`, sont
 refusées. Les valeurs qu'envoie une page viennent de la page, et rien ne garantit ce qu'elles contiennent : une action
 les vérifie, comme une route vérifie un formulaire.
 
