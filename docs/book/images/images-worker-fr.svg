@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" font-family="sans-serif" font-size="13">
+<title>Votre programme envoie les octets d’une image par une mémoire partagée et ses étapes par un pipe à cesia image-worker, un processus derrière seccomp, Landlock et des limites, qui répond Ok ou Err</title>
+  <rect width="760" height="300" fill="#ffffff"/>
+  <rect x="20" y="40" width="210" height="220" rx="8" fill="#eef3fb" stroke="#3366cc"/>
+  <text x="125" y="64" text-anchor="middle" font-weight="bold" fill="#1d3f80">votre programme</text>
+  <text x="36" y="94" fill="#222">image.Read(bytes)</text>
+  <text x="36" y="114" fill="#222">  then Resize(width = 400)</text>
+  <text x="36" y="134" fill="#222">  then Encode("webp")</text>
+  <text x="36" y="168" fill="#555">rien de décodé encore :</text>
+  <text x="36" y="186" fill="#555">une liste d’étapes, un programme</text>
+  <text x="36" y="220" fill="#555">sa fiber attend ; les</text>
+  <text x="36" y="238" fill="#555">autres continuent</text>
+  <rect x="285" y="40" width="170" height="90" rx="8" fill="#fbf6e9" stroke="#b8860b"/>
+  <text x="370" y="64" text-anchor="middle" font-weight="bold" fill="#7a5800">mémoire partagée</text>
+  <text x="370" y="88" text-anchor="middle" fill="#333">les octets du fichier,</text>
+  <text x="370" y="106" text-anchor="middle" fill="#333">ceux du nouveau en retour :</text>
+  <text x="370" y="124" text-anchor="middle" fill="#333">une copie dans chaque sens</text>
+  <rect x="285" y="170" width="170" height="90" rx="8" fill="#f5f5f5" stroke="#777"/>
+  <text x="370" y="194" text-anchor="middle" font-weight="bold" fill="#333">un pipe</text>
+  <text x="370" y="218" text-anchor="middle" fill="#333">le programme, puis</text>
+  <text x="370" y="236" text-anchor="middle" fill="#333">la réponse : Ok ou Err</text>
+  <rect x="505" y="20" width="235" height="260" rx="10" fill="#fdecec" stroke="#c0392b" stroke-width="3" stroke-dasharray="8 4"/>
+  <text x="622" y="44" text-anchor="middle" font-weight="bold" fill="#962d22">cesia image-worker</text>
+  <rect x="525" y="60" width="195" height="56" rx="6" fill="#ffffff" stroke="#c0392b"/>
+  <text x="622" y="84" text-anchor="middle" fill="#222">libvips : décodeurs,</text>
+  <text x="622" y="102" text-anchor="middle" fill="#222">étapes, encodeurs</text>
+  <text x="525" y="140" fill="#962d22">murs :</text>
+  <text x="525" y="160" fill="#333">· seccomp : ni socket, ni exec,</text>
+  <text x="525" y="178" fill="#333">  ni processus, ni signal dehors</text>
+  <text x="525" y="196" fill="#333">· Landlock : les polices, en lecture</text>
+  <text x="525" y="214" fill="#333">· limites : mémoire, temps, pixels</text>
+  <text x="525" y="232" fill="#333">· pas de core dump, illisible</text>
+  <text x="525" y="258" fill="#962d22">un crash le finit, pas votre programme</text>
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+  <line x1="230" y1="85" x2="282" y2="85" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="455" y1="85" x2="522" y2="85" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="230" y1="215" x2="282" y2="215" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="455" y1="215" x2="502" y2="215" stroke="#444" stroke-width="2" marker-end="url(#a)"/>
+</svg>

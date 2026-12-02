@@ -83,6 +83,13 @@ un statement, [sqlite3.Script] plusieurs, [sqlite3.Close] ferme un curseur, une 
 [sqlite3.Version] dit la version de SQLite. Un programme utilise [std/sql], qui vérifie ce que ces fonctions lui
 laissent ; un outil qui a besoin des curseurs eux-mêmes utilise celles-ci.
 
+## std/vips : le moteur de std/image
+
+[std/vips] est le côté OCaml de [std/image] : [vips.Sniff] dit le format d'octets d'après leurs premiers, [vips.Run]
+envoie un programme d'étapes et ses sources à un worker (un processus à part qui fait le travail) et donne sa réponse,
+[vips.Setup] règle les workers et les limites, et [vips.Stats] les décrit. Un programme utilise [std/image], qui vérifie
+chaque argument et écrit les programmes ; celles-ci en sont le fil.
+
 ## std/debug : le moteur d'un debugger
 
 [std/debug] donne à un debugger passé à `cesia run --debugger` ses breakpoints (les lignes où le programme doit

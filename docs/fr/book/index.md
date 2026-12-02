@@ -87,6 +87,8 @@ construction : le livre ne peut donc pas s'écarter du langage.
 34. [Comment Cesia fonctionne](internals.md) : le lexer, le parser, les closures, les valeurs en mémoire, le hash trie des
     maps, le JIT, les fibers et leur scheduler, les channels, le serveur sur tous les cœurs, le garbage collector et le
     démarrage, avec leurs chiffres.
+35. [Images](images.md) : des photos et des dessins lus, réduits, recadrés, tournés, marqués et écrits dans les formats
+    du web, sans leur lieu sauf si on le garde, par libvips dans un worker qu'un fichier hostile ne peut pas quitter.
 
 Annexes, pour chercher quelque chose :
 
@@ -96,7 +98,7 @@ Annexes, pour chercher quelque chose :
 - [cesia.toml](toml.md) : chaque table et chaque clé du fichier d'un projet.
 - [Variables d'environnement](env.md) : celles que Cesia lit.
 - [Messages d'erreur](messages.md) : chaque message que Cesia peut afficher, d'où il vient, et quoi faire.
-- [Modules pour les outils](tools.md) : std/cesia, std/syntax, std/columns, std/sqlite3 et std/debug, avec lesquels les
+- [Modules pour les outils](tools.md) : std/cesia, std/syntax, std/columns, std/sqlite3, std/vips et std/debug, avec lesquels les
   propres outils de Cesia sont écrits.
 - [Mots](glossary.md) : les noms des idées de ce livre, tels que les programmeurs les disent, chacun avec son chapitre.
 - [Références](references.md) : les articles, les standards et les livres que Cesia suit, chacun avec ce qu'il en a pris.

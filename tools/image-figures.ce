@@ -1,4 +1,5 @@
-(* The figures of the chapter Images, drawn by std/image itself into docs/book/images: a scene made of pixels, the four
+(* The figures of the chapter Images, drawn by std/image itself into docs/book/images (NAME-fr for the French page
+   where a figure says something in words): a scene made of pixels, the four
    fits of Resize, the crops, a watermark, the placeholders of a page that loads, and an animation. Each figure is what
    the chapter's code gives, run here: a figure can't show what std/image doesn't do. Run from the root of the project:
      cesia run --allow write=docs/book/images tools/image-figures.ce *)
@@ -88,6 +89,7 @@ lqip = image.Read(image.Encode("webp", tiny, quality = 40)!)!
 shown = image.Blur(6, image.Resize(lqip, width = 200, enlarge = true, kernel = "linear"))
 io.Print("placeholder: $(text.ByteLength(image.Encode("webp", tiny, quality = 40)!)) bytes, BlurHash $(image.BlurHash(scene)!)")
 image.Save("$out/images-placeholder.png", row([tile(shown, "16 pixels, made large"), tile(image.Resize(scene, width = 200), "the photo")]))!
+image.Save("$out/images-placeholder-fr.png", row([tile(shown, "16 pixels, agrandis"), tile(image.Resize(scene, width = 200), "la photo")]))!
 
 (* An animation: the evening falling on the lake, eight frames a quarter of a second each. *)
 small = image.Resize(scene, width = 240)
