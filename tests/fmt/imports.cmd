@@ -13,3 +13,12 @@ cat imports.ce
 cesia run imports.ce
 cesia fmt --check imports.ce
 echo "check again: $?"
+# A use with braces on the first line of a file with no line end at its end, and one after a comment, its lines ended by
+# \r\n: fmt finds each, sorts its braces and keeps the line ends.
+printf 'use std/text {Upper, Lower}' > one.ce
+printf '(* a *)\r\nuse std/text {Upper, Lower}\r\n\r\nx = Lower(Upper("a"))\r\n' > two.ce
+cesia fmt --check one.ce two.ce
+echo "check one, two: $?"
+cesia fmt one.ce two.ce
+cat one.ce
+tr '\r' '~' < two.ce

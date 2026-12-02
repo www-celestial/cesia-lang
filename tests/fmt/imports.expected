@@ -17,4 +17,14 @@ io.Print(RoundedDown(1.5), RoundedUp(1.5), AbsoluteValue(-2), Round(2.4), Sum([1
 A b c 3.0 5.0
 1.0 2.0 2 2.0 3 3 4
 check again: 0
+one.ce
+two.ce
+check one, two: 1
+one.ce
+two.ce
+use std/text {Lower, Upper}
+(* a *)~
+use std/text {Lower, Upper}~
+~
+x = Lower(Upper("a"))~
 exit 0
