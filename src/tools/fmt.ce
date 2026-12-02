@@ -367,7 +367,10 @@ end
 
 defn imports(src)
   (** The source with each use that names what it imports in the style that braced gives. A line keeps its own line end,
-      \r\n or \n. *)
+      \r\n or \n. A source with no such use, most of them, is given back at once, read by one regular expression. *)
+  if not regex.Test("(^|\n)use [^\n]*[{]", src)
+    return src
+  end
   lines = scan(src)
   out = []
   i = 1
