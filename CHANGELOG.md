@@ -111,6 +111,9 @@
   the names of the braces by the name each takes from its package, keeps each `as`, and wraps them at 120 columns;
   `cesia.Definitions` gives each import, `Kind: "import"`, which Cemacs's completion reads. Every `use x` and
   `use x as y` reads and runs as before. The chapter Packages tells it in « Names one by one », in English and in French.
+  Measured, the time of the processor of the whole run, medians of 11 rounds of 21, 15 and 11 runs, before and now: a
+  hello 2.42 and 2.47 ms, the load of the invoices app of Centauri 46.9 and 47.6 ms, a file of 6,000 calls to 30 names of
+  a package 3.63 ms written in full before, 3.61 ms in full now and 3.61 ms imported: the same within their intervals.
 - An `if` with nothing before its `else` is an error when the file loads, which says to write the value in parentheses or
   on a line of its own: a value that starts with a minus sign right after the condition was read as part of it, so that
   `if x < 0 -1 else 0 end` meant `if x < 0 - 1 (nothing) else 0 end`, and gave `missing` where -1 was meant, with no
