@@ -5,8 +5,12 @@ let () = Value.reserve := Runtime.reserve
 
 let loaded = ref 0
 
+(* The length of a source, of a file of std/ from the binary's table: reading it would map the binary's pages around it
+   into the process. *)
+let size src = match Embedded.length src with Some n -> n | None -> String.length src
+
 let register_file w path src =
-  loaded := !loaded + String.length src;
+  loaded := !loaded + size src;
   if !loaded > 32768 then Runtime.grow_young ();
   Vec.push w.files (path, src)
 
@@ -449,7 +453,7 @@ let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?out
   let slot =
     match key with
     | Some key when (not hooks) && host = None && report = None && rewrite = None ->
-      Cache.slot ~key ~nesting:w.limits.nesting ~fixed:Embedded.holds sources
+      Cache.slot ~key ~nesting:w.limits.nesting ~fixed:Embedded.length sources
     | _ -> None
   in
   let saved = Option.bind slot Cache.read in

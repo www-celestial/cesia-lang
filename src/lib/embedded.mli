@@ -7,8 +7,10 @@ val names : string list
 (** [file name]: the source of std/[name].ce. *)
 val file : string -> string option
 
-(** Whether [src] is one of the files of std/ itself, the very string [file] gives. *)
-val holds : string -> bool
+(** [length src]: when [src] is one of the files of std/ itself, the very string [file] gives, its length, read from a
+    table: the file is not read (reading it would map the pages of the binary around it into the process). [None] for
+    any other string. *)
+val length : string -> int option
 
 (** The tools, which the binary runs for [cesia pkg] and [cesia upgrade], and [--debugger debugger]: never a library. Their
     names, without extension. *)

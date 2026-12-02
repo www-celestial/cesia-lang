@@ -15,12 +15,14 @@ type use = { upath : string; ualias : string; upos : Pos.t; unames : string list
 (* An entry that isn't what it should be: it is not used. *)
 exception Bad
 
-(* A source of the binary itself changes only with the build: it needs no digest. The name of an entry holds the build,
-   so that two versions of Cesia used in turn keep each its own entry instead of writing over the other's at each run. *)
+(* A source of the binary itself changes only with the build: it needs no digest, and its length comes from a table, as
+   reading it would bring the binary's pages around it into the process. The name of an entry holds the build, so that
+   two versions of Cesia used in turn keep each its own entry instead of writing over the other's at each run. *)
 let slot ~key ~nesting ~fixed sources =
+  let size (_, s) = match fixed s with Some k -> k | None -> String.length s in
   match !store with
-  | Some kept when List.fold_left (fun n (_, s) -> n + String.length s) 0 sources >= least ->
-    let digest (_, src) = if fixed src then "" else Digest.BLAKE128.string src in
+  | Some kept when List.fold_left (fun n src -> n + size src) 0 sources >= least ->
+    let digest (_, src) = if Option.is_some (fixed src) then "" else Digest.BLAKE128.string src in
     let name = Digest.BLAKE128.to_hex (Digest.BLAKE128.string (kept.build ^ "\000" ^ key)) in
     Some { name; kept; nesting; digests = lazy (List.map digest sources); paths = List.map fst sources }
   | _ -> None

@@ -446,6 +446,12 @@
   `cesia fmt --check` of a small file runs 5.7 million instructions instead of 10.1, and takes 3.56 ms of the processor
   instead of 4.58 (medians of 21 rounds, p < 0.001); Cemacs runs it at each save of a file of Cesia, and `cesia check`
   after each pause.
+- A program holds in memory only the files of `std/` that it reads. The length of each, which the cache and the rule of
+  the young heap ask at every start, comes from a table built with the binary: reading it read the file's first and
+  last words, and the kernel then mapped the binary's pages around each (64 KB or more) into the process. A small
+  program that uses `std/http` held 596 KB of the binary's files of `std/`, cached and never read, now 136 KB;
+  Centauri's invoices example, at its first ready answer, holds 236 KB less of the binary. A longer file of `std/`
+  costs nothing to a program that doesn't read it.
 - A pool of domains for the slow calls of C (`c.Fn(..., slow = true)`, as `crypto.HashPassword` and `CheckPassword`) and
   for the names that `net.Connect` looks up: in a burst, each call starting less than 2 ms after the end of the last, as
   a loop or a line of sign-ins, the domain of a call waits for the next, so 5,000 slow calls in a row cost 13 µs a call [10, 17] instead of 104 [97, 214], and no

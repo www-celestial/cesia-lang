@@ -17,8 +17,9 @@ val store : store option ref
 type slot
 
 (** The slot of a package, from its key in the loaded packages and its sources, or [None] when it isn't cached: no build,
-    no cache folder, or sources too small to be worth it. A [fixed] source is a text of the binary itself. *)
-val slot : key:string -> nesting:int -> fixed:(string -> bool) -> (string * string) list -> slot option
+    no cache folder, or sources too small to be worth it. [fixed src] is the length of a text of the binary itself,
+    which is not read, and [None] for another source. *)
+val slot : key:string -> nesting:int -> fixed:(string -> int option) -> (string * string) list -> slot option
 
 (** The place of a package among the modules: a binding is kept relative to it, as the modules have other numbers in
     another run. [used] is the module of each use of its files, in order; [package] the modules of a module's package. *)

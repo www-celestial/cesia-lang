@@ -21,10 +21,14 @@ let () =
     ((Gc.quick_stat ()).minor_collections = before && Array.length toks > 2000);
   (match Embedded.file "list", Embedded.file "list" with
    | Some a, Some b ->
-     check "a file of std/ is the same string at every call" (a == b && Embedded.holds a);
-     check "a copy of a file of std/ is not held" (not (Embedded.holds (Bytes.to_string (Bytes.of_string a))))
+     check "a file of std/ is the same string at every call" (a == b && Embedded.length a = Some (String.length a));
+     check "a copy of a file of std/ is not held" (Embedded.length (Bytes.to_string (Bytes.of_string a)) = None)
    | _ -> check "std/list is embedded" false);
   check "every name of std/ has its file" (List.for_all (fun n -> Embedded.file n <> None) Embedded.names);
+  check "the table gives the length of every file of std/"
+    (List.for_all
+       (fun n -> match Embedded.file n with Some s -> Embedded.length s = Some (String.length s) | None -> false)
+       Embedded.names);
   check "every tool has its file" (List.for_all (fun n -> Embedded.tool n <> None) Embedded.tools);
   check "a name not embedded has no file"
     (Embedded.file "nope" = None && Embedded.file "" = None && Embedded.tool "list" = None && Embedded.asset "repl" = None);
