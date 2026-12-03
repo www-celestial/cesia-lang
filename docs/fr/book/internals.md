@@ -1712,7 +1712,7 @@ modèle *pre-fork* des serveurs comme nginx, où les processus qui servent sont 
    vérifie, est sur une ligne que seuls un Forget ou un Empty écrivent : un verrou pris par un worker ne prend pas aux
    autres la ligne qu'ils lisent (le *false sharing*, un faux partage), et la vérification est une simple lecture, une
    nanoseconde. Les valeurs d'un anneau y vont en octets, une étiquette et la valeur, pas en textes JSON : une ligne du
-   journal de Centauri prend 0,2 us, pas 2,4.
+   journal de Centauri prend 0,24 us, pas 2,4.
 5. Un worker qui se termine est relancé ; celui qui se termine moins d'une seconde après son lancement attend d'abord,
    0,1 s, puis deux fois plus longtemps à chaque fois, jusqu'à 30 s, donc un worker qui ne peut pas démarrer ne tourne
    pas en boucle.

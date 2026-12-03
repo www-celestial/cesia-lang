@@ -34,7 +34,11 @@ let h_lock = 1 and h_next = 2 and h_columns = 3 and h_seed = 4 and directory = 8
 type floats = (float, float64_elt, c_layout) Array1.t
 type longs = (int64, int64_elt, c_layout) Array1.t
 
-type t = { w : words; b : bytes; f : floats; l : longs; columns : int; column : int; pid : int; seed : int; out : Bytes.t }
+type t = {
+  w : words; b : bytes; f : floats; l : longs; columns : int; column : int; pid : int; seed : int;
+  out : Bytes.t;  (* a value of a ring, written here before its entry *)
+  keys : Bytes.t; mutable keys_of : Types.t array; mutable keys_n : int; mutable keys_len : int;  (* the keys of the last map pushed *)
+}
 
 let map fd = Unix.map_file fd Int C_layout true [| size_words |] |> array1_of_genarray
 let bytes_of fd = Unix.map_file fd Char C_layout true [| size_words * 8 |] |> array1_of_genarray
@@ -288,10 +292,10 @@ let ring_entry = 128
 let ring_bytes = 8 * (ring_entry - 2)
 
 (* A value in a shared ring: a byte, its tag, then: missing 0, true 1, false 2; an integer 3 or a float 4, 8 bytes; a
-   text 5, its length in 2 bytes and its bytes; a list 6 or a map 7, its count in 2 bytes and its values, a map's each
-   its key, a text, then its value. It holds what JSON holds, and comes back as json.Parse would read json.Text of it: a
+   text 5, its length in 2 bytes and its bytes; a list 6 or a map 7, its count in 2 bytes and its values, a map's keys,
+   texts, then its values. It holds what JSON holds, and comes back as json.Parse would read json.Text of it: a
    struct as the map of its public fields, a key as its text, an array of several dimensions as lists of lists; but a
-   float keeps its bits, NaN too, and a text its bytes. No JSON text is made: a line of a log goes in 0.2 us, not 2.4.
+   float keeps its bits, NaN too, and a text its bytes. No JSON text is made: a line of a log goes in 0.24 us, not 2.4.
    Past the bytes of an entry, [Exit]. *)
 let tag b p n k = if p + n > ring_bytes then raise Exit else Bytes.unsafe_set b p (Char.unsafe_chr k)
 
@@ -318,20 +322,22 @@ let rec put ctx b p (v : Types.t) =
   | Array a -> let rec items p k = if k = a.rows * a.cols then p else items (put ctx b p (Value.elt a k)) (k + 1) in items (group b p 6 (a.rows * a.cols)) 0
   | Struct { shape = { sname = Some _; names; _ }; fields; _ } ->
     let n = ref 0 and q = ref (group b p 7 0) in
-    for k = 0 to Trie.nvals fields - 1 do
-      if Lexer.is_public names.(k) then (incr n; q := put ctx b (put_text b !q names.(k)) (Trie.vget fields k))
-    done;
+    for k = 0 to Trie.nvals fields - 1 do if Lexer.is_public names.(k) then (incr n; q := put_text b !q names.(k)) done;
+    for k = 0 to Trie.nvals fields - 1 do if Lexer.is_public names.(k) then q := put ctx b !q (Trie.vget fields k) done;
     Bytes.set_uint16_le b (p + 1) !n;
     !q
   | Dict { keys = { deep = Flat; ks; _ }; vals; _ } ->
     (* a map of one block, read in place *)
     let q = ref (group b p 7 (Trie.nvals vals)) in
-    for k = 0 to Trie.nvals vals - 1 do q := put ctx b (put_text b !q (Value.text_of ctx ks.(k))) (Trie.vget vals k) done;
+    for k = 0 to Trie.nvals vals - 1 do q := put_text b !q (Value.text_of ctx ks.(k)) done;
+    for k = 0 to Trie.nvals vals - 1 do q := put ctx b !q (Trie.vget vals k) done;
     !q
   | Dict _ ->
     let o = Value.items v in
-    let rec items p k = if 2 * k = Array.length o then p else items (put ctx b (put_text b p (Value.text_of ctx o.(2 * k))) o.((2 * k) + 1)) (k + 1) in
-    items (group b p 7 (Array.length o / 2)) 0
+    let q = ref (group b p 7 (Array.length o / 2)) in
+    for k = 0 to (Array.length o / 2) - 1 do q := put_text b !q (Value.text_of ctx o.(2 * k)) done;
+    for k = 0 to (Array.length o / 2) - 1 do q := put ctx b !q o.((2 * k) + 1) done;
+    !q
   | v -> Runtime.fail ctx Type (Messages.plain (Printf.sprintf "A ring that the workers share holds data, not %s." (Value.describe v)))
 
 (* The value that [put] wrote from [!p], its lists packed as json.Parse packs them and its maps of the same keys sharing
@@ -368,14 +374,32 @@ let rec get (ctx : Types.ctx) b p last : Types.t =
       for i = 0 to n - 1 do
         if Bytes.get_uint8 b !p <> 5 then invalid_arg "a key";
         incr p;
-        items.(2 * i) <- Text (text ());
-        items.((2 * i) + 1) <- get ctx b p last
+        items.(2 * i) <- Text (text ())
       done;
+      for i = 0 to n - 1 do items.((2 * i) + 1) <- get ctx b p last done;
       let m = Trie.of_items ~like:!last items in
       if Trie.keys_of_map m != Trie.no_keys then last := Trie.keys_of_map m;
       m
     end
   | _ -> invalid_arg "a tag"
+
+(* A value into [s.out]: a map of one block made at the same place of the code as the last one pushed, its keys the
+   same block, gets the bytes of its keys copied as they were written then (a request's log line: 9 keys). *)
+let put_top ctx s (v : Types.t) =
+  match v with
+  | Dict { keys = { deep = Flat; ks; _ }; vals; _ } when ks == s.keys_of && Trie.nvals vals = s.keys_n ->
+    let q = ref (group s.out 0 7 s.keys_n + s.keys_len) in
+    Bytes.blit s.keys 0 s.out 3 s.keys_len;
+    for k = 0 to s.keys_n - 1 do q := put ctx s.out !q (Trie.vget vals k) done;
+    !q
+  | Dict { keys = { deep = Flat; ks; _ }; vals; _ } ->
+    let len = put ctx s.out 0 v and n = Trie.nvals vals in
+    let k = ref 3 in
+    for _ = 1 to n do k := !k + 3 + Bytes.get_uint16_le s.out (!k + 1) done;
+    Bytes.blit s.out 3 s.keys 0 (!k - 3);
+    s.keys_of <- ks; s.keys_n <- n; s.keys_len <- !k - 3;
+    len
+  | v -> put ctx s.out 0 v
 
 let too_long = lazy (Trie.of_items [| Text "Message"; Text "a value too long for a ring that the workers share" |])
 
@@ -386,7 +410,7 @@ let ring_link s name size : Types.ring option =
     let mine = ref 0 in
     let entry col k = at + 8 + (((col * size) + (k mod size)) * ring_entry) in
     let push ctx v =
-      let len = try put ctx s.out 0 v with Exit -> put ctx s.out 0 (Lazy.force too_long) in
+      let len = try put_top ctx s v with Exit -> put ctx s.out 0 (Lazy.force too_long) in
       let seq = add s.w at 1 + 1 in
       if s.column >= 0 then begin
         let e = entry s.column !mine in
@@ -523,7 +547,8 @@ let attach path ~column ~columns : Cesia_sys.Sys_modules.shared option =
         let rec ready n = add w 0 0 = magic || (n > 0 && (Unix.sleepf 0.001; ready (n - 1))) in
         if not (ready 1000) || column < 0 || column >= w.{h_columns} then None
         else begin
-          let t = { w; b; f; l; columns = w.{h_columns}; column; pid = Unix.getpid (); seed = w.{h_seed}; out = Bytes.create ring_bytes } in
+          let t = { w; b; f; l; columns = w.{h_columns}; column; pid = Unix.getpid (); seed = w.{h_seed}; out = Bytes.create ring_bytes;
+                    keys = Bytes.create ring_bytes; keys_of = [||]; keys_n = -1; keys_len = 0 } in
           let cells m = { Cesia_sys.Observe.series = series m; bump = bump m; scrape = (fun () -> scrape m) } in
           Some { Cesia_sys.Sys_modules.table = link t; ring = ring_link t; cells = Option.map cells (metrics t) }
         end)

@@ -1530,7 +1530,7 @@ One process uses one core. `cesia run --workers N` serves on `N` processes, from
    region starts a line of the cache (64 bytes), and the generation of a table, which each of its reads checks, sits
    on a line that only a Forget or an Empty writes: a lock taken by one worker doesn't take from the others the line
    they read (*false sharing*), and the check is a plain read, a nanosecond. A ring's values go there as bytes, a tag
-   and the value, not as JSON texts: a line of Centauri's log takes 0.2 us, not 2.4.
+   and the value, not as JSON texts: a line of Centauri's log takes 0.24 us, not 2.4.
 5. A worker that ends is started again; one that ends within a second of its start waits first, 0.1 s, then twice as long
    each time, up to 30 s, so a worker that can't start doesn't spin.
 6. On HUP, the supervisor starts a new set of workers from the files as they are now. Once each of them accepts, the old
