@@ -15,7 +15,8 @@ tag=$(cesia run "$top/tag.ce")
 print() { printf 'use std/cesia\nuse std/io\nuse std/sys\nio.Print(cesia.Fingerprint(sys.Read("%s").Value))\n' "$1" > "$top/print.ce"; cesia run --allow read "$top/print.ce"; }
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -days 2 -keyout "$top/key.pem" -out "$top/cert.pem" 2> /dev/null
 mkdir -p "$top/releases"
-cesia run --allow "read=$top,net=:$port,ffi=ssl,ffi=crypto" serve-https.ce "$top/cert.pem" "$top/key.pem" "$top/releases" "$port" > "$top/server.log" 2>&1 &
+# The binary itself, not the function cesia of golden.sh: $! is then the server, which the trap stops (TERM).
+"$root/_build/default/src/bin/main.exe" run --allow "read=$top,net=:$port,ffi=ssl,ffi=crypto" serve-https.ce "$top/cert.pem" "$top/key.pem" "$top/releases" "$port" > "$top/server.log" 2>&1 &
 server=$!
 for _ in $(seq 1 500); do (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null && break; sleep 0.01; done
 export SSL_CERT_FILE="$top/cert.pem"
