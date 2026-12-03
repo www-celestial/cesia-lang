@@ -415,6 +415,7 @@ l'arrêter, pour montrer ses variables.
 | `The debugger has no function OnStop(stop).` | Un debugger donné à --debugger définit OnStop(stop). |
 | `This tool has no function Main().` | Un outil définit Main(). |
 | `The debugger's engine didn't load: ….` |  |
+| `The documentation's plugin, cesia_docs.cmxs, didn't load: ….` | La release (la version publiée de Cesia) est incomplète : installez-la de nouveau. |
 | `Eval needs a frame of a stop, as stop.Frames[1], not ….` | Donnez à Eval une frame de l'arrêt (les variables d'un appel en cours), comme stop.Frames[1]. |
 | `OnStop must return "continue", "step", "next" or "out", not ….` | Rendez l'un des quatre mots. |
 

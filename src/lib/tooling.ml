@@ -121,6 +121,31 @@ let same_tree ctx a =
   | same -> Value.ok w (Value.of_bool same)
   | exception Pos.Load_error { pos; text; _ } -> refused w (Pos.line pos) text
 
+(* The documentation: its code is in the plugin cesia_docs.cmxs (src/docs/), loaded by cesia doc or the first call of one of
+   its natives, so that a program's start never pays for it. Each native finds its code once. *)
+type docs = {
+  natives : (string * (ctx -> t array -> t)) list;
+  command : home:(string -> string option) -> world -> string list -> int;
+}
+
+let docs = ref None
+let docs_loader = ref (fun () -> Error "no plugin in this program")
+let docs_code () = match !docs with Some d -> Ok d | None -> Result.bind (!docs_loader ()) (fun () -> Option.to_result ~none:"it gave nothing" !docs)
+
+let doc_native name native min_args max_args =
+  let code = ref None in
+  let run ctx a =
+    match !code with
+    | Some f -> f ctx a
+    | None ->
+      (match Result.bind (docs_code ()) (fun d -> Option.to_result ~none:("no " ^ name) (List.assoc_opt name d.natives)) with
+       | Ok f ->
+         code := Some f;
+         f ctx a
+       | Error reason -> Runtime.fail ctx Type (Messages.docs_plugin reason))
+  in
+  name, Native.nat native min_args max_args run
+
 let natives ~libraries =
   let text name f = name, Native.nat ("cesia." ^ name) 1 1 (fun ctx a -> f ctx (Native.text_arg ctx ("cesia." ^ name) a.(0))) in
   [ "Version", Native.nat "cesia.Version" 0 0 (fun _ _ -> Text Version.number);
@@ -135,10 +160,12 @@ let natives ~libraries =
     Native.nat "cesia.Libraries" 0 0 (fun ctx _ ->
         records ctx.w [| "Name"; "Source" |] (List.map (fun (name, src) -> [| Text name; Text src |]) (libraries ())));
     "Toml", Native.nat ~result:true "cesia.Toml" 1 1 toml;
-    "DocEntry", Native.nat "cesia.DocEntry" 1 1 Docs.doc_entry;
+    doc_native "DocEntry" "cesia.DocEntry" 1 1;
     "Definitions", Native.nat ~result:true "cesia.Definitions" 1 1 Docs.definitions;
     "Keywords", Native.nat "cesia.Keywords" 0 0 (fun _ _ -> texts Lexer.words);
     text "Asset" (fun _ name -> match Embedded.asset name with Some s -> Text s | None -> Missing);
     "Uses", Native.nat ~result:true "cesia.Uses" 1 1 uses;
     "Reads", Native.nat ~result:true "cesia.Reads" 1 1 reads;
-    "SameTree", Native.nat ~result:true "cesia.SameTree" 2 2 same_tree ]
+    "SameTree", Native.nat ~result:true "cesia.SameTree" 2 2 same_tree;
+    doc_native "Doc" "Doc" 1 1;
+    doc_native "DocNames" "DocNames" 0 1 ]

@@ -356,12 +356,13 @@ let test args =
               | Unix.Unix_error (e, _, at) -> prerr_endline (Messages.io_failure "remove" at (Cesia_sys.Fs.reason e)).text) })
 
 let doc args =
+  let d = match Tooling.docs_code () with Ok d -> d | Error m -> bad_option (Messages.no_plugin "doc" "cesia_docs.cmxs" m) in
   let w = Runtime.create_world Runtime.default_options in
   let (_ : unit -> bool) = Cesia_sys.Sys_modules.register w in
   exit
     (Loader.guarded w (fun _ ->
          Loader.init w;
-         Docs.command ~home:(Loader.home w) w args))
+         d.command ~home:(Loader.home w) w args))
 
 (* cesia doc --site [folder] [--open]: the site of the project here, in its site/, or else of Cesia, in the cache. The tool
    gets the root of the project, the folder, the cache and the folder where the programs of the pages run, all from the top
@@ -436,6 +437,7 @@ let jit_mode () =
   Cesia_sys.Sys_modules.sqlite_loader := (fun () -> load_plugin "sqlite" "cesia_sqlite.cmxs");
   Cesia_sys.Sys_modules.image_loader := (fun () -> load_plugin "image" "cesia_image.cmxs");
   Cesia_sys.Sys_modules.debug_loader := (fun () -> load_plugin "debug" "cesia_debug.cmxs");
+  Tooling.docs_loader := (fun () -> load_plugin "docs" "cesia_docs.cmxs");
   Engines.suffix := engine_suffix;
   Engines.interface := load_interface;
   match Sys.getenv_opt "CESIA_JIT" with

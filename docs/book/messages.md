@@ -408,6 +408,7 @@ From std/debug and the tools that `cesia` runs.
 | `The debugger has no function OnStop(stop).` | A debugger given to --debugger defines OnStop(stop). |
 | `This tool has no function Main().` | A tool defines Main(). |
 | `The debugger's engine didn't load: ….` |  |
+| `The documentation's plugin, cesia_docs.cmxs, didn't load: ….` | The release is incomplete: install it again. |
 | `Eval needs a frame of a stop, as stop.Frames[1], not ….` | Give Eval a frame of the stop, as stop.Frames[1]. |
 | `OnStop must return "continue", "step", "next" or "out", not ….` | Return one of the four words. |
 
