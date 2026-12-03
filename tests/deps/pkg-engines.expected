@@ -1,0 +1,51 @@
+== add: the engine of this Cesia comes from the release, the lock names every system's
+deps/bob/db: v1.0.0, cesia/db, its engine.
+deps/bob/db/cesia.toml
+deps/bob/db/cesia/db/db.ce
+deps/bob/db/native/db-TAG.cmxs
+the engine of db v1.0.0 for this Cesia
+engines = [
+  "deps/bob/db/native/db-TAG.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-1-ocaml5.5.0-linux-riscv64.cmxs blake2:PRINT",
+]
+deps/bob/db  v1.0.0  as installed
+== install again from the cache, the release gone
+deps/bob/db: v1.0.0, cesia/db, its engine.
+the engine of db v1.0.0 for this Cesia
+== an engine that isn't the one its list names: nothing is installed
+db: v1.0.0 to v1.1.0
+The engine at file://TOP/releases/v1.1.0/db-TAG.cmxs isn't the one its list names: blake2:PRINT, not blake2:PRINT. Nothing was installed.
+(** A database. *)
+Name = "db v1.0.0"
+== a list that isn't one
+db: v1.0.0 to v1.1.0
+file://TOP/releases/v1.1.0/db-engines.txt says "one two three", which is no engine: each line is its tag and its fingerprint, blake2:...
+== a release with no engine for this Cesia: the rest is installed, and what to do is said
+db: v1.0.0 to v2.0.0
+deps/bob/db: v2.0.0, cesia/db.
+file://TOP/repos/bob/db v2.0.0 has no engine for TAG (it has 1-ocaml5.5.0-linux-riscv64): its package cesia/db needs one to run. Build it from the sources of file://TOP/repos/bob/db at v2.0.0 against this Cesia, as its documentation says, put it at deps/bob/db/native/db-TAG.cmxs, and run cesia pkg install: the engine kept there is locked as it is.
+deps/bob/db/cesia.toml
+deps/bob/db/cesia/db/db.ce
+deps/bob/db  v2.0.0  as installed
+== an engine built here, put in deps/, is kept and locked
+deps/bob/db  v2.0.0  changed by hand
+deps/bob/db: the engine built here, deps/bob/db/native/db-TAG.cmxs, is locked as it is.
+engines = [
+  "deps/bob/db/native/db-1-ocaml5.5.0-linux-riscv64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-TAG.cmxs blake2:PRINT",
+]
+deps/bob/db  v2.0.0  as installed
+== an engine fetched without encryption is refused
+db: v2.0.0 to v3.0.0
+file://TOP/repos/bob/db v3.0.0 keeps its engines at "http://example.com/db/v3.0.0/": cesia pkg fetches an engine from an https:// address alone.
+(** A database. *)
+Name = "db v2.0.0"
+== a list whose tag would leave native/ is refused
+db: v2.0.0 to v4.0.0
+file://TOP/releases/v4.0.0/db-engines.txt says "../../../evil blake2:PRINT", which is no engine: each line is its tag and its fingerprint, blake2:...
+== a native package whose name would leave native/ is refused
+db: v2.0.0 to v5.0.0
+file://TOP/repos/bob/db v5.0.0 has a native package, whose engine is named by its project, but its [project] name "../../evil" is no name: letters, digits, . _ and -.
+(** A database. *)
+Name = "db v2.0.0"
+exit 0

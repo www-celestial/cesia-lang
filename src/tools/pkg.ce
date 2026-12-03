@@ -482,7 +482,7 @@ defn fetch(path, from, version)
   end
   if not value.IsMissing(native)
     if not isPart(name, "")
-      return result.Err("$path $version has a native package, and its engine is named by its project, but its [project] name $quote$name$quote is no name: letters, digits, . _ and -.")
+      return result.Err("$from $version has a native package, whose engine is named by its project, but its [project] name $quote$name$quote is no name: letters, digits, . _ and -.")
     end
     native.Name = name
   end
@@ -712,10 +712,10 @@ end
 defn engineOf(p, packages, locked, fresh)
   (** The engine of a native package for this Cesia, when what is taken of p holds the package: {Files, Lines, Warning}.
       Files holds the engine to write in deps/, Lines the engines of every system for the lock, Warning what to do when
-      there is none for this Cesia. The lines come from the lock, for the commit it holds, else from the release's list;
-      the engine from deps/, the cache, or the release, and in each case it must have the fingerprint of its line. An
-      engine that the release lacks, in deps/, that the lock doesn't name, was built here: it is kept, with its
-      fingerprint; one that the lock names came with another version, and goes. *)
+      there is none for this Cesia, or that the one built here is now locked. The lines come from the lock, for the
+      commit it holds, else from the release's list; the engine from deps/, the cache, or the release, and in each case
+      it must have the fingerprint of its line. An engine that the release lacks, in deps/, that the lock doesn't name,
+      was built here: it is kept, with its fingerprint; one that the lock names came with another version, and goes. *)
   none = {Files: [], Lines: [], Warning: missing}
   if value.IsMissing(p.Native) or not (p.Native.Package in packages)
     return result.Ok(none)
@@ -740,7 +740,7 @@ defn engineOf(p, packages, locked, fresh)
     built = sys.Read(file)
     named = result.IsOk(built) and not value.IsMissing(locked) and list.Any([e.Path == file and e.Fingerprint == cesia.Fingerprint(built.Value) for e in list.Concat(locked.Engines, locked.Files)])
     if result.IsOk(built) and not named
-      return result.Ok({Files: [{Path: file, Source: built.Value}], Lines: list.Append({Path: file, Fingerprint: cesia.Fingerprint(built.Value)}, lines), Warning: missing})
+      return result.Ok({Files: [{Path: file, Source: built.Value}], Lines: list.Append({Path: file, Fingerprint: cesia.Fingerprint(built.Value)}, lines), Warning: "deps/$(p.Path): the engine built here, $file, is locked as it is."})
     end
     has = [text.Slice(value.Len("deps/$(p.Path)/native/$name-") + 1, value.Len(e.Path) - 5, e.Path) for e in lines]
     return result.Ok({Files: [], Lines: lines, Warning: "$(p.From) $(p.Version) has no engine for $(cesia.Native())$(if value.Len(has) > 0 " (it has $(text.Join(", ", has)))" else "" end): its package $(p.Native.Package) needs one to run. Build it from the sources of $(p.From) at $(p.Version) against this Cesia, as its documentation says, put it at $file, and run cesia pkg install: the engine kept there is locked as it is."})
@@ -1028,7 +1028,7 @@ defn listing(lock)
       byLibrary[name] = list.Append(f, dict.GetOr(name, [], byLibrary))
     end
     for name in list.Sort(dict.Keys(byLibrary))
-      rows = list.Append(["std/$name", "cesia $(lock.Std.Cesia)", stateOf("std/$name", byLibrary[name])], rows)
+      rows = list.Append(["std/$name", "cesia $(lock.Std.Cesia)", stateOf("std/$name", byLibrary[name], [])], rows)
     end
   else if sys.Exists("std")
     rows = list.Append(["std", "", "not installed"], rows)

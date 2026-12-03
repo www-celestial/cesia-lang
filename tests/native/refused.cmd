@@ -1,6 +1,7 @@
 # An engine loads only if made for this Cesia, checked before any of its code runs: one that reaches inside Cesia past
 # Cesia_v1, or brings a module the program holds already, is refused, and its natives must be those of its cesia.toml.
-# A [native] that names a public native, or a field it doesn't know, stops the first use.
+# A [native] that names a public native, or a field it doesn't know, stops the first use; engines, where the releases keep the
+# engines (cesia pkg reads it), is a text that the loader accepts and leaves.
 top=$(mktemp -d)
 trap 'rm -rf "$top"' EXIT
 cp -R echo/. "$top"
@@ -29,6 +30,12 @@ toml 'natives = ["echo4"]
 engine = "echo.cmxs"'
 run
 toml 'natives = "echo4"'
+run
+toml 'natives = ["echo4", "kindOf", "reverse", "fields", "field", "thing", "number", "boom", "refuse", "read", "later", "same", "soon"]
+engines = "https://example.com/echo/releases/download/{version}/"'
+run
+toml 'natives = ["echo4"]
+engines = ["https://example.com/"]'
 run
 toml ''
 run

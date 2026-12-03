@@ -51,7 +51,7 @@ cesia pkg update db --to v2.0.0 2>&1 | clean
 find deps -type f | sort | clean
 cesia pkg | clean
 echo "== an engine built here, put in deps/, is kept and locked"
-printf 'an engine built here' > deps/bob/db/native/db-"$tag".cmxs
+mkdir -p deps/bob/db/native && printf 'an engine built here' > deps/bob/db/native/db-"$tag".cmxs
 cesia pkg | clean
 cesia pkg install 2>&1 | clean
 sed -n '/^engines/,/^]/p' cesia.lock | clean
