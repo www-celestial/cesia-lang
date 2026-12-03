@@ -605,15 +605,22 @@ quotes, a refused name.
 
 #### What it costs
 
-A source is read once, at its first render, and the place of each value kept (512 sources and 4 MiB at most): a page
-then only escapes its values. The page of 20 invoices of `bench/template.ce`, a row's source rendered 20 times, takes
-111.4 µs, 42 % less than the 192.9 µs of the `Template` that escaped HTML only (the median of 11 processes each, 95 %
-interval of the change [-44.1, -39.2] %, load 2.7 to 5.8). The first render of a source costs more, as it reads the
-source the way a browser does: 123.6 µs for that row instead of 8.4, 1.13 ms for a page of 4 KB with 24 values in every
-kind of place instead of 23.1 µs. So build a source once, a text of the program or a file read at start, and put what
-changes in `{{name}}`: a source made anew at each request pays its first render each time, and what it holds isn't
-escaped. A request that renders no template pays nothing; the escaper's code, loaded with `std/http`, holds about 80 KB
-of memory (the heap of Centauri's invoices example at its first ready answer: +78 KB).
+Measured on 2026-12-03 with `bench/template.ce`, the `Template` of 1.2, which escaped HTML the same everywhere, against
+this one: the median of 11 processes each, run in turn, load 2.0 to 2.5, with the 95 % interval of the change.
+
+| `bench/template.ce` | 1.2 | 1.3 | Change |
+|---|---:|---:|---:|
+| The page of 20 invoices, a row's source rendered 20 times | 169.0 µs | 15.1 µs | -91.1 % [-91.6, -90.6] |
+| A row's source at its first use | 7.7 µs | 2.7 µs | -64.9 % [-67.1, -62.7] |
+| A page of 4 KB with 24 slots in every kind of place, at its first use | 21.4 µs | 16.6 µs | -22.4 % [-28.9, -20.0] |
+
+A page rendered again only escapes its values, as its source's pieces are kept. Once in a process, the first template
+loads the plugin: a program that renders one template takes 3.44 ms instead of 3.21 (+0.23 ms, +7.2 % [+5.1, +9.7], the
+median of 21 processes each, load 2.4). A program that uses `std/http` without a template loads none of it and starts
+as before (3.10 ms against 3.14, within the noise). Memory: the peak of such a program is as before, 12.2 MB, with one
+template too; 2,000 renders of the page of 4 KB peak at 17.6 MB instead of 31.0 MB. So build a source once, a text of
+the program or a file read at start, and put what changes in `{{name}}`: a source made anew at each request is read
+each time and never kept, and what it holds isn't escaped.
 
 #### Against Go and Jinja2
 

@@ -576,7 +576,7 @@ http.Template("<a href=\"/find?q={{q}}\">{{q}}</a>", {q: "tea & cake"}) -->
 http.Template("<p style=\"color: {{color}}\">", {color: "red; background: url(//evil.example/x)"}) -->
 ```
 
-![Un template dont les valeurs tombent à cinq places, chacune échappée à sa façon : le texte d'un p en HTML, un attribut sans guillemets avec ses espaces et son =, un href dont le scheme javascript: devient about:invalid#zCesiaz, une query en %XX, un script en valeur JSON dont le < devient \u003c.](images/http-template-fr.svg)
+![Un template dont les valeurs tombent à cinq places, chacune échappée à sa façon : le texte d'un p en HTML, un attribut sans guillemets avec ses espaces et son =, un href dont le scheme javascript: devient about:invalid#zCesiaz, une query en %XX, un script en valeur JSON dont le < devient \u003c.](../../book/images/http-template-fr.svg)
 
 | Où tombe la valeur | Ce qu'elle devient |
 |---|---|
@@ -633,6 +633,27 @@ avec l'ancien code et comparent. Ce qui change, c'est ce qui était une faille :
 dans une query ou un fragment en `%XX`, une valeur dans un script en JSON (un texte devient une chaîne entre guillemets :
 un nombre reste comme avant), les échappements de JavaScript ou de CSS dans leurs chaînes au lieu de ceux de HTML (qu'un
 script ne décode jamais), les espaces d'un attribut sans guillemets, un nom refusé.
+
+#### Ce que ça coûte
+
+Mesuré le 2026-12-03 avec `bench/template.ce`, le `Template` de 1.2, qui échappait le HTML de la même façon partout,
+contre celui-ci : la médiane de 11 processus chacun, lancés tour à tour, charge 2,0 à 2,5, avec l'intervalle à 95 % du
+changement.
+
+| `bench/template.ce` | 1.2 | 1.3 | Changement |
+|---|---:|---:|---:|
+| La page de 20 factures, la source d'une ligne rendue 20 fois | 169,0 µs | 15,1 µs | -91,1 % [-91,6, -90,6] |
+| La source d'une ligne à sa première utilisation | 7,7 µs | 2,7 µs | -64,9 % [-67,1, -62,7] |
+| Une page de 4 Ko avec 24 slots à toutes sortes de places, à sa première utilisation | 21,4 µs | 16,6 µs | -22,4 % [-28,9, -20,0] |
+
+Une page rendue de nouveau échappe seulement ses valeurs, car les morceaux de sa source sont gardés. Une fois dans un
+processus, le premier template charge le plugin : un programme qui rend un template prend 3,44 ms au lieu de 3,21
+(+0,23 ms, +7,2 % [+5,1, +9,7], la médiane de 21 processus chacun, charge 2,4). Un programme qui utilise `std/http` sans
+template n'en charge rien et démarre comme avant (3,10 ms contre 3,14, dans le bruit). La mémoire : le pic d'un tel
+programme est celui d'avant, 12,2 Mo, avec un template aussi ; 2 000 rendus de la page de 4 Ko culminent à 17,6 Mo au
+lieu de 31,0 Mo. Construisez donc une source une fois, un texte du programme ou un fichier lu au démarrage, et mettez ce
+qui change dans `{{name}}` : une source refaite à chaque requête est lue à chaque fois et jamais gardée, et ce qu'elle
+contient n'est pas échappé.
 
 #### Face à Go et Jinja2
 

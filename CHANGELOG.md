@@ -282,10 +282,11 @@
   `style` or a URL's, a tag's name that is not digits, become `zCesiaz`. A template never stops on a value: only the
   value is refused (in a script, a value that JSON can't hold, NaN or a function, is `null`, and the bytes of a text
   that aren't UTF-8 are `\ufffd`, as Go's `encoding/json` writes them). A `{{...}}` whose name holds a byte of HTML's markup (`` <>"'`&={} `` or a control character) is no slot.
-- What it costs: the page of 20 rows of `bench/template.ce` takes 111.4 µs instead of 192.9 (-42 %, n=11, load 2.7 to
-  5.8), as a source's places are kept; the first render of a source, which reads it, 123.6 µs for a row instead of 8.4
-  and 1.13 ms for a page of 4 KB with 24 values instead of 23.1 µs. A source made anew at each request pays it each
-  time. The escaper's code, loaded with `std/http`, holds about 80 KB more of memory.
+- What it costs: the page of 20 rows of `bench/template.ce` takes 15.1 µs instead of 169.0 (-91 %, n=11, load 2.0 to
+  2.5), as a source's pieces are kept from its second use; a row's source at its first use 2.7 µs instead of 7.7, a
+  page of 4 KB 16.6 µs instead of 21.4. Once in a process, the first template loads the plugin `cesia_template.cmxs`:
+  +0.23 ms (a program that renders one template, 3.44 ms instead of 3.21, n=21). A program that uses `std/http`
+  without a template loads none of it: its start and its memory as before.
 - The book: [Escaping](docs/book/http.md#escaping), with what each place does, the attacks it is tested against (OWASP's
   XSS Filter Evasion Cheat Sheet, Go's `escape_test.go`), and Go and Jinja2 beside it.
 
