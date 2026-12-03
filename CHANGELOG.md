@@ -196,6 +196,45 @@
   takes `failed(name, error, s)` for an action. A server writes the bug where it keeps its errors and answers its own
   500; without it, or when it fails itself, the plain 500 as before (`tests/net/http-caught.ce`, `tests/slow/live.ce`).
 
+### SQL servers
+
+- `std/sql` speaks PostgreSQL, MySQL 8 and MariaDB beside SQLite, the database chosen by the URL given to `sql.Open`:
+  `postgres://` (or `postgresql://`) and `mysql://`, with the same calls, rows, typed rows, transactions, savepoints and
+  streams, and no new call: what a server has beyond SQLite goes through SQL. The protocols are written in OCaml, in a
+  plugin that SQLite's plugin loads at the first URL of a server (`cesia_sqlnet.cmxs`): no client library, no start-up
+  cost for a program that doesn't use one. A server needs `net=HOST:PORT` alone.
+- Each statement is prepared once per connection and kept (256, the least used half dropped past that), its rows read
+  in binary; `?` everywhere, `??` for PostgreSQL's operator `?`. `sql.Each` streams through a portal, 1,024 rows at a
+  time.
+- One set of error codes, PostgreSQL's SQLSTATE, MySQL's numbers mapped to them (`23505`, `23503`, `23502`, `23514`,
+  `40001`, `40P01`, `55P03`, `57014`, ...): a transaction runs again on `40001` and `40P01` on every server.
+  `sql.Transaction(read = true)` is `READ ONLY` on a server; `set transaction isolation level ...` as the first statement
+  of a transaction sets its isolation (a no-op on SQLite, serializable already). The `BEGIN` goes with the first
+  statement: no round trip of its own on PostgreSQL.
+- `sql.Exec` and `sql.Query` of a list of statements, with a list of their parameters: all or none, in one round trip on
+  a server (a pipeline on PostgreSQL, statements sent ahead on MySQL and MariaDB, a savepoint inside a transaction), one
+  transaction on SQLite; the `{Changed, LastId}` or the rows of each, as pgx's Batch.
+- PostgreSQL's COPY: `sql.Exec("copy ... from stdin", data, db)`, data a text, a list of texts or of rows, or a function
+  that gives them; `sql.Each` of `copy ... to stdout` gives rows `{Data}`. `LISTEN` by `sql.Each`, rows `{Channel,
+  Payload, Sender}`, `UNLISTEN` when it ends; `NOTIFY` by `select pg_notify(?, ?)`.
+- `numeric` and `decimal` by the column's declared scale, never by the value: an `Int` for a scale of 0 (past 63 bits
+  an `Err` 22003, as for any integer), a `Text`, exact, for any other (`numeric(10, 2)`, a `numeric` without precision).
+- `?timeout=seconds` in the URL cancels a statement that runs longer (PostgreSQL's CancelRequest, MySQL's KILL QUERY):
+  `57014`, the connection kept. A connection lost or killed mid-transaction is an `08006`, the pool replaces it.
+- Safe by default: TLS checked (`sslmode=verify-full`) for any host off this machine, a server that refuses it refused;
+  `verify-ca`, `require` and `disable` when written; `sslrootcert`, and `sslcert` with `sslkey` for a client's
+  certificate. SCRAM-SHA-256 with channel binding (`-PLUS`), its proof and its rounds checked; MySQL's
+  caching_sha2_password over TLS or sealed with the server's RSA key, a password in clear refused off TLS, one switch of
+  login at most; bytes sent before TLS refused (CVE-2021-23222); messages over 1 GB refused. No password file nor
+  environment variable read. `tests/sql/fake.ce` plays each attack with a fake server.
+- SQLite is unchanged: same URLs, same answers, the same code of `std/sql` on its path. `sqlite3`'s natives hand a
+  server's pool, connection or cursor, or a list of statements, to the drivers where they already tell their own handles
+  and texts from a wrong value: a program of SQLite loads no line of a server's code, the binary registers nothing more
+  at its start, `std/sql` keeps its size, and its statements and transactions run the instructions they ran.
+- The chapter [SQL servers](docs/book/sql.md), and the pages [PostgreSQL](docs/book/postgresql.md) and
+  [MySQL and MariaDB](docs/book/mysql.md); `examples/orders.ce` runs on any of the four; `tools/sql-servers.sh` starts
+  the three servers with TLS in Docker, where the release's tests run the same suite on each.
+
 ### Cryptography
 
 - `crypto.OpenSsl()` loads OpenSSL's libcrypto, version 3, with `--allow ffi=crypto`, for what libsodium lacks: the RSA

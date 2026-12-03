@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="344" viewBox="0 0 760 344">
+<title>À gauche, chaque insert attend sa réponse : 1 000 allers-retours. À droite, le pipeline envoie les 1 000 inserts, puis lit les 1 000 réponses : un seul aller-retour.</title>
+<style>
+text{font-family:system-ui, sans-serif;font-size:13px;fill:#1f2328}
+.c{font-family:ui-monospace, Menlo, Consolas, monospace;font-size:13px}
+.s{fill:#57606a}
+.b{font-weight:600}
+.bx{fill:#fff;stroke:#1f2328;stroke-width:1.2}
+.pg{fill:#ddf4ff;stroke:#0969da;stroke-width:1.4}
+.my{fill:#fff8c5;stroke:#9a6700;stroke-width:1.4}
+.lt{fill:#dafbe1;stroke:#1a7f37;stroke-width:1.4}
+.okb{fill:#fff;stroke:#1a7f37;stroke-width:1.6}
+.erb{fill:#fff;stroke:#cf222e;stroke-width:1.6}
+.ok{fill:#1a7f37}
+.er{fill:#cf222e}
+</style>
+<rect width="760" height="344" fill="#fff"/>
+<text class="b" x="14" y="22" text-anchor="start">un par un : 1 000 allers-retours</text>
+<text class="s" x="34" y="46" text-anchor="middle">programme</text>
+<text class="s" x="314" y="46" text-anchor="middle">serveur</text>
+<line x1="34" y1="54" x2="34" y2="330" stroke="#57606a" stroke-width="1.2"/><line x1="314" y1="54" x2="314" y2="330" stroke="#57606a" stroke-width="1.2"/>
+<text class="b" x="420" y="22" text-anchor="start">une liste : un aller-retour</text>
+<text class="s" x="440" y="46" text-anchor="middle">programme</text>
+<text class="s" x="720" y="46" text-anchor="middle">serveur</text>
+<line x1="440" y1="54" x2="440" y2="330" stroke="#57606a" stroke-width="1.2"/><line x1="720" y1="54" x2="720" y2="330" stroke="#57606a" stroke-width="1.2"/>
+<line x1="34" y1="64" x2="307.0" y2="85.5" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="314,86 307.3,81.5 306.7,89.4"/>
+<text class="c" x="174" y="70" text-anchor="middle">insert 1</text>
+<line x1="314" y1="90" x2="41.0" y2="111.5" stroke="#1a7f37" stroke-width="1.3"/><polygon fill="#1a7f37" points="34,112 41.3,115.4 40.7,107.5"/>
+<text class="s ok" x="174" y="110" text-anchor="middle">réponse</text>
+<line x1="34" y1="128" x2="307.0" y2="149.5" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="314,150 307.3,145.5 306.7,153.4"/>
+<text class="c" x="174" y="134" text-anchor="middle">insert 2</text>
+<line x1="314" y1="154" x2="41.0" y2="175.5" stroke="#1a7f37" stroke-width="1.3"/><polygon fill="#1a7f37" points="34,176 41.3,179.4 40.7,171.5"/>
+<text class="s ok" x="174" y="174" text-anchor="middle">réponse</text>
+<line x1="34" y1="192" x2="307.0" y2="213.5" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="314,214 307.3,209.5 306.7,217.4"/>
+<text class="c" x="174" y="198" text-anchor="middle">insert 3</text>
+<line x1="314" y1="218" x2="41.0" y2="239.5" stroke="#1a7f37" stroke-width="1.3"/><polygon fill="#1a7f37" points="34,240 41.3,243.4 40.7,235.5"/>
+<text class="s ok" x="174" y="238" text-anchor="middle">réponse</text>
+<line x1="34" y1="256" x2="307.0" y2="277.5" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="314,278 307.3,273.5 306.7,281.4"/>
+<text class="c" x="174" y="262" text-anchor="middle">insert 4</text>
+<line x1="314" y1="282" x2="41.0" y2="303.5" stroke="#1a7f37" stroke-width="1.3"/><polygon fill="#1a7f37" points="34,304 41.3,307.4 40.7,299.5"/>
+<text class="s ok" x="174" y="302" text-anchor="middle">réponse</text>
+<text class="s" x="174" y="330" text-anchor="middle">... × 1 000</text>
+<line x1="440" y1="64" x2="713.0" y2="93.3" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="720,94 713.5,89.3 712.6,97.2"/>
+<line x1="440" y1="78" x2="713.0" y2="107.3" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="720,108 713.5,103.3 712.6,111.2"/>
+<line x1="440" y1="92" x2="713.0" y2="121.3" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="720,122 713.5,117.3 712.6,125.2"/>
+<line x1="440" y1="106" x2="713.0" y2="135.3" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="720,136 713.5,131.3 712.6,139.2"/>
+<line x1="440" y1="120" x2="713.0" y2="149.3" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="720,150 713.5,145.3 712.6,153.2"/>
+<text class="c" x="570" y="60" text-anchor="middle">insert 1 ... 1000</text>
+<line x1="440" y1="140" x2="713.0" y2="169.3" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="720,170 713.5,165.3 712.6,173.2"/>
+<text class="c" x="580" y="150" text-anchor="middle">Sync</text>
+<line x1="720" y1="190" x2="447.0" y2="219.3" stroke="#1a7f37" stroke-width="1.3"/><polygon fill="#1a7f37" points="440,220 447.4,223.2 446.5,215.3"/>
+<line x1="720" y1="204" x2="447.0" y2="233.3" stroke="#1a7f37" stroke-width="1.3"/><polygon fill="#1a7f37" points="440,234 447.4,237.2 446.5,229.3"/>
+<line x1="720" y1="218" x2="447.0" y2="247.3" stroke="#1a7f37" stroke-width="1.3"/><polygon fill="#1a7f37" points="440,248 447.4,251.2 446.5,243.3"/>
+<line x1="720" y1="232" x2="447.0" y2="261.3" stroke="#1a7f37" stroke-width="1.3"/><polygon fill="#1a7f37" points="440,262 447.4,265.2 446.5,257.3"/>
+<line x1="720" y1="246" x2="447.0" y2="275.3" stroke="#1a7f37" stroke-width="1.3"/><polygon fill="#1a7f37" points="440,276 447.4,279.2 446.5,271.3"/>
+<text class="s ok" x="580" y="290" text-anchor="middle">1 000 réponses</text>
+</svg>

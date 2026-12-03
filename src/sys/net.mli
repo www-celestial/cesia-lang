@@ -35,6 +35,16 @@ val supervise_with : t -> (Unix.file_descr -> string -> int -> unit) -> unit
 (** Closes every socket and forgets the listeners: a test ended. *)
 val reset : t -> unit
 
+(** The sockets of this program, which [Sys_modules.register] sets: std/sql's drivers of servers dial through them. *)
+val current : t option ref
+
+(** For std/sql's drivers: a TCP socket connected to host:port, checked and opened as net.Connect does, non-blocking and
+    watched by no one, which the caller owns; or the Err that net.Connect would give. *)
+val dial : t -> Types.ctx -> string -> int -> (Unix.file_descr, Types.t) result
+
+(** The scheduler of this program's waits, which [dial]'s callers wait on. *)
+val poll : t -> Poll.t
+
 (** The contents of the [net] module. *)
 val natives : t -> (string * Types.t) list
 

@@ -51,9 +51,9 @@ jobs:
           grep '^let text' src/lib/version.ml
           sed -e "s#/blob/main/#/blob/$TAG/#" cesia.toml > cesia.toml.new && mv cesia.toml.new cesia.toml
           grep '^source' cesia.toml
-      # The binary, and the plugins it loads from its build: the JIT, SQLite's natives, std/image's engine, the
-      # debugger's and the documentation, which the site reads.
-      - run: opam exec -- dune build --profile release ./src/bin/main.exe ./src/jit/cesia_jit.cmxs ./src/sqlite/cesia_sqlite.cmxs ./src/image/cesia_image.cmxs ./src/debug/cesia_debug.cmxs ./src/docs/cesia_docs.cmxs
+      # The binary, and the plugins it loads from its build: the JIT, SQLite's natives, std/sql's drivers of servers,
+      # std/image's engine, the debugger's and the documentation, which the site reads.
+      - run: opam exec -- dune build --profile release ./src/bin/main.exe ./src/jit/cesia_jit.cmxs ./src/sqlite/cesia_sqlite.cmxs ./src/sqlnet/cesia_sqlnet.cmxs ./src/image/cesia_image.cmxs ./src/debug/cesia_debug.cmxs ./src/docs/cesia_docs.cmxs
       # A block of the book that names no language stops it here: cesia doc --site only warns of it, so that a book that
       # built before still builds, and Cesia's own book is held to more than that.
       - name: Site

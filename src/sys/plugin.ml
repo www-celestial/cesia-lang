@@ -85,3 +85,20 @@ let load ?(global = false) ?(strict = false) path =
          | () -> Ok ()
          | exception e -> Error ("its initialisation raised " ^ Printexc.to_string e))
     end
+
+let beside ?global dir plugin =
+  let found =
+    match Unix.realpath Sys.executable_name with
+    | exception Unix.Unix_error _ -> None
+    | exe ->
+      let bin = Filename.dirname exe in
+      let up = Filename.dirname bin in
+      let lib = Filename.concat up "lib" and build = Filename.concat (Filename.concat up dir) plugin in
+      if Filename.basename bin <> "bin" then None
+      else if Sys.file_exists (Filename.concat lib "licenses/Cesia.txt") then Some (Filename.concat lib plugin)
+      else if Sys.file_exists build then Some build
+      else None
+  in
+  match found with
+  | None -> Error ("no " ^ plugin ^ " beside the binary")
+  | Some path -> Result.map_error (fun m -> path ^ ": " ^ m) (load ?global path)

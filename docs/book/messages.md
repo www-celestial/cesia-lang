@@ -318,6 +318,7 @@ From std/sql, std/sqlite3 and std/columns. The errors of SQLite itself are `Err`
 | `This database is closed.` | Open it again. |
 | `SQLite's pragmas temp_store_directory and data_store_directory are refused: they would put its files where read= and write= don't reach.` | Keep SQLite's files where the permissions reach. |
 | `Can't load SQLite's plugin cesia_sqlite.cmxs: ….` | The release is incomplete: install it again. |
+| `Can't load std/sql's plugin of servers, cesia_sqlnet.cmxs: ….` | The release is incomplete (cesia_sqlnet.cmxs is missing beside the binary): install it again. |
 | `The text holds no statement.` | Give one SQL statement. |
 | `A CSV separator is one byte, as "," or ";", not ….` | Give csv.Parse and csv.Text a separator of one byte. |
 | `A quoted field opened on line … is never closed.` | The Message of the Err of csv.Parse: close the quote, or double a quote inside a quoted field. |

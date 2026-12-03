@@ -1,6 +1,7 @@
-(** Databases through SQL, on SQLite: a pool of connections, rows as maps that share their keys, typed rows, transactions
-    and streams. Values only go through ?, never into the text: one statement per call, and sql.Script for a schema. URLs:
-    sqlite:PATH and sqlite::memory:. A file needs read and write, for itself and for the files SQLite keeps beside it,
+(** Databases through SQL, on SQLite, PostgreSQL, MySQL and MariaDB: a pool of connections, rows as maps that share their
+    keys, typed rows, transactions and streams. Values only go through ?, never into the text: one statement per call, and
+    sql.Script for a schema. URLs: sqlite:PATH and sqlite::memory:, or postgres:// and mysql:// as the chapter SQL gives
+    them. A file needs read and write, for itself and for the files SQLite keeps beside it,
     PATH-wal, PATH-shm and PATH-journal: grant its folder. It uses WAL and foreign keys; a busy database is waited for in
     the fiber, so the other fibers run meanwhile. *)
 use std/columns
@@ -38,12 +39,12 @@ panicOf(r) = errorOf(r) then {Panic: "$(it.Message) ($(it.File):$(it.Line))"}
 defn Open(url, max = 8, wait = 5)
   (** An Ok of a database: a pool of at most max connections, each opened when first needed. A call that finds them all
       busy waits at most wait seconds, then gives an Err with Code "pool". sqlite::memory: keeps one connection, since each
-      would hold its own database. Another URL is an Err with Code "url".
+      would hold its own database. A server's URL opens a pool of its connections. Another URL is an Err with Code "url".
 
         db = Open("sqlite::memory:")!
-        Open("postgres://localhost/shop") then result.MapErr(it.Code) --> result.Err("url") *)
+        Open("oracle://localhost/shop") then result.MapErr(it.Code) --> result.Err("url") *)
   if not text.StartsWith("sqlite:", url)
-    return failure("url", "No database for $url: use sqlite:PATH or sqlite::memory:.")
+    return sqlite3.Pool([url], max, wait)
   end
   size = if url == "sqlite::memory:" 1 else max end
   if not (value.IsInt(size) and size >= 1)
@@ -167,7 +168,8 @@ end
 
 defn Exec(sql, params, db)
   (** Runs one statement that changes rows: an Ok of {Changed, LastId}, the rows it changed and the id of the last row
-      inserted.
+      inserted. A list of statements with a list of their parameters runs all or none, in one round trip on a server: an
+      Ok of the list of their {Changed, LastId}.
 
         Script("create table notes (id integer primary key, title text not null)", db)
         Exec("insert into notes (title) values (?)", ["buy bread"], db) --> result.Ok({Changed: 1, LastId: 1})
@@ -186,7 +188,11 @@ defn Query(sql, params, db, as = missing)
 
         Query("select id, title from notes order by id", [], db) --> result.Ok([{Id: 1, Title: "buy bread"}, {Id: 2, Title: "call Bo"}])
         Query("select id as note_id from notes where title = ?", ["call Bo"], db) --> result.Ok([{NoteId: 2}])
-        Query("select title from notes where id > ?", [1], db, as = r -> result.Ok(r.Title)) --> result.Ok(["call Bo"]) *)
+        Query("select title from notes where id > ?", [1], db, as = r -> result.Ok(r.Title)) --> result.Ok(["call Bo"])
+
+      A list of statements with a list of their parameters gives the list of their rows, in one round trip on a server.
+
+        Query(["select id from notes where id = ?", "select count(id) as n from notes"], [[1], []], db) --> result.Ok([[{Id: 1}], [{N: 2}]]) *)
   if ended(db)
     return doneError()
   end
@@ -352,7 +358,8 @@ defn Transaction(f, db, read = false)
       and gives it, a panic rolls back and panics again. Anything else commits, as an Ok. Inside one, a Transaction of tx
       is a savepoint, rolled back alone. read opens a plain BEGIN, for reads only; else BEGIN IMMEDIATE takes the write
       lock at once. It runs in a fiber of its own: a caller stopped by fiber.Cancel leaves it to end as f says, so that no
-      transaction stays open, holding the write lock and its connection.
+      transaction stays open, holding the write lock and its connection. On a server, read makes it READ ONLY, and a "set
+      transaction isolation level ..." as its first statement sets its isolation; SQLite is always serializable.
 
         add(titles, tx) = [Exec("insert into notes (title) values (?)", [t], tx)?.LastId for t in titles]
         Transaction(tx -> add(["pay rent", "feed cat"], tx), db) --> result.Ok([3, 4])

@@ -226,5 +226,5 @@ Chacun avec son lien dans [Références](references.md#bases-de-données).
 
 ## La suite
 
-Vos programmes gardent leurs données. Le chapitre suivant, [Tests](tests.md), vérifie qu'ils continuent de faire ce
-qu'ils doivent.
+Vos programmes gardent leurs données. Le chapitre suivant, [Serveurs SQL](sql.md), les garde sur PostgreSQL, MySQL ou
+MariaDB, avec les mêmes appels.

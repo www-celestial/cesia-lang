@@ -84,6 +84,12 @@ jobs:
           brew install libffi libsodium openssl@3 coreutils
           echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
       - run: opam install -y dune
+      # PostgreSQL, MySQL and MariaDB with TLS, in Docker, which only the Linux runner has: tests/sql runs its suite and
+      # its faults on each of them there, beside SQLite.
+      - name: SQL servers
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
+        run: tools/sql-servers.sh start "$RUNNER_TEMP/sql" >> "$GITHUB_ENV"
       # The tests first, on the tree as it is, +dev: they check that form. tools/test.sh builds in the dev profile, so the
       # release build comes after it, and is what the archive holds.
       - name: Tests
@@ -131,10 +137,11 @@ jobs:
           set -x
           mkdir -p out/bin
           cp -R libraries/lib out/lib
-          # The plugins that the binary loads from lib/, the JIT at the first hot unit, SQLite's natives, std/image's
-          # engine, the debugger's and the documentation at their first call, the runner of cesia test, the compiler of
-          # cesia build and the memory that the workers of a server share; without the C debug info, as the binary.
-          for plugin in jit/cesia_jit.cmxs sqlite/cesia_sqlite.cmxs image/cesia_image.cmxs testing/cesia_testing.cmxs debug/cesia_debug.cmxs docs/cesia_docs.cmxs wasm/cesia_wasm.cmxs shared/cesia_shared.cmxs; do
+          # The plugins that the binary loads from lib/, the JIT at the first hot unit, SQLite's natives and std/sql's
+          # drivers of servers, std/image's engine, the debugger's and the documentation at their first call, the runner
+          # of cesia test, the compiler of cesia build and the memory that the workers of a server share; without the C
+          # debug info, as the binary.
+          for plugin in jit/cesia_jit.cmxs sqlite/cesia_sqlite.cmxs sqlnet/cesia_sqlnet.cmxs image/cesia_image.cmxs testing/cesia_testing.cmxs debug/cesia_debug.cmxs docs/cesia_docs.cmxs wasm/cesia_wasm.cmxs shared/cesia_shared.cmxs; do
             cp "_build/default/src/$plugin" out/lib/
             file="out/lib/$(basename "$plugin")"
             # Dune's files are read-only, and so is their copy: strip writes it.

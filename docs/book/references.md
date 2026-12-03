@@ -455,6 +455,22 @@ BLAKE2 is under [Cryptography](#cryptography), QuickCheck and the shrinking of H
 - Hal Berenson, Phil Bernstein, Jim Gray, Jim Melton, Elizabeth O'Neil, Patrick O'Neil. "A Critique of ANSI SQL Isolation
   Levels". *SIGMOD 1995*, 1–10. <https://doi.org/10.1145/223784.223785>. The exact meaning of isolation, snapshot and
   serializable, used in [SQLite](sqlite.md).
+- PostgreSQL Global Development Group. "Frontend/Backend Protocol". *PostgreSQL 18 Documentation*, chapter 54.
+  <https://www.postgresql.org/docs/18/protocol.html>. The messages that the driver of [SQL servers](sql.md) writes and
+  reads: the startup, the extended query, pipelines, COPY, notifications and the cancel.
+- Oracle. "MySQL Client/Server Protocol". <https://dev.mysql.com/doc/dev/mysql-server/latest/PAGE_PROTOCOL.html>. The
+  packets of MySQL's driver: the handshake, caching_sha2_password and the binary protocol of prepared statements.
+- MariaDB. "Clients & Utilities: MariaDB protocol". <https://mariadb.com/kb/en/clientserver-protocol/>. What MariaDB adds:
+  the metadata of prepared statements that it caches.
+- C. Newman, A. Menon-Sen, A. Melnikov, N. Williams. "Salted Challenge Response Authentication Mechanism (SCRAM) SASL
+  and GSS-API Mechanisms". RFC 5802, 2010. <https://www.rfc-editor.org/rfc/rfc5802>, and T. Hansen. "SCRAM-SHA-256 and
+  SCRAM-SHA-256-PLUS". RFC 7677, 2015. <https://www.rfc-editor.org/rfc/rfc7677>. PostgreSQL's login: the password never
+  sent, and the server's proof checked.
+- J. Altman, N. Williams, L. Zhu. "Channel Bindings for TLS". RFC 5929, 2010. <https://www.rfc-editor.org/rfc/rfc5929>.
+  `tls-server-end-point`, which binds that login to the server's certificate.
+- Dan R. K. Ports, Kevin Grittner. "Serializable Snapshot Isolation in PostgreSQL". *Proceedings of the VLDB Endowment*
+  5(12):1850–1861, 2012. <https://doi.org/10.14778/2367502.2367523>. Why a serializable transaction of PostgreSQL fails
+  with 40001, and why it is run again.
 
 ## Cryptography
 

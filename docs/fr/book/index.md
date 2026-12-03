@@ -64,27 +64,30 @@ construction : le livre ne peut donc pas s'écarter du langage.
     signatures, grâce à libsodium, et le RSA et l'ECDSA des ID tokens et des passkeys, grâce à OpenSSL.
 23. [Fibers](fibers.md) : plusieurs choses à la fois, `Spawn`, `Wait`, `Pmap` et les channels.
 24. [SQLite](sqlite.md) : les tables, les lignes, les queries avec `?`, les transactions et les lignes comme structs.
-25. [Tests](tests.md) : les exemples dans la documentation, les fonctions de test, les propriétés, les snapshots,
+25. [Serveurs SQL](sql.md) : PostgreSQL, MySQL et MariaDB par les mêmes appels, choisis par l'URL ; les erreurs
+    avec un seul jeu de codes, les transactions qu'on relance, les lots, COPY, les notifications, et un TLS qu'un man in
+    the middle ne peut pas défaire.
+26. [Tests](tests.md) : les exemples dans la documentation, les fonctions de test, les propriétés, les snapshots,
     `cesia test`, et un site pour votre projet.
-26. [Le prompt et le debugger](debug.md) : `--repl` à côté d'un programme qui tourne, les breakpoints, les arrêts sur
+27. [Le prompt et le debugger](debug.md) : `--repl` à côté d'un programme qui tourne, les breakpoints, les arrêts sur
     erreur, corriger et continuer.
-27. [Cells](cells.md) : un notebook (du code coupé en cells, des morceaux qui ont chacun leur résultat) dans un fichier
+28. [Cells](cells.md) : un notebook (du code coupé en cells, des morceaux qui ont chacun leur résultat) dans un fichier
     `.ce`, des cells qui tournent de nouveau quand ce qu'elles lisent change, une session, des sliders (des curseurs), et
     une page à partager.
-28. [Vitesse](speed.md) : ce qui devient du code machine pendant qu'un programme tourne, et Cesia à côté de Python, Node,
+29. [Vitesse](speed.md) : ce qui devient du code machine pendant qu'un programme tourne, et Cesia à côté de Python, Node,
     Java, Go, OCaml, Lua et LuaJIT, mesuré : le démarrage, les boucles, les maps, les fibers et un serveur.
-29. [Compiler vers WebAssembly](wasm.md) : `cesia build --target wasm`, un programme dans une page et dans Node avec
+30. [Compiler vers WebAssembly](wasm.md) : `cesia build --target wasm`, un programme dans une page et dans Node avec
     la même sortie et les mêmes erreurs, ce qu'il compile, comment, et sa vitesse et sa taille à côté de JavaScript.
-30. [C et C++](c.md) : les bibliothèques du système, leurs types, la mémoire, les callbacks, et le C++ à travers une couche
+31. [C et C++](c.md) : les bibliothèques du système, leurs types, la mémoire, les callbacks, et le C++ à travers une couche
     C.
-31. [Packages natifs](native.md) : le moteur d'un package en OCaml, compilé une fois, sa permission, et comment en écrire
+32. [Packages natifs](native.md) : le moteur d'un package en OCaml, compilé une fois, sa permission, et comment en écrire
     un.
-32. [Un vrai programme](project.md) : un service web de notes sur SQLite, avec ses tests, de `cesia new` jusqu'à un
+33. [Un vrai programme](project.md) : un service web de notes sur SQLite, avec ses tests, de `cesia new` jusqu'à un
     serveur.
-33. [Résoudre un vrai problème](duplicates.md) : quels fichiers d'un dossier sont des doublons, en sept étapes, de la
+34. [Résoudre un vrai problème](duplicates.md) : quels fichiers d'un dossier sont des doublons, en sept étapes, de la
     première mesure à la preuve que c'est résolu : les propriétés, la borne des anniversaires, et les temps à côté de
     Python.
-34. [Comment Cesia fonctionne](internals.md) : le lexer, le parser, les closures, les valeurs en mémoire, le hash trie des
+35. [Comment Cesia fonctionne](internals.md) : le lexer, le parser, les closures, les valeurs en mémoire, le hash trie des
     maps, le JIT, les fibers et leur scheduler, les channels, le serveur sur tous les cœurs, le garbage collector et le
     démarrage, avec leurs chiffres.
 35. [Images](images.md) : des photos et des dessins lus, réduits, recadrés, tournés, marqués et écrits dans les formats

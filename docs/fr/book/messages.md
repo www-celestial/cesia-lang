@@ -327,6 +327,7 @@ leur donne, comme le montre [SQLite](sqlite.md).
 | `This database is closed.` | Ouvrez-la de nouveau. |
 | `SQLite's pragmas temp_store_directory and data_store_directory are refused: they would put its files where read= and write= don't reach.` | Gardez les fichiers de SQLite là où les permissions vont. |
 | `Can't load SQLite's plugin cesia_sqlite.cmxs: ….` | La release (la version publiée de Cesia) est incomplète : installez-la de nouveau. |
+| `Can't load std/sql's plugin of servers, cesia_sqlnet.cmxs: ….` | La release est incomplète (cesia_sqlnet.cmxs manque à côté du binaire) : installez-la de nouveau. |
 | `The text holds no statement.` | Donnez un seul statement SQL (une instruction). |
 | `One statement per call: sql.Script runs several, without parameters.` | Découpez le texte en plusieurs appels, ou utilisez sql.Script pour un schéma. |
 | `Parameter … is …: SQL takes missing, a Bool, an Int, a Float or a Text.` | Donnez missing, un Bool, un Int, un Float ou un Text : json.Text pour une liste ou un dictionnaire. |

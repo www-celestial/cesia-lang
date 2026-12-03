@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="650" height="290" viewBox="0 0 650 290">
+<title>Deux transactions serializable lisent chacune la ligne que l'autre écrit ; le serveur laisse la première faire son commit et arrête la seconde avec 40001 ; ce qui dit de la relancer, et le second essai fait son commit.</title>
+<style>
+text{font-family:system-ui, sans-serif;font-size:13px;fill:#1f2328}
+.c{font-family:ui-monospace, Menlo, Consolas, monospace;font-size:13px}
+.s{fill:#57606a}
+.b{font-weight:600}
+.bx{fill:#fff;stroke:#1f2328;stroke-width:1.2}
+.pg{fill:#ddf4ff;stroke:#0969da;stroke-width:1.4}
+.my{fill:#fff8c5;stroke:#9a6700;stroke-width:1.4}
+.lt{fill:#dafbe1;stroke:#1a7f37;stroke-width:1.4}
+.okb{fill:#fff;stroke:#1a7f37;stroke-width:1.6}
+.erb{fill:#fff;stroke:#cf222e;stroke-width:1.6}
+.ok{fill:#1a7f37}
+.er{fill:#cf222e}
+</style>
+<rect width="650" height="290" fill="#fff"/>
+<text class="b" x="14" y="46" text-anchor="start">transaction A</text>
+<text class="b" x="14" y="126" text-anchor="start">transaction B</text>
+<rect class="bx" x="130" y="24" width="120" height="40" rx="5"/><text class="" x="190.0" y="48.0" text-anchor="middle">lit la ligne 2</text>
+<line x1="250" y1="44" x2="263.0" y2="44.0" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="270,44 263.0,40.0 263.0,48.0"/>
+<rect class="bx" x="270" y="24" width="120" height="40" rx="5"/><text class="" x="330.0" y="48.0" text-anchor="middle">écrit la ligne 1</text>
+<line x1="390" y1="44" x2="403.0" y2="44.0" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="410,44 403.0,40.0 403.0,48.0"/>
+<rect class="okb" x="410" y="24" width="150" height="40" rx="5"/><text class="ok" x="485.0" y="48.0" text-anchor="middle">commit : gardée</text>
+<rect class="bx" x="130" y="104" width="120" height="40" rx="5"/><text class="" x="190.0" y="128.0" text-anchor="middle">lit la ligne 1</text>
+<line x1="250" y1="124" x2="263.0" y2="124.0" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="270,124 263.0,120.0 263.0,128.0"/>
+<rect class="bx" x="270" y="104" width="120" height="40" rx="5"/><text class="" x="330.0" y="128.0" text-anchor="middle">écrit la ligne 2</text>
+<line x1="390" y1="124" x2="403.0" y2="124.0" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="410,124 403.0,120.0 403.0,128.0"/>
+<rect class="erb" x="410" y="104" width="190" height="40" rx="5"/><text class="er" x="505.0" y="128.0" text-anchor="middle">Err 40001 : rien de gardé</text>
+<line x1="505" y1="144" x2="505.0" y2="167.0" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="505,174 509.0,167.0 501.0,167.0"/>
+<rect class="bx" x="380" y="174" width="250" height="40" rx="5"/><text class="c" x="505.0" y="198.0" text-anchor="middle">code 40001 : on relance</text>
+<line x1="505" y1="214" x2="505.0" y2="229.0" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="505,236 509.0,229.0 501.0,229.0"/>
+<rect class="bx" x="250" y="236" width="180" height="40" rx="5"/><text class="" x="340.0" y="260.0" text-anchor="middle">B de nouveau : lit, écrit</text>
+<line x1="430" y1="256" x2="443.0" y2="256.0" stroke="#1f2328" stroke-width="1.3"/><polygon fill="#1f2328" points="450,256 443.0,252.0 443.0,260.0"/>
+<rect class="okb" x="450" y="236" width="150" height="40" rx="5"/><text class="ok" x="525.0" y="260.0" text-anchor="middle">commit : gardée</text>
+</svg>

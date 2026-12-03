@@ -1,0 +1,71 @@
+(** Orders kept in any SQL database, the same code for each: SQLite in memory by default, or the server of a URL.
+      cesia run examples/orders.ce
+      cesia run --allow net=localhost:5432 examples/orders.ce postgres://shop:secret@localhost:5432/shop
+      cesia run --allow net=localhost:3306 examples/orders.ce mysql://shop:secret@localhost:3306/shop
+    It makes its tables, adds products in one round trip, takes orders in serializable transactions that retry on a
+    conflict, and prints a report. *)
+use std/sql
+use std/sys
+use std/io
+use std/list
+use std/result
+use std/text
+use std/value
+
+url = if value.Len(sys.Args) >= 1 sys.Args[1] else "sqlite::memory:" end
+db = sql.Open(url)!
+kind = if text.StartsWith("postgres", url) "postgres" else if text.StartsWith("mysql", url) "mysql" else "sqlite" end
+
+(* What SQL leaves to each database: the type of an id that numbers itself. *)
+id = if kind == "postgres" "bigint generated always as identity primary key" else if kind == "sqlite" "integer primary key" else "bigint auto_increment primary key" end
+
+struct Product { Id Int, Name Text, Price Float, Stock Int }
+
+defn setUp()
+  sql.Script("drop table if exists order_lines", db)?
+  sql.Script("drop table if exists orders", db)?
+  sql.Script("drop table if exists products", db)?
+  sql.Script("create table products (id integer primary key, name varchar(80) not null unique, price double precision not null, stock integer not null check (stock >= 0))", db)?
+  sql.Script("create table orders (id $id, customer varchar(80) not null)", db)?
+  sql.Script("create table order_lines (order_id bigint not null references orders (id), product integer not null references products (id), qty integer not null)", db)?
+  (* A list of statements, each with its parameters: all or none, in one round trip on a server. *)
+  add = "insert into products values (?, ?, ?, ?)"
+  sql.Exec([add, add, add], [[1, "tea", 4.5, 10], [2, "coffee", 6.0, 3], [3, "cocoa", 5.25, 0]], db)
+end
+
+defn take(customer, items, tx)
+  (** One order: its row, its lines, the stock taken; an Err undoes all of it. *)
+  orderId = if kind == "postgres" sql.One("insert into orders (customer) values (?) returning id", [customer], tx)?.Id else sql.Exec("insert into orders (customer) values (?)", [customer], tx)?.LastId end
+  for item in items
+    sql.Exec("insert into order_lines values (?, ?, ?)", [orderId, item[1], item[2]], tx)?
+    (* The check on stock refuses a negative one: the code 23514 on every database. *)
+    sql.Exec("update products set stock = stock - ? where id = ?", [item[2], item[1]], tx)?
+  end
+  result.Ok(orderId)
+end
+
+defn serial(customer, items, tx)
+  (** take in a serializable transaction: the first statement of a transaction can set its isolation. *)
+  sql.Exec("set transaction isolation level serializable", [], tx)?
+  take(customer, items, tx)
+end
+
+defn order(customer, items)
+  (** serial, tried again while the database says another transaction got in the way: 40001 or 40P01 on each. *)
+  r = sql.Transaction(tx -> serial(customer, items, tx), db)
+  tries = 1
+  while result.IsErr(r) and r.Error.Code in ["40001", "40P01"] and tries < 5
+    r = sql.Transaction(tx -> serial(customer, items, tx), db)
+    tries += 1
+  end
+  r
+end
+
+setUp()!
+io.Print("on $kind")
+io.Print(order("Ana", [[1, 2], [2, 1]]))
+io.Print(order("Bo", [[3, 1]]) then result.MapErr(it.Code))
+io.Print(sql.Query("select * from products order by id", [], db, as = Product.From)!)
+report = sql.Table("select p.name, sum(l.qty) as sold from order_lines l join products p on p.id = l.product group by p.name order by p.name", [], db)!
+io.Print(report.Columns)
+sql.Close(db)

@@ -46,6 +46,8 @@ let taken_over () =
       Some { listener; at = host, int_of_string port; path; taken = false; slot = int_of_string slot; slots = int_of_string slots }
     | _ -> None
 
+let current = ref None
+
 let create poll =
   { poll; sockets = Ids.create 64; deadlines = Ids.create 64; held = Ids.create 64; held_total = 0; told = Ids.create 8;
     buffer = Bytes.create chunk_size; stopping = false; serving = false;
@@ -306,8 +308,9 @@ let accept n ctx (a : Types.t array) =
       in
       go 0)
 
-let connect n ctx (a : Types.t array) =
-  let host = Native.text_arg ctx "Connect" a.(0) and port = port_arg ctx a.(1) in
+(* A socket connected to host:port, checked as net.Connect checks it, non-blocking and watched by no one: net.Connect makes
+   it a socket of the program, std/sql's drivers keep it as their own. *)
+let dial n ctx host port =
   let target = Printf.sprintf "%s:%d" host port in
   (* net=own reaches the listeners of this program only, while they are open, at an address written out or localhost: it
      looks up no name, since a lookup would already say something to the outside. *)
@@ -322,19 +325,19 @@ let connect n ctx (a : Types.t array) =
   in
   Sys.set_signal Sys.sigpipe Sys.Signal_ignore;
   match (match chosen with Some addr -> addr | None -> address n ctx host) with
-  | exception Not_found -> Fs.io_error ctx.w (Messages.io_failure "find" host "unknown host").text
+  | exception Not_found -> Error (Fs.io_error ctx.w (Messages.io_failure "find" host "unknown host").text)
   | addr ->
     match Unix.socket ~cloexec:true (family addr) Unix.SOCK_STREAM 0 with
-    | exception Unix.Unix_error (e, _, _) -> Fs.failed ctx "connect to" target e
+    | exception Unix.Unix_error (e, _, _) -> Error (Fs.failed ctx "connect to" target e)
     | fd ->
       let give_up e =
         Unix.close fd;
-        Fs.failed ctx "connect to" target e
+        Error (Fs.failed ctx "connect to" target e)
       in
       Unix.set_nonblock fd;
       let finish () =
         Unix.setsockopt fd Unix.TCP_NODELAY true;
-        Value.ok ctx.w (handle n ctx fd)
+        Ok fd
       in
       (match Unix.connect fd (Unix.ADDR_INET (addr, port)) with
        | () -> finish ()
@@ -347,6 +350,14 @@ let connect n ctx (a : Types.t array) =
           | None -> finish ()
           | Some e -> give_up e)
        | exception Unix.Unix_error (e, _, _) -> give_up e)
+
+let poll n = n.poll
+
+let connect n ctx (a : Types.t array) =
+  let host = Native.text_arg ctx "Connect" a.(0) and port = port_arg ctx a.(1) in
+  match dial n ctx host port with
+  | Ok fd -> Value.ok ctx.w (handle n ctx fd)
+  | Error e -> e
 
 let read n ctx (a : Types.t array) =
   let id = socket_arg ctx "Read" a.(0) in

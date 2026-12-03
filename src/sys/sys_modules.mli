@@ -33,6 +33,10 @@ val sqlite3 : (string * (ctx -> t array -> t)) list ref
 (** Loads that plugin, at the first call of sqlite3: [Error] says why it didn't. [bin/main.ml] sets it. *)
 val sqlite_loader : (unit -> (unit, string) result) ref
 
+(** std/sql's servers and lists of statements, which the SQLite plugin hands over: the native [name] ("sqlite3.Pool"...)
+    of the plugin cesia_sqlnet.cmxs, loaded at the first; an Err with Code "library" if it can't load. *)
+val sqlnet : string -> ctx -> t array -> t
+
 (** std/image's natives, the module vips, by name, which its plugin cesia_image.cmxs gives when it loads; empty before. *)
 val vips : (string * (Poll.t -> ctx -> t array -> t)) list ref
 

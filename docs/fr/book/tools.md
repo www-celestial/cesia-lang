@@ -83,6 +83,11 @@ un statement, [sqlite3.Script] plusieurs, [sqlite3.Close] ferme un curseur, une 
 [sqlite3.Version] dit la version de SQLite. Un programme utilise [std/sql], qui vérifie ce que ces fonctions lui
 laissent ; un outil qui a besoin des curseurs eux-mêmes utilise celles-ci.
 
+Les mêmes fonctions portent les serveurs de [std/sql], PostgreSQL, MySQL et MariaDB : [sqlite3.Pool] avec l'URL d'un
+serveur ouvre un pool de connexions à ce serveur, et chaque fonction passe ce pool, ses connexions et ses curseurs, et
+une liste d'instructions sur n'importe quelle base, aux drivers, un plugin à eux, `cesia_sqlnet.cmxs`, que le plugin de
+SQLite charge au premier d'entre eux. Un programme SQLite ne charge aucune ligne du code d'un serveur.
+
 ## std/vips : le moteur de std/image
 
 [std/vips] est le côté OCaml de [std/image] : [vips.Sniff] dit le format d'octets d'après leurs premiers, [vips.Run]

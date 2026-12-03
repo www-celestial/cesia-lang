@@ -218,24 +218,7 @@ let run args =
     exit (Loader.run_file w file rest)
   end
 
-(* A plugin beside the binary, found from the binary itself with its links followed: in the lib/ of a release (with its
-   licenses/Cesia.txt, as the C libraries), or in src/DIR/ of a build. [Error] says why it didn't load. *)
-let load_plugin ?global dir plugin =
-  let found =
-    match Unix.realpath Sys.executable_name with
-    | exception Unix.Unix_error _ -> None
-    | exe ->
-      let bin = Filename.dirname exe in
-      let up = Filename.dirname bin in
-      let lib = Filename.concat up "lib" and build = Filename.concat (Filename.concat up dir) plugin in
-      if Filename.basename bin <> "bin" then None
-      else if Sys.file_exists (Filename.concat lib "licenses/Cesia.txt") then Some (Filename.concat lib plugin)
-      else if Sys.file_exists build then Some build
-      else None
-  in
-  match found with
-  | None -> Error ("no " ^ plugin ^ " beside the binary")
-  | Some path -> Result.map_error (fun m -> path ^ ": " ^ m) (Cesia_sys.Plugin.load ?global path)
+let load_plugin ?global dir plugin = Cesia_sys.Plugin.beside ?global dir plugin
 
 (* file.ce:isName is one test of a file; the last : before a test name, so C:\ stays a path. *)
 let one_test arg =

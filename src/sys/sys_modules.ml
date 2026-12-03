@@ -40,6 +40,19 @@ let sqlite_native (name, params, min_args, max_args) =
   let result = not (List.mem name [ "Give"; "Close" ]) in
   name, Native.nat ~params ~result name min_args max_args run
 
+(* std/sql's servers and lists of statements, which the SQLite plugin hands over where its code finds no text or handle of
+   its own: the native [name] ("sqlite3.Pool"...) of the plugin cesia_sqlnet.cmxs, which loads at the first. *)
+let sqlnet name ctx a =
+  match List.assoc_opt name !sqlite3 with
+  | Some f -> f ctx a
+  | None ->
+    let reason = match Plugin.beside "sqlnet" "cesia_sqlnet.cmxs" with Ok () -> "it has no " ^ name | Error r -> r in
+    match List.assoc_opt name !sqlite3 with
+    | Some f -> f ctx a
+    | None ->
+      let text = "Can't load std/sql's plugin of servers, cesia_sqlnet.cmxs: " ^ reason ^ "." in
+      Value.err ctx.w (Trie.record sqlite_keys [| Text "sql"; Text "library"; Text text |])
+
 let sqlite_natives =
   List.map sqlite_native
     [ "Pool", [| "path"; "size"; "wait" |], 3, 3; "Take", [| "pool" |], 1, 1; "Give", [| "conn"; "pool" |], 2, 2;
@@ -172,6 +185,7 @@ let register ?(max_sleep = infinity) ?tick ?(watching = false) ?reset ?workers w
   w.remote <- Poll.remote poll;
   Option.iter (fun (period, f) -> Poll.set_tick poll period f) tick;
   let net = Net.create poll in
+  Net.current := Some net;
   Proc.on_start := (fun () -> Net.follow net);
   (* a worker's shared tables, rings and metrics: the plugin cesia_shared.cmxs, loaded at the first; a table or a ring
      that can't be shared is a panic, never this worker's alone, whose limits the others wouldn't count *)

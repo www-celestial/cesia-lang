@@ -4,3 +4,8 @@
     which may see no interface of Cesia but Cesia_v1, nor bring a module named as Cesia's, and whose every implementation
     must be here. [Error] says why it didn't load; nothing of the plugin ran then. *)
 val load : ?global:bool -> ?strict:bool -> string -> (unit, string) result
+
+(** [load] of the plugin [plugin] beside the binary, found from the binary itself with its links followed: in the lib/ of a
+    release (with its licenses/Cesia.txt, as the C libraries), or in src/[dir]/ of a build. [Error] says why it didn't
+    load. *)
+val beside : ?global:bool -> string -> string -> (unit, string) result

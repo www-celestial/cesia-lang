@@ -58,21 +58,23 @@ language.
     and the RSA and ECDSA of ID tokens and passkeys, through OpenSSL.
 23. [Fibers](fibers.md): several things at once, `Spawn`, `Wait`, `Pmap` and channels.
 24. [SQLite](sqlite.md): tables, rows, queries with `?`, transactions and rows as structs.
-25. [Tests](tests.md): examples in the documentation, test functions, properties, snapshots, `cesia test`, and a site
+25. [SQL servers](sql.md): PostgreSQL, MySQL and MariaDB through the same calls, chosen by the URL; errors with
+    one set of codes, transactions that retry, batches, COPY, notifications, and TLS that a man in the middle can't undo.
+26. [Tests](tests.md): examples in the documentation, test functions, properties, snapshots, `cesia test`, and a site
     for your project.
-26. [The prompt and the debugger](debug.md): `--repl` beside a running program, breakpoints, stops on errors, fix and continue.
-27. [Cells](cells.md): a notebook in a `.ce` file, cells that run again when what they read changes, a session,
+27. [The prompt and the debugger](debug.md): `--repl` beside a running program, breakpoints, stops on errors, fix and continue.
+28. [Cells](cells.md): a notebook in a `.ce` file, cells that run again when what they read changes, a session,
     sliders, and a page to share.
-28. [Speed](speed.md): what becomes machine code as a program runs, and Cesia beside Python, Node, Java, Go, OCaml, Lua
+29. [Speed](speed.md): what becomes machine code as a program runs, and Cesia beside Python, Node, Java, Go, OCaml, Lua
     and LuaJIT, measured: start-up, loops, maps, fibers and a server.
-29. [Compiling to WebAssembly](wasm.md): `cesia build --target wasm`, a program in a page and in Node with the
+30. [Compiling to WebAssembly](wasm.md): `cesia build --target wasm`, a program in a page and in Node with the
     same output and errors, what it compiles, how, and its speed and size beside JavaScript.
-30. [C and C++](c.md): libraries of the system, their types, memory, callbacks, and C++ through a C layer.
-31. [Native packages](native.md): a package's engine in OCaml, compiled once, its permission, and how to write one.
-32. [A real program](project.md): a web service of notes on SQLite, with its tests, from `cesia new` to a server.
-33. [Solving a real problem](duplicates.md): which files of a folder are duplicates, in seven steps, from the first
+31. [C and C++](c.md): libraries of the system, their types, memory, callbacks, and C++ through a C layer.
+32. [Native packages](native.md): a package's engine in OCaml, compiled once, its permission, and how to write one.
+33. [A real program](project.md): a web service of notes on SQLite, with its tests, from `cesia new` to a server.
+34. [Solving a real problem](duplicates.md): which files of a folder are duplicates, in seven steps, from the first
     measure to the proof that it is solved: properties, the birthday bound, and the times beside Python.
-34. [How Cesia works](internals.md): the lexer, the parser, closures, values in memory, the hash trie of maps, the JIT,
+35. [How Cesia works](internals.md): the lexer, the parser, closures, values in memory, the hash trie of maps, the JIT,
     fibers and their scheduler, channels, the server on every core, the garbage collector and start-up, with their numbers.
 35. [Images](images.md): photos and drawings read, resized, cropped, turned, marked and written in the formats of the
     web, without their place unless kept, by libvips in a worker that a hostile file can't leave.
@@ -86,6 +88,8 @@ Appendices, to look things up:
 - [Error messages](messages.md): every message Cesia can print, where it comes from, and what to do.
 - [Modules for tools](tools.md): std/cesia, std/syntax, std/columns, std/sqlite3, std/vips and std/debug, which Cesia's own tools
   are written with.
+- [PostgreSQL](postgresql.md) and [MySQL and MariaDB](mysql.md): what std/sql does on each server, its URL, logins,
+  types and what only it has.
 - [Words](glossary.md): the names of the ideas of this book, as programmers say them, each with its chapter.
 - [References](references.md): the papers, standards and books Cesia follows, each with what it took from them.
 

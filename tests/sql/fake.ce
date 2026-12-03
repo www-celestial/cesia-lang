@@ -1,0 +1,186 @@
+(** std/sql against servers that lie: each check runs a fake PostgreSQL or MySQL server in a fiber of this program, which
+    answers as an attacker between the program and its database would, and checks that the drivers refuse it. No real
+    server is needed: run as "fake.ce" with --allow net=own. *)
+use std/sql
+use std/net
+use std/fiber
+use std/io
+use std/list
+use std/result
+use std/text
+use std/value
+use std/cesia
+use std/math
+
+code(r) = r then result.MapErr(it.Code)
+message(r) = match r
+  result.Err(e) -> e.Message
+  else -> ""
+end
+
+(* PostgreSQL's numbers are big-endian, MySQL's little-endian. *)
+be32(n) = text.FromBytes([math.BitAnd(math.Div(n, 16777216), 255), math.BitAnd(math.Div(n, 65536), 255), math.BitAnd(math.Div(n, 256), 255), math.BitAnd(n, 255)])
+le16(n) = text.FromBytes([math.BitAnd(n, 255), math.BitAnd(math.Div(n, 256), 255)])
+le24(n) = text.FromBytes([math.BitAnd(n, 255), math.BitAnd(math.Div(n, 256), 255), math.BitAnd(math.Div(n, 65536), 255)])
+zero = text.FromBytes([0])
+pgMessage(t, body) = "$(t)$(be32(text.ByteLength(body) + 4))$(body)"
+myPacket(seq, body) = "$(le24(text.ByteLength(body)))$(text.FromBytes([seq]))$(body)"
+
+defn serve(listener, f)
+  (** Accepts one connection and plays f on it; what the client sent last is its result. *)
+  peer = net.Accept(listener)?
+  r = f(peer)
+  net.Close(peer)
+  r
+end
+
+defn readSome(peer)
+  (** What the client sent, waiting for it: "" once it closed. *)
+  got = net.Read(peer)
+  if result.IsOk(got) got? else "" end
+end
+
+defn against(f, query)
+  (** query(port) against a fake server that plays f: the client's result, and what the server read. *)
+  listener = net.Listen(0)?
+  server = fiber.Spawn(() -> serve(listener, f))
+  r = query(net.Port(listener))
+  heard = fiber.Wait(server)
+  net.Close(listener)
+  result.Ok({Client: r, Heard: if result.IsOk(heard) heard? else "" end})
+end
+
+defn pg(port, options)
+  db = sql.Open("postgres://app:secret-pw@127.0.0.1:$port/shop?$options", max = 1)?
+  r = sql.One("select 1 as x", [], db)
+  sql.Close(db)
+  r
+end
+
+defn my(port, options)
+  db = sql.Open("mysql://app:secret-pw@127.0.0.1:$port/shop?$options", max = 1)?
+  r = sql.One("select 1 as x", [], db)
+  sql.Close(db)
+  r
+end
+
+defn noTls(peer)
+  readSome(peer)
+  net.Write(peer, "N")?
+  readSome(peer)
+end
+
+defn isTlsDowngradeRefused()
+  (** The URL asks for TLS; a man in the middle answers that the server has none: refused, no startup sent in clear. *)
+  r = against(noTls, port -> pg(port, "sslmode=require"))?
+  code(r.Client) == result.Err("08001") and r.Heard == ""
+end
+
+defn bytesBeforeTls(peer)
+  readSome(peer)
+  (* "S", then bytes that a client would read as the server's once TLS began (CVE-2021-23222). *)
+  net.Write(peer, "S$(pgMessage("R", be32(0)))")?
+  readSome(peer)
+end
+
+defn isBytesBeforeTlsRefused()
+  r = against(bytesBeforeTls, port -> pg(port, "sslmode=require"))?
+  code(r.Client) == result.Err("08006") and text.Contains("before TLS", message(r.Client))
+end
+
+defn playScram(serverFirst, final, peer)
+  (** A SCRAM login where the server answers serverFirst(clientNonce), then final. What the client sent last. *)
+  readSome(peer)
+  net.Write(peer, pgMessage("R", "$(be32(10))SCRAM-SHA-256$zero$zero"))?
+  first = readSome(peer)
+  at = text.ByteFind("r=", 1, first)
+  nonce = text.ByteSlice(at + 2, text.ByteLength(first), first)
+  net.Write(peer, pgMessage("R", "$(be32(11))$(serverFirst(nonce))"))?
+  last = readSome(peer)
+  if last != ""
+    net.Write(peer, pgMessage("R", "$(be32(12))$final"))?
+  end
+  last
+end
+
+scram(serverFirst, final) = peer -> playScram(serverFirst, final, peer)
+
+defn isForgedServerProofRefused()
+  (** A server that doesn't know the password can't end the login: its proof is checked, and the connection refused. *)
+  f = scram(n -> "r=$(n)srv,s=c2FsdHNhbHQ=,i=4096", "v=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+  r = against(f, port -> pg(port, "sslmode=disable"))?
+  code(r.Client) == result.Err("28000") and text.Contains("SCRAM", message(r.Client))
+end
+
+defn isWeakIterationsRefused()
+  (** A server that asks for one round of PBKDF2 instead of thousands, to make the proof cheap to break: refused before
+      the proof is sent. *)
+  r = against(scram(n -> "r=$(n)srv,s=c2FsdHNhbHQ=,i=1", ""), port -> pg(port, "sslmode=disable"))?
+  code(r.Client) == result.Err("28000") and r.Heard == ""
+end
+
+defn isForeignNonceRefused()
+  (** The server's nonce must extend the client's: a replayed one is refused. *)
+  r = against(scram(n -> "r=replayed,s=c2FsdHNhbHQ=,i=4096", ""), port -> pg(port, "sslmode=disable"))?
+  code(r.Client) == result.Err("28000") and r.Heard == ""
+end
+
+defn hugeMessage(peer)
+  readSome(peer)
+  net.Write(peer, "R$(be32(2000000000))")?
+  readSome(peer)
+end
+
+defn isHugeMessageRefused()
+  (** A length of 2 GB: the client refuses it at once rather than waiting for it, or allocating it. *)
+  r = against(hugeMessage, port -> pg(port, "sslmode=disable"))?
+  code(r.Client) == result.Err("08006")
+end
+
+defn myHello(caps)
+  (** MySQL's first packet (HandshakeV10) with these capabilities. *)
+  nonce = "abcdefghijklmnopqrst"
+  body = "$(text.FromBytes([10]))8.4.0-fake$zero$(text.FromBytes([7, 0, 0, 0]))$(text.ByteSlice(1, 8, nonce))$zero$(le16(math.BitAnd(caps, 65535)))$(text.FromBytes([255, 2, 0]))$(le16(math.Div(caps, 65536)))$(text.FromBytes([21]))$(text.FromBytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))$(text.ByteSlice(9, 20, nonce))$(zero)caching_sha2_password$zero"
+  myPacket(0, body)
+end
+
+(* CLIENT_MYSQL, PROTOCOL_41, SECURE_CONNECTION, PLUGIN_AUTH, DEPRECATE_EOF; SSL is 0x800. *)
+plainCaps = 1 + 512 + 32768 + 524288 + 16777216
+
+defn myNoTls(peer)
+  net.Write(peer, myHello(plainCaps))?
+  readSome(peer)
+end
+
+defn isMysqlTlsDowngradeRefused()
+  r = against(myNoTls, port -> my(port, "sslmode=require"))?
+  code(r.Client) == result.Err("08001") and r.Heard == ""
+end
+
+defn myClear(peer)
+  net.Write(peer, myHello(plainCaps))?
+  readSome(peer)
+  (* An auth switch to mysql_clear_password: the password itself, in clear, over a network without TLS. *)
+  net.Write(peer, myPacket(2, "$(text.FromBytes([254]))mysql_clear_password$zero"))?
+  readSome(peer)
+end
+
+defn isMysqlClearPasswordRefused()
+  r = against(myClear, port -> my(port, "sslmode=disable"))?
+  code(r.Client) == result.Err("28000") and not text.Contains("secret-pw", r.Heard)
+end
+
+defn main()
+  checks = [isTlsDowngradeRefused, isBytesBeforeTlsRefused, isForgedServerProofRefused, isWeakIterationsRefused, isForeignNonceRefused, isHugeMessageRefused, isMysqlTlsDowngradeRefused, isMysqlClearPasswordRefused]
+  bad = 0
+  for check in checks
+    r = fiber.Wait(fiber.Spawn(check))
+    if not (r == result.Ok(true))
+      io.Print("failed: $(value.Text(check)) $r")
+      bad += 1
+    end
+  end
+  io.Print("$(value.Len(checks) - bad) of $(value.Len(checks)) passed")
+end
+
+main()

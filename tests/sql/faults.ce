@@ -1,0 +1,130 @@
+(** std/sql when things go wrong between a program and its server: run as "faults.ce URL GOOD-CA OTHER-CA [SOCKET]", the
+    URL of a server that does TLS with a certificate signed by GOOD-CA, which OTHER-CA didn't sign; SOCKET, for
+    PostgreSQL, the folder of its Unix socket. Beside GOOD-CA, client.crt and client.key: the certificate of the user
+    cesia_cert, who logs in by it (with the password cert-pw on MySQL and MariaDB). It prints the checks that fail, then
+    how many passed. *)
+use std/sys
+use std/sql
+use std/fiber
+use std/io
+use std/list
+use std/result
+use std/text
+use std/value
+
+url = sys.Args[1]
+goodCa = sys.Args[2]
+otherCa = sys.Args[3]
+socket = if value.Len(sys.Args) >= 4 sys.Args[4] else missing end
+code(r) = r then result.MapErr(it.Code)
+folder = text.ByteSlice(1, text.ByteLength(goodCa) - text.ByteLength("ca.crt"), goodCa)
+withOptions(u, o) = if text.Contains("?", u) "$u&$o" else "$u?$o" end
+
+defn isWrongPassword()
+  (** A wrong password: 28P01 on every server, and no connection stays open. *)
+  at = text.ByteFind("@", 1, url)
+  colon = text.ByteFind(":", text.ByteFind("://", 1, url) + 3, url)
+  bad = "$(text.ByteSlice(1, colon, url))wrong-password$(text.ByteSlice(at, text.ByteLength(url), url))"
+  db = sql.Open(bad, max = 1)?
+  r = code(sql.One("select 1 as x", [], db))
+  sql.Close(db)
+  r == result.Err("28P01")
+end
+
+defn isTlsVerified()
+  (** TLS checked against the right authority works; against another, the connection is refused before any login. *)
+  good = sql.Open(withOptions(url, "sslmode=verify-full&sslrootcert=$goodCa"), max = 1)?
+  ok = sql.One("select 1 as x", [], good)?.X == 1
+  sql.Close(good)
+  other = sql.Open(withOptions(url, "sslmode=verify-full&sslrootcert=$otherCa"), max = 1)?
+  refused = sql.One("select 1 as x", [], other)
+  sql.Close(other)
+  ok and code(refused) == result.Err("08001") and text.Contains("certificate", refused.Error.Message)
+end
+
+defn isTlsRequiredWithoutAuthority()
+  (** sslmode=require encrypts without checking the certificate: it connects whatever authority signed it. *)
+  db = sql.Open(withOptions(url, "sslmode=require"), max = 1)?
+  r = sql.One("select 1 as x", [], db)
+  sql.Close(db)
+  result.IsOk(r)
+end
+
+defn isTlsAuthorityOnly()
+  (** sslmode=verify-ca checks who signed the certificate, not the name in it: the right authority connects, another
+      is refused. *)
+  good = sql.Open(withOptions(url, "sslmode=verify-ca&sslrootcert=$goodCa"), max = 1)?
+  ok = sql.One("select 1 as x", [], good)?.X == 1
+  sql.Close(good)
+  other = sql.Open(withOptions(url, "sslmode=verify-ca&sslrootcert=$otherCa"), max = 1)?
+  refused = code(sql.One("select 1 as x", [], other))
+  sql.Close(other)
+  ok and refused == result.Err("08001")
+end
+
+defn isClientCertificate()
+  (** The user cesia_cert logs in by its certificate: refused without it, let in with it; a key that isn't the
+      certificate's is refused before anything is sent. *)
+  at = text.ByteFind("@", 1, url)
+  start = text.ByteFind("://", 1, url) + 3
+  asCert = "$(text.ByteSlice(1, start - 1, url))cesia_cert:cert-pw$(text.ByteSlice(at, text.ByteLength(url), url))"
+  verified = withOptions(asCert, "sslmode=verify-full&sslrootcert=$goodCa")
+  without = sql.Open(verified, max = 1)?
+  denied = code(sql.One("select 1 as x", [], without))
+  sql.Close(without)
+  withCert = sql.Open("$verified&sslcert=$(folder)client.crt&sslkey=$(folder)client.key", max = 1)?
+  letIn = sql.One("select 1 as x", [], withCert)
+  sql.Close(withCert)
+  wrong = sql.Open("$verified&sslcert=$(folder)client.crt&sslkey=$(folder)server.key", max = 1)?
+  mismatched = sql.One("select 1 as x", [], wrong)
+  sql.Close(wrong)
+  deniedOk = match denied
+    result.Err(c) -> text.StartsWith("28", c)
+    else -> false
+  end
+  deniedOk and letIn == result.Ok({X: 1}) and code(mismatched) == result.Err("08001") and text.Contains("key", mismatched.Error.Message)
+end
+
+defn isNetworkCut()
+  (** A server that never answers: an Err once connect_timeout passed, not a hang. *)
+  db = sql.Open("postgres://u:p@10.255.255.1:5432/x?connect_timeout=1&sslmode=disable", max = 1)?
+  t0 = sys.Now()
+  r = code(sql.One("select 1 as x", [], db))
+  took = sys.Now() - t0
+  sql.Close(db)
+  r == result.Err("08001") and took < 3
+end
+
+defn isBadUrls()
+  bad = ["postgres://", "postgres://u@h:99999/d", "postgres://u@h/d?sslmode=prefer", "postgres://u@h/d?sslmod=disable", "mysql://u@h/d?host=/tmp", "postgres://u@h/d?host=relative", "postgres://u%zz@h/d", "postgres://u@h/d?sslcert=/c", "mysql://u@h/d?sslmode=disable&sslcert=/c&sslkey=/k", "postgres://u@h/d?sslmode=verify"]
+  list.All([code(sql.Open(u)) == result.Err("url") for u in bad])
+end
+
+defn isUnixSocket()
+  (** PostgreSQL through its Unix socket, host=FOLDER: no TLS needed, the same answers. *)
+  if value.IsMissing(socket)
+    return true
+  end
+  at = text.ByteFind("@", 1, url)
+  slash = text.ByteFind("/", at, url)
+  local = "$(text.ByteSlice(1, at, url))localhost$(text.ByteSlice(slash, text.ByteLength(url), url))"
+  db = sql.Open(withOptions(local, "host=$socket"), max = 1)?
+  r = sql.One("select 1 as x", [], db)
+  sql.Close(db)
+  r == result.Ok({X: 1})
+end
+
+defn main()
+  checks = [isWrongPassword, isTlsVerified, isTlsAuthorityOnly, isTlsRequiredWithoutAuthority, isClientCertificate, isNetworkCut, isBadUrls, isUnixSocket]
+  bad = 0
+  for check in checks
+    r = fiber.Wait(fiber.Spawn(check))
+    if not (r == result.Ok(true))
+      io.Print("failed: $(value.Text(check)) $r")
+      bad += 1
+    end
+  end
+  io.Print("$(value.Len(checks) - bad) of $(value.Len(checks)) passed")
+end
+
+main()

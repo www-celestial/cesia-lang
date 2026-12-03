@@ -1,0 +1,14 @@
+; std/sql's servers, PostgreSQL, MySQL and MariaDB, and its lists of statements: a library whose plugin cesia_sqlnet.cmxs
+; the SQLite plugin loads at the first URL, handle or list of statements that is none of its own (src/sqlite/sqlite.ml),
+; so that neither start-up nor SQLite pays for its code.
+
+(library
+ (name cesia_sqlnet)
+ (flags
+  (:standard -open Cesia))
+ (libraries cesia cesia_sys unix))
+
+; Loaded at its first use, not at start-up: its size costs no start-up, so its code inlines as much as it gains from.
+(env
+ (release
+  (ocamlopt_flags (-inline 200))))

@@ -512,6 +512,23 @@ comparé. BLAKE2 est sous [Cryptographie](#cryptographie), QuickCheck et le shri
 - Hal Berenson, Phil Bernstein, Jim Gray, Jim Melton, Elizabeth O'Neil, Patrick O'Neil. "A Critique of ANSI SQL Isolation
   Levels". *SIGMOD 1995*, 1–10. <https://doi.org/10.1145/223784.223785>. Le sens exact de l'isolation, snapshot et
   serializable, utilisé dans [SQLite](sqlite.md).
+- PostgreSQL Global Development Group. "Frontend/Backend Protocol". *PostgreSQL 18 Documentation*, chapitre 54.
+  <https://www.postgresql.org/docs/18/protocol.html>. Les messages qu'écrit et lit le driver des [Serveurs SQL](sql.md) :
+  le démarrage, la requête étendue, les pipelines, COPY, les notifications et l'annulation.
+- Oracle. "MySQL Client/Server Protocol". <https://dev.mysql.com/doc/dev/mysql-server/latest/PAGE_PROTOCOL.html>. Les
+  paquets du driver de MySQL : la poignée de main, caching_sha2_password et le protocole binaire des instructions
+  préparées.
+- MariaDB. "Clients & Utilities: MariaDB protocol". <https://mariadb.com/kb/en/clientserver-protocol/>. Ce qu'ajoute
+  MariaDB : les métadonnées des statements préparés qu'il garde en cache.
+- C. Newman, A. Menon-Sen, A. Melnikov, N. Williams. "Salted Challenge Response Authentication Mechanism (SCRAM) SASL
+  and GSS-API Mechanisms". RFC 5802, 2010. <https://www.rfc-editor.org/rfc/rfc5802>, et T. Hansen. "SCRAM-SHA-256 and
+  SCRAM-SHA-256-PLUS". RFC 7677, 2015. <https://www.rfc-editor.org/rfc/rfc7677>. Le login de PostgreSQL : le mot de passe
+  jamais envoyé, et la preuve du serveur vérifiée.
+- J. Altman, N. Williams, L. Zhu. "Channel Bindings for TLS". RFC 5929, 2010. <https://www.rfc-editor.org/rfc/rfc5929>.
+  `tls-server-end-point`, qui lie ce login au certificat du serveur.
+- Dan R. K. Ports, Kevin Grittner. "Serializable Snapshot Isolation in PostgreSQL". *Proceedings of the VLDB Endowment*
+  5(12):1850–1861, 2012. <https://doi.org/10.14778/2367502.2367523>. Pourquoi une transaction serializable de PostgreSQL
+  échoue avec 40001, et pourquoi on la relance.
 
 ## Cryptographie
 

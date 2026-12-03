@@ -1,0 +1,539 @@
+(** std/sql, the same checks on every backend: run as "servers.ce URL", the URL of a database this test may fill and empty:
+    sqlite::memory:, a SQLite file, or a PostgreSQL, MySQL or MariaDB server's. Each check makes its own tables. *)
+use std/columns
+use std/sys
+use std/sql
+use std/date
+use std/bug
+use std/cesia
+use std/dict
+use std/fiber
+use std/io
+use std/list
+use std/result
+use std/text
+use std/value
+
+struct User { Id Int, Name Text, Email Text? }
+
+url = sys.Args[1]
+code(r) = r then result.MapErr(it.Code)
+failed(r) = match r
+  result.Err(_) -> true
+  else -> false
+end
+errorText(r) = match r
+  result.Err(m) -> m
+  else -> ""
+end
+count(table, db) = sql.One("select count(*) as n from $table", [], db) then result.MapOk(it.N)
+
+base = sql.Open(url, max = 4)!
+pg = text.StartsWith("postgres", url)
+my = text.StartsWith("mysql", url)
+server = pg or my
+ins = "insert into many (name) values (?)"
+many(sqlText, rows, db) = sql.Exec([sqlText for r in rows], rows, db)
+withParam(u, p) = if text.Contains("?", u) "$u&$p" else "$u?$p" end
+
+(* The words of each backend for what SQL leaves open. *)
+id = if pg "bigint generated always as identity primary key" else if my "bigint auto_increment primary key" else "integer primary key" end
+blob = if pg "bytea" else if my "longblob" else "blob" end
+stamp = if pg "timestamptz" else if my "datetime(6)" else "text" end
+jsonType = if pg "jsonb" else if my "json" else "text" end
+sleep(s) = if pg "select pg_sleep($s) as x" else "select sleep($s) as x" end
+
+defn fresh(name, columnsText)
+  (** A table of its own, empty. *)
+  sql.Script("drop table if exists $name", base)?
+  sql.Script("create table $name ($columnsText)", base)?
+  result.Ok(base)
+end
+
+users(name) = fresh(name, "id $id, name varchar(100) not null unique, email varchar(100), created_at varchar(30)")
+
+defn isValuesBothWays()
+  db = fresh("v", "i bigint, f double precision, t varchar(100), b $blob, ok boolean, n bigint")?
+  sql.Exec("insert into v values (?, ?, ?, ?, ?, ?)", [(-4611686018427387903 - 1), 2.5, "x'y \"é\" 😀", "\xff\xfe\0", true, missing], db)?
+  r = sql.One("select * from v", [], db)?
+  r.I == (-4611686018427387903 - 1) and r.F == 2.5 and r.T == "x'y \"é\" 😀" and r.B == "\xff\xfe\0" and r.Ok == true and value.IsMissing(r.N) and dict.Has("N", r)
+end
+
+defn isNamesArePublic()
+  db = users("names")?
+  sql.Exec("insert into names (name, created_at) values (?, ?)", ["Ana", "2026-11-06 10:00:00"], db)?
+  r = sql.One("select id, name, created_at from names", [], db)?
+  r.CreatedAt == "2026-11-06 10:00:00" and r.Id == 1 and r.Name == "Ana"
+end
+
+defn isSameKey()
+  code(sql.Query("select 1 as a, 2 as a", [], base)) == result.Err("names")
+end
+
+defn isTypedRows()
+  db = users("typed")?
+  sql.Exec("insert into typed (name) values (?)", ["Ana"], db)?
+  sql.Exec("insert into typed (name, email) values (?, ?)", ["Bo", "bo@x"], db)?
+  us = sql.Query("select id, name, email from typed order by id", [], db, as = User.From)?
+  excess = sql.Query("select id, name, email, created_at from typed order by id", [], db, as = User.From) then result.MapErr(it.Row)
+  us[1].Name == "Ana" and value.IsMissing(us[1].Email) and us[2].Email == "bo@x" and excess == result.Err(1)
+end
+
+defn isOneOfNothing()
+  db = users("one")?
+  value.IsMissing(sql.One("select * from one where id = ?", [99], db)?)
+end
+
+defn isInjectionStaysText()
+  db = users("inject")?
+  for bad in ["x' or '1'='1", "Robert'); drop table inject;--", "\\'; select 1; --"]
+    sql.Exec("insert into inject (name) values (?)", [bad], db)?
+  end
+  found = sql.Query("select name from inject where name = ?", ["x' or '1'='1"], db)?
+  value.Len(found) == 1 and count("inject", db)? == 3
+end
+
+defn isOneStatementPerCall()
+  db = users("statements")?
+  glued = code(sql.Query("select 1; drop table statements", [], db))
+  semicolon = sql.Query("select 1 as a;", [], db)?
+  comment = sql.Query("select 1 as a; -- the end", [], db)?
+  quoted = sql.One("select ';' as a", [], db)?.A
+  glued == result.Err("statements") and value.Len(semicolon) == 1 and value.Len(comment) == 1 and quoted == ";" and count("statements", db)? == 0
+end
+
+defn isParameterCount()
+  db = users("counts")?
+  few = code(sql.Exec("insert into counts (name, email) values (?, ?)", ["a"], db))
+  many = code(sql.Exec("insert into counts (name) values (?)", ["a", "b"], db))
+  few == result.Err("07001") and many == result.Err("07001")
+end
+
+defn isQuestionMarksInText()
+  (** A ? inside quotes or a comment is no parameter. PostgreSQL types a parameter by where it goes: alone in a select,
+      it is a text. *)
+  r = sql.One("select '?' as a, ? as b /* ? */", [2], base)?
+  r.A == "?" and r.B == (if pg "2" else 2 end)
+end
+
+defn isParams()
+  db = fresh("params", "d varchar(40), l varchar(40), m varchar(40)")?
+  sql.Exec("insert into params values (?, ?, ?)", [date.Date(2026, 11, 6, 9, 5, 1), [1, "a"], {A: 1}], db)?
+  d = sql.One("select d, l, m from params", [], db)?
+  st = code(sql.Exec("insert into params (d) values (?)", [User(1, "a")], db))
+  fn = code(sql.Exec("insert into params (d) values (?)", [x -> x], db))
+  d.D == "2026-11-06 09:05:01" and d.L == "[1,\"a\"]" and d.M == "{\"A\":1}" and st == result.Err("params") and fn == result.Err("params")
+end
+
+defn isDates()
+  (** A server's dates come back as date.Date, in UTC; SQLite keeps the text that went in. *)
+  db = fresh("dates", "at $stamp")?
+  sql.Exec("insert into dates values (?)", [date.Date(2026, 11, 6, 12, 5, 1, Offset = 10800)], db)?
+  got = sql.One("select at from dates", [], db)?.At
+  if server got == date.Date(2026, 11, 6, 9, 5, 1) else got == "2026-11-06 09:05:01" end
+end
+
+defn isJson()
+  db = fresh("docs", "doc $jsonType")?
+  sql.Exec("insert into docs values (?)", [{Name: "Ana", Tags: ["a", "b"], N: 2}], db)?
+  got = sql.One("select doc from docs", [], db)?.Doc
+  if server value.IsDict(got) and got.Name == "Ana" and value.Equal(got.Tags, ["a", "b"]) else text.Contains("Ana", got) end
+end
+
+defn isArrays()
+  (** PostgreSQL's arrays are lists, both ways. *)
+  if not pg
+    return true
+  end
+  r = sql.One("select ?::int[] as a, array['x', null, 'z'] as b, ?::text[] as c", [[1, 2, 3], ["p", "q"]], base)?
+  value.Equal(r.A, [1, 2, 3]) and value.Equal(r.B, ["x", missing, "z"]) and value.Equal(r.C, ["p", "q"])
+end
+
+defn isErrorCodes()
+  sql.Script("drop table if exists cc", base)?
+  sql.Script("drop table if exists pp", base)?
+  sql.Script("create table pp (id integer primary key)", base)?
+  sql.Script("create table cc (id $id, p integer references pp (id), n varchar(20) not null, k integer check (k > 0))", base)?
+  sql.Exec("insert into pp values (?)", [1], base)?
+  unique = code(sql.Exec("insert into pp values (?)", [1], base))
+  fk = code(sql.Exec("insert into cc (p, n, k) values (?, ?, ?)", [2, "a", 1], base))
+  nn = code(sql.Exec("insert into cc (p, n, k) values (?, ?, ?)", [1, missing, 1], base))
+  ck = code(sql.Exec("insert into cc (p, n, k) values (?, ?, ?)", [1, "secret-value", 0], base))
+  table = code(sql.Query("select * from nowhere", [], base))
+  syntax = code(sql.Query("selec 1", [], base))
+  ok = unique == result.Err("23505") and fk == result.Err("23503") and nn == result.Err("23502") and ck == result.Err("23514")
+  ok and (not server or (table == result.Err("42P01") and syntax == result.Err("42601")))
+end
+
+defn isTransactionCommits()
+  db = users("commits")?
+  r = sql.Transaction(tx -> sql.Exec("insert into commits (name) values (?)", ["Ana"], tx), db)?
+  r.Changed == 1 and count("commits", db)? == 1
+end
+
+defn isTransactionRollsBack()
+  db = users("rollbacks")?
+  r = sql.Transaction(tx -> sql.Exec("insert into rollbacks (name) values (?)", ["Ana"], tx) then result.AndThen(_ -> result.Err("no")), db)
+  value.Equal(r, result.Err("no")) and count("rollbacks", db)? == 0
+end
+
+defn boom(tx)
+  sql.Exec("insert into panics (name) values (?)", ["Ana"], tx)?
+  bug.Panic("boom")
+end
+
+defn isPanicRollsBack()
+  db = users("panics")?
+  results = [fiber.Wait(fiber.Spawn(() -> sql.Transaction(boom, db))) for k in 1..10]
+  list.All([failed(r) for r in results]) and count("panics", db)? == 0
+end
+
+defn inner(tx)
+  sql.Exec("insert into saves (name) values (?)", ["Bo"], tx)?
+  result.Err("inner")
+end
+
+defn outer(tx)
+  sql.Exec("insert into saves (name) values (?)", ["Ana"], tx)?
+  result.Ok(sql.Transaction(inner, tx))
+end
+
+defn isSavepoint()
+  db = users("saves")?
+  r = sql.Transaction(outer, db)?
+  names = sql.Query("select name from saves", [], db, as = u -> result.Ok(u.Name))?
+  value.Equal(r, result.Err("inner")) and value.Equal(names, ["Ana"])
+end
+
+defn isUseAfterTheEnd()
+  kept = sql.Transaction(tx -> result.Ok(tx), base)?
+  code(sql.Query("select 1", [], kept)) == result.Err("done")
+end
+
+defn isReadOnly()
+  (** A transaction for reads only: a write in it is an Err on a server. *)
+  db = users("reads")?
+  r = sql.Transaction(tx -> sql.Exec("insert into reads (name) values (?)", ["Ana"], tx), db, read = true)
+  if server failed(r) and count("reads", db)? == 0 else true end
+end
+
+defn isIsolation()
+  (** "set transaction isolation level" as the first statement sets the isolation of the transaction; SQLite takes it. *)
+  db = users("iso")?
+  level(tx) = if pg sql.One("show transaction_isolation", [], tx) then result.MapOk(it.TransactionIsolation) else result.Ok("serializable") end
+  got = sql.Transaction(tx -> sql.Exec("set transaction isolation level serializable", [], tx) then result.AndThen(_ -> sql.Exec("insert into iso (name) values (?)", ["Ana"], tx)) then result.AndThen(_ -> level(tx)), db)
+  bad = sql.Transaction(tx -> sql.Exec("set transaction isolation level chaos", [], tx), db)
+  value.Equal(got, result.Ok("serializable")) and (failed(bad) or not server) and count("iso", db)? == 1
+end
+
+defn writeAfter(name, pause, tx)
+  sql.Exec("insert into mix (name) values (?)", [name], tx)?
+  sys.Sleep(pause)
+  sql.Exec("insert into mix (name) values (?)", ["$name 2"], tx)
+end
+
+defn isTransactionsNeverMix()
+  db = users("mix")?
+  a = fiber.Spawn(() -> sql.Transaction(tx -> writeAfter("A", 0.05, tx), db))
+  sys.Sleep(0.01)
+  b = fiber.Spawn(() -> sql.Transaction(tx -> writeAfter("B", 0.0, tx), db))
+  fiber.Wait(a)??
+  fiber.Wait(b)??
+  names = sql.Query("select name from mix order by name", [], db, as = u -> result.Ok(u.Name))?
+  value.Equal(names, ["A", "A 2", "B", "B 2"])
+end
+
+defn isRetryableConflict()
+  (** Two serializable transactions that each read what the other writes: one fails with a code to retry on. *)
+  if not server
+    return true
+  end
+  db = fresh("acct", "id integer primary key, v integer")?
+  sql.Exec("insert into acct values (?, ?)", [1, 0], db)?
+  sql.Exec("insert into acct values (?, ?)", [2, 0], db)?
+  step(mine, other, tx) = sql.One("select v from acct where id = ?", [other], tx) then result.AndThen(_ -> result.Ok(sys.Sleep(0.1))) then result.AndThen(_ -> sql.Exec("update acct set v = v + 1 where id = ?", [mine], tx))
+  serial(other, mine, tx) = sql.Exec("set transaction isolation level serializable", [], tx) then result.AndThen(_ -> step(mine, other, tx))
+  a = fiber.Spawn(() -> sql.Transaction(tx -> serial(2, 1, tx), db))
+  b = fiber.Spawn(() -> sql.Transaction(tx -> serial(1, 2, tx), db))
+  ra = fiber.Wait(a)?
+  rb = fiber.Wait(b)?
+  errs = [e for e in [errorText(ra), errorText(rb)] if value.IsDict(e)]
+  value.Len(errs) >= 1 and list.All([e.Code in ["40001", "40P01"] for e in errs])
+end
+
+defn isEachStreams()
+  db = fresh("n", "k integer")?
+  many("insert into n values (?)", [[k] for k in 1..3000], db)?
+  all = sql.Each(r -> missing, "select k from n", [], db)?
+  stopped = sql.Each(r -> if r.K == 5 result.Err("five") else missing end, "select k from n order by k", [], db)
+  after = count("n", db)?
+  all == 3000 and value.Equal(stopped, result.Err("five")) and after == 3000
+end
+
+defn isEachPanicGivesTheConnectionBack()
+  db = sql.Open(url, max = 1, wait = 1)?
+  sql.Script("drop table if exists ep", db)?
+  sql.Script("create table ep (k integer)", db)?
+  many("insert into ep values (?)", [[1], [2]], db)?
+  r = fiber.Wait(fiber.Spawn(() -> sql.Each(r -> bug.Panic("in f"), "select k from ep", [], db)))
+  ok = failed(r) and count("ep", db)? == 2
+  sql.Close(db)
+  ok
+end
+
+defn isEachInsideTransaction()
+  db = fresh("et", "k integer")?
+  many("insert into et values (?)", [[1], [2]], db)?
+  sql.Transaction(tx -> sql.Each(r -> missing, "select k from et where k > ?", [0], tx), db) == result.Ok(2)
+end
+
+defn isTable()
+  db = fresh("tb", "id integer, score double precision, name varchar(10), maybe integer")?
+  many("insert into tb values (?, ?, ?, ?)", [[1, 1.5, "a", 1], [2, 2.5, "b", missing]], db)?
+  t = sql.Table("select * from tb order by id", [], db)?
+  value.Equal(t.Names, ["Id", "Score", "Name", "Maybe"]) and columns.Kind(t.Columns.Id) == "int" and list.Mean(t.Columns.Score) == 2.0 and value.IsMissing(t.Columns.Maybe[2])
+end
+
+defn isScript()
+  sql.Script("drop table if exists sa; drop table if exists sb", base)?
+  sql.Script("create table sa (x integer); create table sb (x integer); insert into sa values (1); insert into sb values (2)", base)?
+  count("sa", base)? == 1 and count("sb", base)? == 1
+end
+
+defn isLists()
+  (** A list of statements runs all or none, in one round trip on a server: the {Changed, LastId} or the rows of each; a
+      failure inside a transaction undoes the list alone; values converted as for one statement. *)
+  db = users("many")?
+  ok = sql.Exec([ins, ins, ins], [["a"], ["b"], ["c"]], db)?
+  bad = code(sql.Exec([ins, ins, ins], [["d"], ["a"], ["e"]], db))
+  inTx = sql.Transaction(tx -> sql.Exec(ins, ["f"], tx) then result.AndThen(_ -> result.Ok(sql.Exec([ins, ins], [["g"], ["b"]], tx))), db)?
+  rows = sql.Query(["select count(*) as n from many", "select name from many where name = ?"], [[], ["b"]], db)?
+  set = "update many set created_at = ?, email = ? where name = ?"
+  dated = sql.Exec([set, set], [[date.Date(2026, 12, 2), {A: 1}, "a"], [date.Date(2026, 12, 2, 1, Offset = 7200), [1, 2], "b"]], db)?
+  stamps = sql.Query("select created_at, email from many where name in (?, ?) order by name", ["a", "b"], db)?
+  shape = code(sql.Exec(["select 1 as x"], [], db))
+  fun = code(sql.Exec([ins], [[() -> 1]], db))
+  value.Equal([s.Changed for s in ok], [1, 1, 1]) and bad == result.Err("23505") and failed(inTx) and count("many", db)? == 4 and value.Equal(rows, [[{N: 4}], [{Name: "b"}]]) and value.Equal([s.Changed for s in dated], [1, 1]) and value.Equal([r.CreatedAt for r in stamps], ["2026-12-02 00:00:00", "2026-12-01 23:00:00"]) and text.Contains("1", stamps[1].Email) and value.Equal(sql.Exec([], [], db)?, []) and shape == result.Err("params") and fun == result.Err("params")
+end
+
+defn isBatchesConvertInsideTransaction()
+  (** Lists with a value to convert, inside a transaction: each statement sent once, the connection kept. *)
+  db = users("conv")?
+  two = "insert into conv (name, created_at) values (?, ?)"
+  first = sql.Transaction(tx -> sql.Exec([two, two], [["a", "x"], ["b", date.Date(2026, 1, 2)]], tx), db)?
+  piped = sql.Transaction(tx -> sql.Exec(["insert into conv (name) values (?)", "update conv set created_at = ? where name = ?"], [["c"], [date.Date(2026, 1, 3), "c"]], tx), db)?
+  value.Equal([s.Changed for s in first], [1, 1]) and value.Equal([s.Changed for s in piped], [1, 1]) and count("conv", db)? == 3
+end
+
+defn isNumericByType()
+  (** numeric and decimal by the declared scale, never by the value: scale 0 an Int (an Err past 63 bits), any other a Text. *)
+  if not server
+    return true
+  end
+  db = fresh("nt", "w decimal(10, 0), f decimal(10, 2), big decimal(30, 0)")?
+  sql.Exec("insert into nt values (?, ?, ?)", [5, "5.00", 5], db)?
+  sql.Exec("insert into nt values (?, ?, ?)", [6, "5.50", 7], db)?
+  rows = sql.Query("select w, f, big from nt order by w", [], db)?
+  total = sql.One("select sum(w) as s from nt", [], db)?.S
+  sql.Exec("insert into nt values (?, ?, ?)", [7, "1.00", "100000000000000000000"], db)?
+  huge = code(sql.Query("select big from nt where w = 7", [], db))
+  (* PostgreSQL's sum of a numeric is a numeric without scale; MySQL's a decimal(p, 0). *)
+  value.Equal(rows, [{W: 5, F: "5.00", Big: 5}, {W: 6, F: "5.50", Big: 7}]) and value.Equal(total, if pg "11" else 11 end) and value.Equal(huge, result.Err("22003"))
+end
+
+defn isPoolWaits()
+  db = sql.Open(url, max = 1, wait = 0.05)?
+  a = fiber.Spawn(() -> sql.Transaction(tx -> result.Ok(sys.Sleep(0.3)), db))
+  sys.Sleep(0.05)
+  third = code(sql.One("select 1 as x", [], db))
+  fiber.Wait(a)
+  ok = third == result.Err("pool") and sql.One("select 1 as x", [], db)?.X == 1
+  sql.Close(db)
+  ok
+end
+
+defn isFibersRunDuringAQuery()
+  (** A query waiting on the server leaves the other fibers running. *)
+  if not server
+    return true
+  end
+  q = fiber.Spawn(() -> sql.One(sleep(0.3), [], base))
+  ticks = 0
+  t0 = sys.Now()
+  while sys.Now() - t0 < 0.25
+    sys.Sleep(0.01)
+    ticks += 1
+  end
+  fiber.Wait(q)??
+  ticks >= 15
+end
+
+defn isTimeout()
+  if not server
+    return true
+  end
+  db = sql.Open(withParam(url, "timeout=0.3"), max = 1)?
+  t0 = sys.Now()
+  r = code(sql.One(sleep(3), [], db))
+  took = sys.Now() - t0
+  again = sql.One("select 1 as x", [], db)?.X
+  sql.Close(db)
+  r == result.Err("57014") and took < 2.5 and again == 1
+end
+
+defn isSchemaChangeRereadsNames()
+  db = sql.Open(url, max = 1)?
+  sql.Script("drop table if exists sc", db)?
+  sql.Script("create table sc (a integer)", db)?
+  sql.Exec("insert into sc values (?)", [1], db)?
+  before = sql.One("select * from sc", [], db)?
+  sql.Script("alter table sc add column b integer default 2", db)?
+  after = sql.One("select * from sc", [], db)?
+  sql.Close(db)
+  value.Equal(dict.Keys(before), ["A"]) and value.Equal(dict.Keys(after), ["A", "B"]) and after.B == 2
+end
+
+defn isCloseDuringARead()
+  db = sql.Open(url)?
+  sql.Script("drop table if exists cr", db)?
+  sql.Script("create table cr (k integer)", db)?
+  many("insert into cr values (?)", [[k] for k in 1..3000], db)?
+  r = sql.Each(r -> if r.K == 10 sql.Close(db) else missing end, "select k from cr order by k", [], db)
+  r == result.Ok(3000) and code(sql.Query("select 1", [], db)) == result.Err("closed")
+end
+
+defn isBigRow()
+  (** A value of 8 MB, both ways. *)
+  db = fresh("big", "b $blob")?
+  v = text.Repeat(1048576, "01234567")
+  sql.Exec("insert into big values (?)", [v], db)?
+  sql.One("select b from big", [], db)?.B == v
+end
+
+defn source(pieces)
+  (** A function that gives the next of pieces at each call, then missing. *)
+  ch = fiber.Channel()
+  for p in pieces
+    fiber.Send(p, ch)
+  end
+  () -> match fiber.Receive(ch, timeout = 0)
+    result.Ok(p) -> p
+    else -> missing
+  end
+end
+
+defn drained(ch)
+  (** What a channel holds, in order. *)
+  out = []
+  got = fiber.Receive(ch, timeout = 0)
+  while result.IsOk(got)
+    out = list.Append(got?, out)
+    got = fiber.Receive(ch, timeout = 0)
+  end
+  out
+end
+
+defn isCopy()
+  (** COPY in by Exec, from a text, a list of texts, rows and a function; COPY out by Each, as rows {Data}: PostgreSQL's. *)
+  if not pg
+    return failed(sql.Exec("copy x from stdin", "", base))
+  end
+  db = fresh("cp", "k integer, t text")?
+  into = "copy cp (k, t) from stdin"
+  a = sql.Exec(into, "1\tone\n2\t\\N\n", db)?.Changed
+  b = sql.Exec(into, ["3\tthree\n", "4\tfour\n"], db)?.Changed
+  c = sql.Exec(into, source(["10\tf\n", "11\tf\n", "12\tf\n"]), db)?.Changed
+  d = sql.Exec(into, [[20, "tab\there"], [21, missing]], db)?.Changed
+  wrong = code(sql.Exec(into, "x\ty\n", db))
+  inEach = code(sql.Each(r -> missing, into, [], db))
+  inTx = sql.Transaction(tx -> sql.Exec(into, "30\tx\n", tx) then result.AndThen(_ -> result.Err("undo")), db)
+  pieces = fiber.Channel()
+  out = sql.Each(r -> fiber.Send(r.Data, pieces), "copy (select k, t from cp order by k) to stdout", [], db)?
+  all = text.Join("", drained(pieces))
+  tab = sql.One("select t from cp where k = ?", [20], db)?.T
+  a == 2 and b == 2 and c == 3 and d == 2 and wrong == result.Err("22P02") and inEach == result.Err("usage") and failed(inTx) and out >= 1 and text.StartsWith("1\tone\n2\t\\N\n3\t", all) and count("cp", db)? == 9 and tab == "tab\there"
+end
+
+defn heard(ch, n)
+  (** f of a listener: each notification into ch, then stop at the payload "3". *)
+  fiber.Send(n, ch)
+  if n.Payload == "3" result.Err("enough") else missing end
+end
+
+defn listening()
+  (** Waits until a session of the server listens, 2 s at most. *)
+  k = 0
+  while k < 200 and sql.One("select count(*) as n from pg_stat_activity where query like ? and state = ?", ["listen%", "idle"], base)?.N == 0
+    sys.Sleep(0.01)
+    k += 1
+  end
+  k < 200
+end
+
+defn isListenNotify()
+  (** LISTEN by Each: each NOTIFY of its channels, in order, once its transaction commits; an Err of f ends it. *)
+  if not pg
+    return true
+  end
+  got = fiber.Channel()
+  listener = fiber.Spawn(() -> sql.Each(n -> heard(got, n), "listen orders", ["other"], base))
+  ready = listening()
+  notify(channel, payload, db) = sql.Exec("select pg_notify(?, ?)", [channel, payload], db)
+  notify("orders", "1", base)?
+  sql.Transaction(tx -> notify("orders", "2", tx), base)?
+  rolled = sql.Transaction(tx -> notify("orders", "lost", tx) then result.AndThen(_ -> result.Err("no")), base)
+  notify("nobody", "x", base)?
+  notify("other", "3", base)?
+  ended = fiber.Wait(listener)?
+  all = drained(got)
+  ready and value.Equal([n.Payload for n in all], ["1", "2", "3"]) and all[3].Channel == "other" and value.IsInt(all[1].Sender) and value.Equal(ended, result.Err("enough")) and failed(rolled)
+end
+
+defn isLastId()
+  (** MySQL gives the id of the last row inserted; PostgreSQL says it with returning. *)
+  db = users("ids")?
+  a = sql.Exec("insert into ids (name) values (?)", ["a"], db)?
+  b = sql.Exec("insert into ids (name) values (?)", ["b"], db)?
+  if pg
+    r = sql.One("insert into ids (name) values (?) returning id", ["c"], db)?
+    value.IsMissing(a.LastId) and r.Id == 3
+  else
+    a.LastId == 1 and b.LastId == 2
+  end
+end
+
+defn isKilledMidTransaction()
+  (** The server ends a connection in the middle of a transaction: an Err, nothing kept, and the pool opens a new one. *)
+  if not server
+    return true
+  end
+  db = sql.Open(url, max = 1)?
+  sql.Script("drop table if exists killed", db)?
+  sql.Script("create table killed (k integer)", db)?
+  me = if pg "select pg_backend_pid() as id" else "select connection_id() as id" end
+  kill(id) = if pg sql.One("select pg_terminate_backend(?) as ok", [id], base) else sql.Exec("kill $id", [], base) end
+  r = sql.Transaction(tx -> sql.Exec("insert into killed values (?)", [1], tx) then result.AndThen(_ -> sql.One(me, [], tx)) then result.AndThen(row -> kill(row.Id)) then result.AndThen(_ -> sql.Exec("insert into killed values (?)", [2], tx)), db)
+  after = count("killed", db)
+  sql.Close(db)
+  failed(r) and code(r) == result.Err("08006") and after == result.Ok(0)
+end
+
+defn isUrl()
+  (** A URL of no database, or a text that is no URL, is an Err with Code "url". *)
+  code(sql.Open("oracle://localhost/shop")) == result.Err("url") and code(sql.Open("shop.db")) == result.Err("url")
+end
+
+defn main()
+  checks = [isValuesBothWays, isNamesArePublic, isSameKey, isTypedRows, isOneOfNothing, isInjectionStaysText, isOneStatementPerCall, isParameterCount, isQuestionMarksInText, isParams, isDates, isJson, isArrays, isErrorCodes, isTransactionCommits, isTransactionRollsBack, isPanicRollsBack, isSavepoint, isUseAfterTheEnd, isReadOnly, isIsolation, isTransactionsNeverMix, isRetryableConflict, isEachStreams, isEachPanicGivesTheConnectionBack, isEachInsideTransaction, isTable, isScript, isLists, isBatchesConvertInsideTransaction, isNumericByType, isPoolWaits, isFibersRunDuringAQuery, isTimeout, isSchemaChangeRereadsNames, isCloseDuringARead, isBigRow, isCopy, isListenNotify, isLastId, isKilledMidTransaction, isUrl]
+  bad = 0
+  for check in checks
+    r = fiber.Wait(fiber.Spawn(check))
+    if not (r == result.Ok(true))
+      io.Print("failed: $(text.Split("\n", cesia.Doc(check))[1]) $r")
+      bad = bad + 1
+    end
+  end
+  io.Print("$(value.Len(checks) - bad) of $(value.Len(checks)) passed")
+end
+
+main()

@@ -75,6 +75,11 @@ statement, [sqlite3.Script] several, [sqlite3.Close] closes a cursor, a connecti
 the version of SQLite. A program uses [std/sql], which checks what these leave to it; a tool that needs the cursors
 themselves uses these.
 
+The same natives carry [std/sql]'s servers, PostgreSQL, MySQL and MariaDB: [sqlite3.Pool] given a server's URL opens a
+pool of that server's connections, and every native hands that pool, its connections and its cursors, and a list of
+statements on any database, to the drivers, a plugin of their own, `cesia_sqlnet.cmxs`, which SQLite's plugin loads at
+the first of them. A program of SQLite loads no line of a server's code.
+
 ## std/vips: std/image's engine
 
 [std/vips] is the OCaml side of [std/image]: [vips.Sniff] tells the format of bytes from their first ones,

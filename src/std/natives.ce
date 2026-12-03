@@ -79,7 +79,8 @@ use std/vips
 (** sqlite3
     SQLite's natives, which std/sql builds on: pools of connections, statements, cursors and scripts. Loaded at the first
     call, so that a program that doesn't use it never pays for it. Needs read and write on the path of a database, and never
-    ffi. *)
+    ffi. They also carry std/sql's servers, PostgreSQL, MySQL and MariaDB, and its lists of statements, whose code is a
+    plugin of its own, loaded at the first URL of a server or list. *)
 
 (** vips
     std/image's engine: the format of bytes, and programs of steps run by a worker on libvips, behind the walls of a
@@ -1945,7 +1946,7 @@ use std/vips
       c.Text(strerror(2)) --> "No such file or directory" *)
 
 (** sqlite3.Pool(path, size, wait)
-    An Ok of a pool of at most size connections to a SQLite database, created if absent, or to a fresh one in memory with ":memory:", opened when first needed, with WAL for a file and foreign keys. A call that finds them all busy waits at most wait seconds for one. Needs read and write on the path, and no ffi permission. Each connection opens with safe settings: no URI names, defensive, no trusted schema, no extension, nothing attached, texts of 100 MB at most. std/sql is the way to use it.
+    An Ok of a pool of at most size connections to a SQLite database, created if absent, or to a fresh one in memory with ":memory:", opened when first needed, with WAL for a file and foreign keys. A call that finds them all busy waits at most wait seconds for one. Needs read and write on the path, and no ffi permission. Each connection opens with safe settings: no URI names, defensive, no trusted schema, no extension, nothing attached, texts of 100 MB at most. std/sql is the way to use it. Given [url], a list of a server's URL, postgres:// or mysql:// as std/sql gives them: an Ok of std/sql's db, {Pool, Wait, Tx}, on a pool of that server's connections, whose handles the other natives take as they take SQLite's.
 
       db = sqlite3.Pool("$(test.Temp())/app.db", 4, 1.0).Value
       sqlite3.Script("create table notes(body)", db) --> result.Ok(missing)

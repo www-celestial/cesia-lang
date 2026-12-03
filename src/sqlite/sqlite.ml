@@ -126,6 +126,13 @@ let load ctx =
 let with_lib ctx f = match load ctx with Ok lib -> f lib | Error text -> failure ctx "library" text
 let handle kind id = Handle { kind; id; task = None }
 
+(* std/sql's servers (PostgreSQL, MySQL, MariaDB) and its lists of statements, on any database: the natives of the plugin
+   cesia_sqlnet.cmxs, which Sys_modules.sqlnet loads at the first URL of a server, handle of a server or list of
+   statements. A program of SQLite alone never loads it: the natives below look for them only where SQLite's code finds
+   no text or handle of its own. This plugin's Plugin sets [servers], as it alone sees Sys_modules, so that this module
+   checks no more interfaces when it loads. *)
+let servers : (string -> ctx -> t array -> t) option ref = ref None
+
 let new_id () =
   let id = !next_id in
   incr next_id;
@@ -292,6 +299,9 @@ let list_values ctx name (v : t) =
 (* [Run(text, params, conn)]: a cursor on the statement, bound. *)
 let run_statement ctx (a : t array) =
   let text = Native.text_arg ctx "sqlite3.Run" a.(0) in
+  match a.(2) with
+  | Handle { kind = "server connection"; _ } -> (match !servers with Some f -> f "sqlite3.Run" ctx a | None -> Missing)
+  | _ ->
   match conn_arg ctx "sqlite3.Run" a.(2), a.(1) with
   | None, _ -> closed ctx
   | _, v when not (match v with Array _ -> true | _ -> false) ->
@@ -357,20 +367,22 @@ let close_conn lib c =
 let sleep ctx seconds = Fiber.suspend ctx (fun resume -> let (_ : unit -> unit) = ctx.w.timer seconds resume in ())
 
 (* f () again while SQLite says busy, outside a transaction, at most the wait of the connection: 1 ms, then twice as long,
-   up to 50 ms. *)
+   up to 50 ms. The wait counts from the first busy answer, so that a statement that runs at once reads no clock. *)
 let retrying ctx c ~give_up f =
-  let deadline = Unix.gettimeofday () +. c.wait and pause = ref 0.001 in
-  let rec go () =
-    match f () with
-    | `Busy when Unix.gettimeofday () < deadline ->
-      sleep ctx !pause;
-      pause := Float.min (!pause *. 2.) 0.05;
-      (* Closed while this fiber slept: its statements are finalized. *)
-      if c.closed then give_up () else go ()
-    | `Busy -> give_up ()
-    | `Done r -> r
-  in
-  go ()
+  match f () with
+  | `Done r -> r
+  | `Busy ->
+    let deadline = Unix.gettimeofday () +. c.wait and pause = ref 0.001 in
+    let rec go () =
+      if Unix.gettimeofday () < deadline then begin
+        sleep ctx !pause;
+        pause := Float.min (!pause *. 2.) 0.05;
+        (* Closed while this fiber slept: its statements are finalized. *)
+        if c.closed then give_up () else match f () with `Done r -> r | `Busy -> go ()
+      end
+      else give_up ()
+    in
+    go ()
 
 (* SQLite prepares a statement again at its first step when the schema changed: its columns are read again then. *)
 let refresh lib p =
@@ -412,6 +424,9 @@ let busy lib c rc = rc land 0xFF = 5 && c1 lib.autocommit c.db <> 0
 (* [Next(n, cursor)]: up to n rows, their cells row after row. A busy database before the first row, outside a transaction,
    leaves the cursor as it was, so that its caller can wait and call again. *)
 let next ctx (a : t array) =
+  match a.(1) with
+  | Handle { kind = "server cursor"; _ } -> (match !servers with Some f -> f "sqlite3.Next" ctx a | None -> Missing)
+  | _ ->
   let n = match a.(0) with Int n when n > 0 -> n | v -> Runtime.fail ctx Type (Messages.sql_batch (Value.describe v)) in
   let id, cur =
     match a.(1) with
@@ -459,7 +474,7 @@ let next ctx (a : t array) =
         r)
 
 (* A connection of the pool: a free one, a new one while fewer than its size are open, else the first to come back,
-   waited for until [deadline]. *)
+   waited for until [deadline]: 0. until the first wait sets it, so that a free connection reads no clock. *)
 let rec take ctx lib p deadline =
   if p.shut then Error (failure ctx "closed" (Messages.sql_db_closed).text)
   else
@@ -490,7 +505,9 @@ let rec take ctx lib p deadline =
          | Ok c -> Ok c
          | Error e -> close_conn lib c; p.opened <- p.opened - 1; Error e)
     | [] ->
-      let left = deadline -. Unix.gettimeofday () in
+      let now = Unix.gettimeofday () in
+      let deadline = if deadline = 0. then now +. p.pool_wait else deadline in
+      let left = deadline -. now in
       if left <= 0. then Error (failure ctx "pool" (Messages.sql_pool p.pool_wait).text)
       else begin
         let mine = ref ignore in
@@ -544,6 +561,9 @@ let seconds_arg ctx (v : t) =
 
 (* [Pool(path, size, wait)]: connections opened when needed, with WAL for a file and foreign keys. *)
 let new_pool ctx (a : t array) =
+  match a.(0) with
+  | Array _ -> (match !servers with Some f -> f "sqlite3.Pool" ctx a | None -> Missing)
+  | _ ->
   let path = path_arg ctx "sqlite3.Pool" a.(0) in
   let size = match a.(1) with Int n when n >= 1 -> n | v -> Runtime.fail ctx Type (Messages.sql_pool_size (Value.describe v)) in
   let wait = seconds_arg ctx a.(2) in
@@ -557,21 +577,25 @@ let pool_arg ctx name (v : t) =
   | Handle { kind = "pool"; id; _ } -> Hashtbl.find_opt pools id
   | v -> Runtime.fail ctx Type (Messages.sql_need_handle name "pool" (Value.describe v))
 
-(* f on a connection: the one given, or one of the pool given, which goes back after f, a panic too. *)
-let using ctx lib name (v : t) f =
-  match v with
-  | Handle { kind = "connection"; _ } -> (match conn_arg ctx name v with Some c -> f c | None -> closed ctx)
-  | Handle { kind = "pool"; id; _ } ->
+(* f on a connection: the one given at [at] of the arguments, or one of the pool given, which goes back after f, a panic
+   too. A handle of SQLite's is made only once its library is loaded; a server's goes to sqlnet's [route]. *)
+let using ctx name route (a : t array) at f =
+  match a.(at), !library with
+  | Handle { kind = "connection"; id; _ }, Some lib ->
+    (match Hashtbl.find_opt conns id with Some c when not c.closed -> f lib c | _ -> closed ctx)
+  | Handle { kind = "pool"; id; _ }, Some lib ->
     (match Hashtbl.find_opt pools id with
      | None -> closed ctx
      | Some p ->
-       match take ctx lib p (Unix.gettimeofday () +. p.pool_wait) with
+       match take ctx lib p 0. with
        | Error e -> e
        | Ok c ->
-         match f c with
+         match f lib c with
          | r -> give lib p c; r
          | exception e -> give lib p c; raise e)
-  | v -> Runtime.fail ctx Type (Messages.sql_need_handle name "pool or connection" (Value.describe v))
+  | Handle { kind = "connection" | "pool"; _ }, None -> closed ctx
+  | Handle { kind = "server pool" | "server connection"; _ }, _ -> (match !servers with Some f -> f route ctx a | None -> Missing)
+  | v, _ -> Runtime.fail ctx Type (Messages.sql_need_handle name "pool or connection" (Value.describe v))
 
 (* Runs one statement to its end, or to [limit] rows, each cell given to [add]: its prepared statement, or an Err. *)
 let whole ctx lib c text (params : t) limit add =
@@ -611,6 +635,9 @@ let whole ctx lib c text (params : t) limit add =
 (* [Query(text, params, db, limit)]: every row, or the first limit, as maps whose keys are the names made public names;
    with [one], the first row or missing. *)
 let query ~one ctx (a : t array) =
+  match a.(0) with
+  | Array _ -> (match !servers with Some f -> f (if one then "sqlite3.One" else "sqlite3.Query") ctx a | None -> Missing)
+  | _ ->
   let text = Native.text_arg ctx "sqlite3.Query" a.(0) in
   let limit =
     match if one then Int 1 else if Array.length a > 3 then a.(3) else Undef with
@@ -618,8 +645,7 @@ let query ~one ctx (a : t array) =
     | Int n when n > 0 -> n
     | v -> Runtime.fail ctx Type (Messages.sql_batch (Value.describe v))
   in
-  with_lib ctx (fun lib ->
-      using ctx lib "sqlite3.Query" a.(2) (fun c ->
+      using ctx "sqlite3.Query" (if one then "sqlite3.One" else "sqlite3.Query") a 2 (fun lib c ->
           let cells = Vec.create () in
           match whole ctx lib c text a.(1) limit (Vec.add_last cells) with
           | Error e -> e
@@ -632,25 +658,46 @@ let query ~one ctx (a : t array) =
               | Error m -> failure ctx "names" m
               | Ok keys when one -> Value.ok ctx.w (Trie.record keys (Array.map Value.share (Vec.to_array cells)))
               | Ok keys -> Value.ok ctx.w (Columns.make_rows ctx keys (Vec.to_array cells))
-            end))
+            end)
 
 let changed_keys = Trie.names [| "Changed"; "LastId" |]
 
 (* [Exec(text, params, db)]: runs a statement to its end: an Ok of {Changed, LastId}. *)
 let exec ctx (a : t array) =
+  match a.(0) with
+  | Array _ -> (match !servers with Some f -> f "sqlite3.Exec" ctx a | None -> Missing)
+  | _ ->
   let text = Native.text_arg ctx "sqlite3.Exec" a.(0) in
-  with_lib ctx (fun lib ->
-      using ctx lib "sqlite3.Exec" a.(2) (fun c ->
+      using ctx "sqlite3.Exec" "sqlite3.Exec" a 2 (fun lib c ->
           match whole ctx lib c text a.(1) max_int ignore with
-          | Error e -> e
-          | Ok _ -> Value.ok ctx.w (Trie.record changed_keys [| Int (c1 lib.changes c.db); Int (c1 lib.last_id c.db) |])))
+          | Error e ->
+            (* "set transaction isolation level L", which servers take as the first statement of a transaction: SQLite
+               runs each one serializable, at least as isolated as any level asked, so it does nothing here. Its words
+               are matched in lower case, one space between them, once the text starts with "set". *)
+            let n = String.length text and i = ref 0 in
+            while !i < n && (match String.unsafe_get text !i with ' ' | '\t' | '\n' | '\r' -> true | _ -> false) do incr i done;
+            if n - !i < 44 || int_of_char (String.unsafe_get text !i) lor 32 <> int_of_char 's' then e
+            else begin
+              let b = Bytes.make (n - !i) ' ' and k = ref 0 in
+              for j = !i to n - 1 do
+                match String.unsafe_get text j with
+                | ' ' | '\t' | '\n' | '\r' -> if Bytes.unsafe_get b (!k - 1) <> ' ' then incr k
+                | ch -> Bytes.unsafe_set b !k ch; incr k
+              done;
+              let k = if Bytes.unsafe_get b (!k - 1) = ' ' then !k - 1 else !k in
+              match String.lowercase_ascii (String.sub (Bytes.unsafe_to_string b) 0 k) with
+              | "set transaction isolation level serializable" | "set transaction isolation level repeatable read"
+              | "set transaction isolation level read committed" | "set transaction isolation level read uncommitted" ->
+                Value.ok ctx.w (Trie.record changed_keys [| Int 0; Int (c1 lib.last_id c.db) |])
+              | _ -> e
+            end
+          | Ok _ -> Value.ok ctx.w (Trie.record changed_keys [| Int (c1 lib.changes c.db); Int (c1 lib.last_id c.db) |]))
 
 (* [Script(text, db)]: several statements, no parameters, one after the other. Each waits for a busy database as one
    statement does, before its first step, so that none runs twice. *)
 let script ctx (a : t array) =
   let text = Native.text_arg ctx "sqlite3.Script" a.(0) in
-  with_lib ctx (fun lib ->
-      using ctx lib "sqlite3.Script" a.(1) (fun c ->
+      using ctx "sqlite3.Script" "sqlite3.Script" a 1 (fun lib c ->
           if String.contains text '\000' then failure ctx "statements" (Messages.sql_zero_byte "a script").text
           else
             let () = no_directory ctx text in
@@ -673,7 +720,7 @@ let script ctx (a : t array) =
                 | Ok () -> go rest
                 | Error e -> e
             in
-            go text))
+            go text)
 
 (* [Close(x)]: a cursor before its end, or a connection and every statement of it. Twice is nothing. *)
 let close ctx (a : t array) =
@@ -692,6 +739,7 @@ let close ctx (a : t array) =
           List.iter (fun wake -> wake ()) waiting)
        (Hashtbl.find_opt pools id)
    | _, (Handle { kind = "cursor" | "connection" | "pool"; _ }) -> ()
+   | _, (Handle { kind = "server pool" | "server connection" | "server cursor"; _ }) -> ignore (match !servers with Some f -> f "sqlite3.Close" ctx a | None -> Missing)
    | _, v -> Runtime.fail ctx Type (Messages.sql_need_handle "sqlite3.Close" "pool, connection or cursor" (Value.describe v)));
   Missing
 
@@ -700,11 +748,14 @@ let natives =
   [ "Pool", new_pool;
     "Take",
     (fun ctx a ->
+       match a.(0) with
+       | Handle { kind = "server pool"; _ } -> (match !servers with Some f -> f "sqlite3.Take" ctx a | None -> Missing)
+       | _ ->
        match pool_arg ctx "sqlite3.Take" a.(0) with
        | None -> closed ctx
        | Some p ->
          with_lib ctx (fun lib ->
-             match take ctx lib p (Unix.gettimeofday () +. p.pool_wait) with
+             match take ctx lib p 0. with
              | Ok c ->
                (* A handle of its own, which Give forgets: kept past its end, it finds nothing. *)
                let lease = new_id () in
@@ -713,6 +764,9 @@ let natives =
              | Error e -> e));
     "Give",
     (fun ctx a ->
+       match a.(1) with
+       | Handle { kind = "server pool"; _ } -> (match !servers with Some f -> f "sqlite3.Give" ctx a | None -> Missing)
+       | _ ->
        (match a.(0), pool_arg ctx "sqlite3.Give" a.(1), !library with
         | Handle { kind = "connection"; id; _ }, Some p, Some lib when id <> 0 ->
           Option.iter
