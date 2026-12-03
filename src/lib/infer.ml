@@ -266,6 +266,8 @@ and ty env (e : expr) : ty =
     | Lfloat _ -> TF
     | Var { b = Local i; _ } -> env.tv.(i)
     | Var { b = Cell { m; k; stable = true }; _ } ->
+      (* A variable of a package that waits loads it: its value may be a number, which its type says. *)
+      if waits env.w m k = 0 then load env.w m;
       (match env.w.modules.(m).cells with
        | c when k < Array.length c -> (match c.(k) with Float _ -> TF | Int _ -> TI | _ -> TA)
        | _ -> TA (* of a package that waits: a function, a struct or an interface *))
