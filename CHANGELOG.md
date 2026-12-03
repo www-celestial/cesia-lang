@@ -512,8 +512,9 @@
   `install` fetch the engine of the Cesia that runs them (`cesia.Native()`, its OCaml and its system), check it against
   its line, put it in `deps/OWNER/REPO/native/` and in the cache, and write the lines of every system in `cesia.lock`
   (`engines = [...]`), so that a lock written on Linux installs on macOS and an engine that changed in a release is
-  refused. Over https only (a `file://` repository may keep its engines in `file://`). A release with no engine for this
-  Cesia installs the rest and says how to build one; an engine built here, put in `deps/`, is kept and locked as it is.
+  refused. Over https only, redirects too (a `file://` repository may keep its engines in `file://`): `cesia pkg` has
+  `net,ffi=ssl,ffi=crypto` for it, beside its other permissions. A release with no engine for this Cesia installs the
+  rest and says how to build one; an engine built here, put in `deps/`, is kept and locked as it is.
   A tag or a project's name that would leave `native/` is refused. A package without `engines` and a lock without its
   lines work as they did.
 - The archive of a release holds `lib/native/cesia_v1.cmi` and `cesia_v1.mli`, the interface an engine is compiled

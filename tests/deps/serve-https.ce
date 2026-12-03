@@ -1,0 +1,23 @@
+(** For pkg-https.cmd: a release that keeps its engines on an https:// server of this machine, as GitHub keeps them.
+      cesia run --allow read,net=:PORT,ffi=ssl,ffi=crypto serve-https.ce CERT KEY FOLDER PORT
+    /files/PATH is the file PATH of FOLDER; /moved/PATH redirects to /files/PATH over https, as GitHub sends a download on
+    to the host that keeps it; /plain/PATH redirects to http://, a release that would hand its engine out without
+    encryption. *)
+use std/http
+use std/sys
+use std/text
+use std/tls
+
+defn main()
+  api = tls.Open()?
+  wrap = tls.Server(sys.Args[1], sys.Args[2], api)?
+  port = text.Number(sys.Args[4])
+  here = "127.0.0.1:$port"
+  a = http.App()
+    then http.Get("/moved/*", r -> http.Redirect("https://$here/files/$(r.Params["*"])"))
+    then http.Get("/plain/*", r -> http.Redirect("http://$here/files/$(r.Params["*"])"))
+    then http.Static("/files", sys.Args[3])
+  http.Serve(a, port = port, wrap = wrap)
+end
+
+main()!

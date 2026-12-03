@@ -1,0 +1,28 @@
+== add: the engine of this Cesia and its list come from the release over https
+deps/bob/db: v1.0.0, cesia/db, its engine.
+the engine of db v1.0.0 for this Cesia
+engines = [
+  "deps/bob/db/native/db-TAG.cmxs blake2:PRINT",
+]
+deps/bob/db  v1.0.0  as installed
+== a release whose engines are sent on to another https:// address: followed
+db: v1.0.0 to v1.1.0
+deps/bob/db: v1.1.0, cesia/db, its engine.
+the engine of db v1.1.0 for this Cesia
+== a release whose engines are sent on to an http:// address: refused, nothing installed
+db: v1.1.0 to v1.2.0
+Can't read the list of the engines of file://TOP/repos/bob/db v1.2.0, https://HERE/plain/v1.2.0/db-engines.txt: http://HERE/files/v1.2.0/db-engines.txt is no https:// address: an engine is fetched with encryption alone.
+(** A database. *)
+Name = "db v1.1.0"
+== a server whose certificate the system doesn't trust: refused, nothing installed
+db: v1.1.0 to v1.3.0
+Can't read the list of the engines of file://TOP/repos/bob/db v1.3.0, https://HERE/files/v1.3.0/db-engines.txt: The TLS handshake failed.
+(** A database. *)
+Name = "db v1.1.0"
+== a release without its list: refused, nothing installed
+db: v1.1.0 to v1.4.0
+Can't read the list of the engines of file://TOP/repos/bob/db v1.4.0, https://HERE/files/v1.4.0/db-engines.txt: https://HERE/files/v1.4.0/db-engines.txt answered 404.
+(** A database. *)
+Name = "db v1.1.0"
+deps/bob/db  v1.1.0  as installed
+exit 0

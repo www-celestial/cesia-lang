@@ -179,10 +179,13 @@ permissions :
 |---|---|
 | `cesia check`, `cesia lsp` | `read` |
 | `cesia fmt` | `read,write` |
-| `cesia pkg` | `read,write,exec=git,env=HOME,env=XDG_CACHE_HOME` |
+| `cesia pkg` | `read,write,exec=git,env=HOME,env=XDG_CACHE_HOME,net,ffi=ssl,ffi=crypto` |
 | `cesia doc --site` | `read`, `write` dans le dossier du site, le cache et le dossier des programmes du livre, `exec` de ce `cesia` et du programme du système qui ouvre les pages, `env=CESIA_CORES` |
 | `cesia upgrade` | `read,write,net,exec,env=HOME,env=CESIA_RELEASES,ffi=ssl,ffi=crypto,debug` |
 | `cesia test` | pour chaque test, comme ci-dessous |
+
+`cesia pkg` n'utilise lui-même le réseau que pour une chose : le moteur d'un [package natif](native.md#en-utiliser-un), en
+https seulement, redirections comprises, et vérifié par l'empreinte que sa release donne ; `git` récupère les sources.
 
 Un test de `cesia test` a le droit de lire le projet, d'écrire dans son propre dossier temporaire, et d'utiliser
 `net=own` ; le `allow` de `[test]` dans `cesia.toml` et `--allow` s'y ajoutent, comme le montre [Tests](tests.md).

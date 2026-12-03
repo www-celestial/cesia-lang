@@ -227,9 +227,10 @@ let one_test arg =
     String.sub arg 0 i, Some (String.sub arg (i + 1) (String.length arg - i - 1))
   | _ -> arg, None
 
-(* What each tool may touch: see src/tools/. *)
+(* What each tool may touch: see src/tools/. cesia pkg fetches the engine of a native package over https from wherever its
+   release keeps it, redirects included: net for any host, ffi=ssl and ffi=crypto for TLS. *)
 let tool_grants = function
-  | "pkg" -> "read,write,exec=git,env=HOME,env=XDG_CACHE_HOME"
+  | "pkg" -> "read,write,exec=git,env=HOME,env=XDG_CACHE_HOME,net,ffi=ssl,ffi=crypto"
   | "check" | "lsp" -> "read"
   | "fmt" -> "read,write"
   | _ -> "read,write,net,exec,env=HOME,env=CESIA_RELEASES,ffi=ssl,ffi=crypto,debug"

@@ -160,10 +160,13 @@ The commands of `cesia` that run Cesia code, as `cesia check` or `cesia lsp`, ru
 |---|---|
 | `cesia check`, `cesia lsp` | `read` |
 | `cesia fmt` | `read,write` |
-| `cesia pkg` | `read,write,exec=git,env=HOME,env=XDG_CACHE_HOME` |
+| `cesia pkg` | `read,write,exec=git,env=HOME,env=XDG_CACHE_HOME,net,ffi=ssl,ffi=crypto` |
 | `cesia doc --site` | `read`, `write` in the site's folder, the cache and the folder of the book's programs, `exec` of this `cesia` and of the system's opener of pages, `env=CESIA_CORES` |
 | `cesia upgrade` | `read,write,net,exec,env=HOME,env=CESIA_RELEASES,ffi=ssl,ffi=crypto,debug` |
 | `cesia test` | per test, as below |
+
+`cesia pkg` reaches the network itself for one thing: the engine of a [native package](native.md#using-one), over
+https alone, redirects included, and checked against the fingerprint its release lists; `git` fetches the sources.
 
 A test of `cesia test` may read the project, write in its own temporary folder, and use `net=own`; the `allow` of `[test]`
 in `cesia.toml` and `--allow` add to that, as [Tests](tests.md) shows.
