@@ -4,6 +4,7 @@
 ; its escapers: std/http's Template is one line of Cesia. Its search of a byte, memchr, is in the C of src/sys (stubs.c).
 (library
  (name cesia_template)
+ (no_dynlink)
  (flags
   (:standard -open Cesia))
  (libraries cesia cesia_sys))
@@ -12,3 +13,14 @@
 (env
  (release
   (ocamlopt_flags (-inline 200))))
+
+; Its plugin, linked as every plugin is (src/sys/dune).
+
+(rule
+ (targets cesia_template.cmxs)
+ (deps
+  ../sys/plugin.map
+  cesia_template.cmxa
+  cesia_template%{ext_lib})
+ (action
+  (run %{ocamlopt} -shared -linkall %{read-lines:../sys/plugin_flags} -I . -o %{targets} cesia_template.cmxa)))
