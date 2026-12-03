@@ -1193,6 +1193,7 @@ and inline_args st (e : expr) (v : version) args vout =
   emit st (Frame (vb, base));
   emit st (Enter (vb, base, callsite, entry, back st));
   let f = Cache.ready v.owner.func in
+  Infer.needs st.w f v.owner.pm;
   (* A result of no kind takes the kind of the first value the body gives. *)
   let res = if vout = None && (v.ret == TI || v.ret == TF) then reg st (kind_of v.ret) else -1 and cont = block st in
   let dead = st.dyn.dead in
@@ -1947,6 +1948,7 @@ and one_test st (call : call) =
   | Var { b = Cell { m; k; stable = true }; _ } ->
     (match st.w.modules.(m).cells.(k) with
      | Fun { proto; env = [||] } when not (Array.exists (fun (p : param) -> p.default <> None) proto.func.params) ->
+       Infer.needs st.w proto.func proto.pm;
        let b = match Lazy.force proto.func.body with [| { e = Return { rvalue = Some b; _ }; _ } |] | [| b |] -> Some b | _ -> None in
        (match b with Some b when test_form st b -> Some b | _ -> None)
      | _ -> None)
@@ -2316,6 +2318,7 @@ and inline_test st (e : expr) (v : version) args body yes no =
   emit st (Frame (vb, base));
   emit st (Enter (vb, base, callsite, entry, back st));
   let f = Cache.ready v.owner.func in
+  Infer.needs st.w f v.owner.pm;
   let child =
     { st with ver = v; f; regs = Array.make f.nvars (-1); arrays = Array.make f.nvars (-1); spec = Array.make f.nvars false;
               sunk = Array.make f.nvars None; inplace = Array.make f.nvars false; loops = [];
@@ -3317,6 +3320,7 @@ let numeric ?cold (loop : expr) i kept cells =
    [values] names it: an iteration then boxes and unboxes nothing. *)
 let start ?(region = false) ?ctx ?scope ?(values = []) ?(cold = []) (w : world) unit index (ver : version) =
   let f = Cache.ready ver.owner.func in
+  Infer.needs w f ver.owner.pm;
   if ver.state <> 2 then raise No;
   if not region then begin
     (* A closure called from machine code would need its captured values from the function value: not yet. *)

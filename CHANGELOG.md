@@ -556,6 +556,21 @@
   the runtime mapped the file itself. A program's first call of Cepheus' engine (5.3 MB) takes 22.3 ms instead of 32.8
   (-32 %) and its peak resident memory is 15.2 MB instead of 20.1 (medians of 21 rounds alternated on two cores of their
   own, p < 0.001).
+- A package whose top level does nothing a program can see (uses, definitions, literals, lists, records and maps of
+  them, functions, variables given before) waits, once its entry is in the cache of loaded packages, for the first code
+  that names it: its uses load as before, in the same order, and a missing use or name still stops the start with the
+  same message; it loads at the first compile of a function whose code names it, or never. See "A package that waits"
+  in the book's chapter on internals; `CESIA_LOAD_SHOW=1` says what waits and what loads. Cemacs: 31 of its packages
+  wait, 9 never load before its first frame. `std/otel` makes nothing when it loads (its tables are made by
+  `otel.Start`, one set a tracer), so that an app with OpenTelemetry off never loads it. The speed gate, 21 rounds
+  alternated against the version before: a hello 2.48 and 2.46 ms (p 0.56), the start of the invoices app of Centauri
+  78.3 and 77.6 ms (p 0.06) and its memory once ready 42.5 and 41.9 MiB (-1.3 %, p < 0.001), the start of Centauri
+  55.7 and 54.7 ms of CPU (-1.7 %, p 0.009) and 39.1 and 38.6 MiB (-1.4 %, p < 0.001): no regression.
+  A function's code is looked at once for the packages it names, and only while a package it uses waits: Cemacs
+  to its first frame, 21 rounds alternated against the version before, 43.8 and 44.9 ms warm (p 0.21), 153.5 and
+  152.6 ms cold (p 0.35), within noise. The protobuf encoder of `std/otel` reads the key and the length of a short
+  field from one table of the tracer, in one call: a span 2.3 % faster, a log 17 % (11 rounds, p 0.009 and 0.003),
+  JSON unchanged.
 - `cesia fmt`, `cesia check`, `cesia lsp`, `cesia pkg` and `cesia upgrade` keep their program in the cache of loaded
   packages, as `cesia run` keeps a program, under a key that no path can be: each was read from its source at every run.
   `cesia fmt --check` of a small file runs 5.7 million instructions instead of 10.1, and takes 3.56 ms of the processor

@@ -100,8 +100,11 @@ let makers ctx =
     let date (m : modul) =
       Filename.basename (Filename.remove_extension m.mname) = "date" && List.mem_assoc "Date" m.mnames && List.mem_assoc "Utc" m.mnames
     in
-    (match Array.find_opt date ctx.w.modules with
-     | Some m ->
+    (* std/date may wait for its first use (Loader): its cells are read here, not by code that names them. *)
+    (match Array.find_index date ctx.w.modules with
+     | Some i ->
+       Infer.load ctx.w i;
+       let m = ctx.w.modules.(i) in
        (match Compile.call_back ctx m.cells.(List.assoc "Date" m.mnames) [| Int 2000; Int 1; Int 1; Int 0; Int 0; Int 0; Int 0 |] with
         | Struct { shape; _ } ->
           Pg.date_maker :=

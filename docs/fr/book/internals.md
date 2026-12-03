@@ -2004,6 +2004,79 @@ Un corps que le chargement ne lit pas ne cache aucune erreur : une entrée n'est
 la trouve alors ; les mêmes fonctions tournent, avec les mêmes résultats, les mêmes erreurs aux mêmes lignes et les mêmes
 stack traces.
 
+**Un package qui attend.** Depuis le 2 décembre 2026, un package qu'un programme utilise, mais dont un run n'atteint pas
+le code, ne coûte guère plus que la lecture de la tête de son entrée : il *attend*. Un `use` d'un package dont l'entrée
+est bonne, et dont le haut de fichier ne fait rien qu'un programme puisse voir, ne le charge plus. Le run vérifie
+l'entrée comme plus haut, charge les packages qu'il utilise, dans le même ordre qu'avant, et repose les questions du
+resolver (le résolveur, qui relie chaque nom à ce qu'il désigne), pour qu'un `use` disparu ou un nom disparu arrête
+toujours le programme à son démarrage, avec le même message ; puis il ne fait que *placer* le package. Ses modules
+prennent leurs numéros, ceux qu'un chargement leur donnerait, et leurs noms, lus dans un *index* que l'entrée garde avant
+ses arbres : les noms des cases de chaque fichier et ce que chacune tient, une variable, une fonction, une struct, une
+interface, ou une fonction qui ne rend aucun nombre. Un fichier qui utilise le package est résolu contre ces noms, comme
+s'il était chargé, et sa propre entrée pose et reçoit les mêmes réponses. Rien d'autre ne se passe : aucun arbre n'est
+lu, aucune fonction n'est faite, le haut du fichier ne tourne pas. Le package se charge la première fois qu'un code qui le
+nomme est *compilé*, rendu natif ou inliné (recopié dans son appelant) : au premier appel d'une fonction dont le corps,
+les paramètres, leurs valeurs par défaut ou le résultat le nomment. Une fonction écrite dans une autre charge ce qu'elle
+nomme à son propre premier appel. La compilation d'un appelant regarde les fonctions qu'il appelle, pour connaître le
+genre de leurs paramètres et savoir si elles rendent un nombre (l'*inférence*, qui déduit les types) : elle lit ce qu'il
+lui faut d'un package qui attend dans l'index, une struct, une interface ou une fonction qui ne rend aucun nombre, et ne
+charge le package que pour inférer une de ses fonctions qui peut en rendre un, ce que seul son code dit. Un programme qui
+ne fait jamais tourner un tel code ne charge jamais le package.
+
+```cesia norun
+use src/report        (* son haut de fichier : des fonctions et des littéraux *)
+use std/io
+use std/sys
+use std/value
+
+defn printed()
+  (** La seule fonction qui nomme src/report : le package se charge à son premier appel. *)
+  report.Print()
+end
+
+io.Print("start")
+if value.Equal(sys.Args, ["report"])
+  printed()
+end
+```
+
+`cesia run main.ce` écrit `start` et ne charge jamais `src/report` ; `cesia run main.ce report` le charge au premier
+appel de `printed`, quelques centaines de microsecondes pour un package de mille lignes, puis tourne comme avant. Le code
+d'une fonction est compilé en entier à son premier appel, quelle que soit la branche qui tourne : une fonction qui nomme
+un package dans une branche rarement prise le charge à son premier appel, c'est pourquoi `printed` porte l'appel
+ci-dessus, et pas le haut du fichier. Aucun code compilé avant le chargement d'un package n'est compilé à nouveau : chaque
+appel d'une fonction d'un package qui attend est compilé une fois son package là, aussi vite qu'avant.
+
+**Ce qui peut attendre.** Un haut de fichier n'attend que si le faire tourner plus tard, ou jamais, ne change rien de ce
+qu'un programme peut voir, et s'il ne peut pas échouer. Chacune de ses instructions est un `use` ; la définition d'une
+fonction, d'une struct, d'une interface ou d'une méthode ; ou une variable qui reçoit l'un de ceux-ci : un littéral (un
+nombre, un texte, un booléen, `missing`) ; une liste d'une ligne, ou de lignes d'une même longueur ; un record, ou une
+map dont les clés sont des littéraux ; une fonction écrite sur place ; une fonction, un native (une fonction écrite en
+OCaml) ou une interface de n'importe quel package ; une variable d'un autre package ; une variable de son propre haut de
+fichier donnée avant ; une somme, une différence ou un produit de trois nombres au plus, chacun un Int sous 2^20 ou un
+Float, qui ne peut pas dépasser 63 bits. Une variable d'un package est donnée une fois, par son propre haut de fichier :
+une fonction qui affecte un nom fait une variable à elle, si bien que `defn bump() Count = Count + 1 end` échoue avec
+« Count has no value yet », et la variable d'un autre package tient, quand qu'on la lise, ce que son haut de fichier lui a
+donné. Tout le reste, un appel, un texte à trous, un champ, un index, une boucle, un test, un `match`, ou une variable
+d'un autre fichier du package, qui peut tourner après lui, garde le package chargé à son `use`, comme avant. L'ordre de
+tout ce que les programmes écrivent, envoient, lancent ou demandent est donc le même : seuls bougent les hauts de fichier
+qui ne font rien de tout cela et ne peuvent pas échouer. Si un package peut attendre est décidé une fois, quand son
+entrée est écrite, d'après ses arbres (`Cache.inert`) ; un package sans entrée, à son premier run ou dès qu'un de ses
+fichiers a changé, se charge à son `use`, et écrit l'entrée que lira le run suivant. Rien n'attend sous `cesia check`, le
+debugger (le débogueur), `--repl` ou `--cells`, qui lisent les modules par leurs noms ; un fichier que `--watch` recharge
+charge d'abord son package. `CESIA_LOAD_SHOW=1` écrit sur les erreurs chaque package qui attend et chaque package qui se
+charge, dans l'ordre :
+
+```
+$ CESIA_LOAD_SHOW=1 cesia run main.ce
+start
+load: src/report/report.ce waits
+```
+
+Ce qui peut encore changer, c'est le moment où un package se charge, plus tard ou jamais, donc le temps que prend un
+démarrage, sa mémoire, et, pour un programme arrêté par `--limit steps` ou `--limit memory`, le pas où il s'arrête : un
+haut de fichier qui attend ne coûte ses pas et sa mémoire que quand il tourne.
+
 **L'écriture.** Les entrées d'un run sont écrites une fois qu'il a fini, sa sortie partie et son code de sortie fixé,
 par une copie du processus que la fin n'attend pas, faite avec `fork` (l'appel du système qui copie un processus) : un
 run ne dure pas plus longtemps que sans cache. Avant toute chose, la copie ferme chaque descripteur du programme (le

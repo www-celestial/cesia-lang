@@ -1,0 +1,113 @@
+== the first run, nothing in the cache: everything loads at its use
+loud: its top level runs at the start
+main: starts
+main: 6291525
+quiet: quiet, -0.5, 1842722, two
+main: 9 other
+main: 0 4
+main: ends
+exit 0
+== the second: what does nothing at its top level waits
+loud: its top level runs at the start
+main: starts
+main: 6291525
+quiet: quiet, -0.5, 1842722, two
+main: 9 other
+main: 0 4
+main: ends
+exit 0
+  load: src/quiet/quiet.ce waits
+  load: src/rare/rare.ce waits
+  load: src/typed/typed.ce waits
+  load: src/quiet/quiet.ce loads
+  load: src/typed/typed.ce loads
+== a rare branch: its package loads at its first call
+loud: its top level runs at the start
+main: starts
+main: 6291525
+quiet: quiet, -0.5, 1842722, two
+main: 9 other
+main: 0 4
+rare: rare, at its first call
+main: ends
+exit 0
+  load: src/quiet/quiet.ce waits
+  load: src/rare/rare.ce waits
+  load: src/typed/typed.ce waits
+  load: src/quiet/quiet.ce loads
+  load: src/typed/typed.ce loads
+  load: src/rare/rare.ce loads
+== without a cache, the same
+loud: its top level runs at the start
+main: starts
+main: 6291525
+quiet: quiet, -0.5, 1842722, two
+main: 9 other
+main: 0 4
+rare: rare, at its first call
+main: ends
+exit 0
+== a use of a waiting package gone: the start stops, as without a cache
+exit 1
+  src/quiet/quiet.ce:1:5: Module "src/loud" doesn't exist.
+    1 | use src/loud
+      |     ^
+exit 1
+  src/quiet/quiet.ce:1:5: Module "src/loud" doesn't exist.
+    1 | use src/loud
+      |     ^
+== a name it reads gone: the start stops, as without a cache
+loud: its top level runs at the start
+exit 1
+  src/quiet/quiet.ce:24:16: Module "loud" has no name "Value".
+    24 |   Gutter + loud.Value() + Width + Twice(Same[2]) + value.Len(Codes)
+       |                ^
+loud: its top level runs at the start
+exit 1
+  src/quiet/quiet.ce:24:16: Module "loud" has no name "Value".
+    24 |   Gutter + loud.Value() + Width + Twice(Same[2]) + value.Len(Codes)
+       |                ^
+== back: the start as before
+loud: its top level runs at the start
+main: starts
+main: 6291525
+quiet: quiet, -0.5, 1842722, two
+main: 9 other
+main: 0 4
+main: ends
+exit 0
+  load: src/quiet/quiet.ce waits
+  load: src/rare/rare.ce waits
+  load: src/typed/typed.ce waits
+  load: src/quiet/quiet.ce loads
+  load: src/typed/typed.ce loads
+loud: its top level runs at the start
+main: starts
+main: 6291525
+quiet: quiet, -0.5, 1842722, two
+main: 9 other
+main: 0 4
+main: ends
+exit 0
+  load: src/quiet/quiet.ce waits
+  load: src/rare/rare.ce waits
+  load: src/typed/typed.ce waits
+  load: src/quiet/quiet.ce loads
+  load: src/typed/typed.ce loads
+== an entry changed while its package waits, before its first use: the same output
+loud: its top level runs at the start
+pause: placed
+pause: 6291525
+quiet: quiet, -0.5, 1842722, two
+exit 0
+records: the same output
+records: the next run, the same output
+unlinked: the same output
+unlinked: the next run, the same output
+replaced: the same output
+replaced: the next run, the same output
+Ok({Pool: <server pool 1>, Wait: 5, Tx: false})
+first: exit 0
+Ok({Pool: <server pool 1>, Wait: 5, Tx: false})
+again: exit 0
+exit 0

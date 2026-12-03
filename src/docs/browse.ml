@@ -208,7 +208,7 @@ let lookup w name = Option.map fst (found w name)
 let program_method (ctx : ctx) name =
   let w = ctx.w in
   let wanted = Lexer.split_method name <> None && public_name name in
-  let in_file (_, src) = if wanted then find name (entries src) else None in
+  let in_file f = if wanted then find name (entries (snd (Package.held f))) else None in
   let asking =
     if ctx.site >= 0 && ctx.site < Vec.length w.sites then
       Seq.return (Vec.get w.files (Vec.get w.sites ctx.site).sfile)
@@ -270,7 +270,7 @@ let names w m =
 let of_function w v =
   match v with
   | Fun { proto; _ } ->
-    let _, src = Vec.get w.files proto.file in
+    let _, src = Package.held (Vec.get w.files proto.file) in
     (* The name the code gives the package that a use loaded, list or shapes; the program's own functions have none. *)
     let host = w.modules.(proto.pm).host in
     let alias =

@@ -104,6 +104,7 @@ and func = {
   mutable no_number : binding array option;
       (** [Some cells] when no value it gives back can be a number, unless one of these stable cells, called where it
           gives back, gives one; [None] when one can. [Resolve] sets it, [Infer] reads it *)
+  mutable named : bool;  (** [Infer.needs] loaded the packages that wait and that its code names *)
 }
 
 (** What [Resolve] returns for a file. *)

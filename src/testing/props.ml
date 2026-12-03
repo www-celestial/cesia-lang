@@ -271,7 +271,7 @@ let fields ctx (a : t array) =
     let ty (p : Ast.param) =
       match p.ptype with
       | None -> Missing
-      | Some { tb = Ast.Cell { m; k; _ }; _ } when m < Array.length ctx.w.modules -> ctx.w.modules.(m).cells.(k)
+      | Some { tb = Ast.Cell { m; k; _ }; _ } when m < Array.length ctx.w.modules -> Infer.load ctx.w m; ctx.w.modules.(m).cells.(k)
       | Some t -> Text t.tname
     in
     let items =

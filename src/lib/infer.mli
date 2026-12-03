@@ -12,3 +12,13 @@ val bind_args : Ast.func -> Ast.arg array -> (Ast.expr option array, Messages.t)
 
 (** Fills in [tv], [tn], [ret], [map] and [frame]. *)
 val run : world -> version -> unit
+
+(** Loads the package of module [m] if it waits ({!Loader}), before what reads its cells. *)
+val load : world -> int -> unit
+
+(** Does a function give no number; with [load] (the default), a waiting package whose entry doesn't say loads first. *)
+val gives_no_number : ?load:bool -> world -> Ast.func -> bool
+
+(** Loads every waiting package that function [f] of module [pm] names, but inside the functions it holds: [run] does it
+    first, so no code is inferred, compiled or made native before the packages it names are there. *)
+val needs : world -> Ast.func -> int -> unit

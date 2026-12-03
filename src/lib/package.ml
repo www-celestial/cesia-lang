@@ -10,6 +10,10 @@ let is_dir path = Sys.file_exists path && Sys.is_directory path
 let embedded_std path =
   Sys.getenv_opt "CESIA_STD" = None && List.exists (fun name -> String.equal path ("std/" ^ name ^ suffix)) Embedded.names
 
+let held (path, src) =
+  path, if src <> "" || not (embedded_std path) then src
+        else Option.value (Embedded.file (Filename.remove_extension (Filename.basename path))) ~default:""
+
 (* A test, a dot file as an editor leaves, or a folder named like a file isn't code of the package. *)
 let is_code dir name =
   let path = Filename.concat dir name in

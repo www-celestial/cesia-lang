@@ -292,7 +292,7 @@ and short_function p (body : expr) =
     { fname = "<anonymous>"; params = [| { pname = "it"; default = None; ptype = None } |]; ret = None;
       body = Lazy.from_val [| returned |]; nnodes = p.next_id; fpos = body.pos; nvars = 0; var_names = [||]; captures = [||];
       maybe_undef = [||]; has_return = false; has_self_tail = false; kept = 0; cell_of = [||]; export_of = [||];
-      no_number = None }
+      no_number = None; named = false }
   in
   node p body.pos (Lambda f)
 
@@ -316,7 +316,7 @@ and in_func p fname fpos parse =
   p.in_function <- saved_fn;
   { fname; params; ret; body = Lazy.from_val body; nnodes; fpos; nvars = 0; var_names = [||]; captures = [||];
     maybe_undef = [||]; has_return = false; has_self_tail = false; kept = 0; cell_of = [||]; export_of = [||];
-    no_number = None }
+    no_number = None; named = false }
 
 (* NAME [TYPE] [= default]: a parameter, or a field of a struct in either form. *)
 and param p what =
@@ -1159,4 +1159,4 @@ let program ?(hooks = false) ~file ~nesting toks =
   hides p body;
   { fname = ""; params = [||]; ret = None; body = Lazy.from_val body; nnodes = p.next_id; fpos = Pos.make 1 1; nvars = 0;
     var_names = [||]; captures = [||]; maybe_undef = [||]; has_return = false; has_self_tail = false; kept = 0;
-    cell_of = [||]; export_of = [||]; no_number = None }
+    cell_of = [||]; export_of = [||]; no_number = None; named = false }
