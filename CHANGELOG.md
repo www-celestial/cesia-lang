@@ -458,6 +458,14 @@
 
 ### Speed
 
+- `cesia doc` and the natives `cesia.Doc`, `DocNames` and `DocEntry` are a plugin, `lib/cesia_docs.cmxs`, loaded at
+  their first use: a program no longer carries their code. The reader of the documentation in the sources, which
+  `cesia test` and `cesia.Definitions` need, stays in the binary and reads faster: a line that is all code or all
+  comment is taken whole, not byte by byte, and a definition finds its documentation by its line. `cesia doc list.Map`
+  takes 3.65 ms instead of 6.09 (-40 %), a program's first `cesia.Doc` 3.87 ms instead of 5.92, `cesia test` of
+  `std/list` 4.10 ms instead of 4.29, and the whole `cesia doc` 19.5 ms instead of 20.6; a hello and
+  `cesia.Definitions` are the same within their intervals, with fewer instructions (medians of 21 rounds alternated on
+  two cores of their own, p < 0.01 where a change is given). The core is 279 lines lighter.
 - A native package's engine is read once, by chunks, as its fingerprint is checked against `cesia.lock` (BLAKE2b-256 of
   the file, the same as before), and never copied into the heap: it was read whole into a string, then hashed, before
   the runtime mapped the file itself. A program's first call of Cepheus' engine (5.3 MB) takes 22.3 ms instead of 32.8
