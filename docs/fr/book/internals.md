@@ -1860,8 +1860,8 @@ cette machine :
   `bench/RESULTS.md` le 2026-11-07, à son premier run, et moins une fois qu'il vient du
   [cache des packages chargés](#le-cache-des-packages-chargés) ; les parties en OCaml ne coûtent rien tant qu'on ne les
   appelle pas.
-- Le JIT, SQLite, le runner de `cesia test` (le programme qui lance les tests), le moteur du debugger et le navigateur de la
-  documentation (`cesia doc` et les natives `cesia.Doc`, `DocNames` et `DocEntry`) sont des plugins à côté du binaire,
+- Le JIT, SQLite, les drivers des serveurs de std/sql, le runner de `cesia test` (le programme qui lance les tests), le
+  moteur du debugger et le navigateur de la documentation (`cesia doc` et les natives `cesia.Doc`, `DocNames` et `DocEntry`) sont des plugins à côté du binaire,
   chargés à leur première utilisation. Aucun d'eux ne coûte quoi que ce soit à un programme qui ne
   s'en sert pas.
 
