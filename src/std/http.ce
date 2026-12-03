@@ -1382,7 +1382,7 @@ end
 struct unsafe { Text }
 
 defn Unsafe(v)
-  (** A value that [Template] writes as it is, unescaped and unchecked, wherever it lands: HTML that your program made,
+  (** A value that `Template` writes as it is, unescaped and unchecked, wherever it lands: HTML that your program made,
       a `data:` URL of an image it drew. Never a value that comes from outside the program, as a visitor's text or a
       field of a request: written as it is, it can run as code in the page of every other visitor (XSS).
 
@@ -1392,7 +1392,7 @@ defn Unsafe(v)
 end
 
 (** A text, or any value as its text, with &, <, >, " and ' written as HTML writes them: for what comes from outside, in
-    the text of a page or a quoted attribute. [Template] escapes each value for where it lands, this way among others.
+    the text of a page or a quoted attribute. `Template` escapes each value for where it lands, this way among others.
 
       Escape("<a href='x'>Tom & Jerry</a>") --> "&lt;a href=&#39;x&#39;&gt;Tom &amp; Jerry&lt;/a&gt;" *)
 Escape(s) = escapeHtml(value.Text(s))
@@ -1413,7 +1413,7 @@ defn Template(source, values)
       in a script or an on* attribute, a JSON value, or a JavaScript string's escapes inside its quotes; in a style, a
       plain CSS value or `zCesiaz`, a CSS string's escapes inside its quotes. The place of each value is found once,
       when a source is first used, and kept: a page rendered again only escapes its values. A name the values don't
-      have stays as it is, and a value that holds {{name}} isn't read again. [Unsafe] marks a value written as it is.
+      have stays as it is, and a value that holds {{name}} isn't read again. `Unsafe` marks a value written as it is.
 
         Template("<p>Hello, {{name}}!</p>", {name: "<Ana>"}) --> "<p>Hello, &lt;Ana&gt;!</p>"
         Template("<a href=\"{{url}}\">me</a>", {url: "javascript:alert(1)"}) --> "<a href=\"about:invalid#zCesiaz\">me</a>"
