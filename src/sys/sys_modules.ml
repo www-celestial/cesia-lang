@@ -62,9 +62,8 @@ let sqlite_natives =
       "Version", [||], 0, 0 ]
 
 let template = ref None   (* http.Template's filled: its code in the plugin cesia_template.cmxs (src/template), at its first call *)
-let filled ctx a =
-  let reason = match !template with Some _ -> "" | None -> (match Plugin.beside "template" "cesia_template.cmxs" with Ok () -> "it gave nothing" | Error m -> m) in
-  match !template with Some f -> f ctx a | None -> Runtime.fail ctx Type (Messages.plain ("http.Template's plugin, cesia_template.cmxs, didn't load: " ^ reason ^ "."))
+let filled ctx a = let why = match !template with Some _ -> "" | None -> Result.fold ~ok:(fun () -> "it gave nothing") ~error:Fun.id (Plugin.beside "template" "cesia_template.cmxs") in
+  match !template with Some f -> f ctx a | None -> Runtime.fail ctx Type (Messages.plain ("http.Template's plugin, cesia_template.cmxs, didn't load: " ^ why ^ "."))
 (* vips: std/image's natives, their code in the plugin cesia_image.cmxs, loaded at the first call of one of them; the same
    plugin is the worker that decodes, which bin/main.ml starts by image_worker. *)
 let vips = ref []
@@ -228,6 +227,6 @@ let register ?(max_sleep = infinity) ?tick ?(watching = false) ?reset ?workers w
   Linalg.install ();
   w.debug.test <- debug_test;
   w.native_modules <-
-    ("debug", Term.natives ~editor:debug_editor input @ debug_natives) :: ("cells", cells_natives) :: ("sys", sys) :: ("net", Net.natives net) :: ("log", Observe.log_natives) :: ("metrics", Observe.natives ~shared:(lazy (Result.fold ~ok:(fun s -> s.cells) ~error:(fun _ -> None) (Lazy.force mapped))) ()) :: ("otel", Observe.otel_natives) :: ("http", ("filled", Native.nat "filled" 2 2 filled) :: Net.http_natives net) :: ("quic", Net.quic_natives net) :: ("http3", [ "huffman", Native.nat "huffman" 3 3 Net.huffman ]) :: ("crypto", Crypto.natives) :: ("websocket", Websocket.natives) :: ("c", C.natives (C.create ())) :: ("sqlite3", sqlite_natives) :: ("vips", image_natives poll) :: ("lapack", Linalg.natives)
+    ("debug", Term.natives ~editor:debug_editor input @ debug_natives) :: ("cells", cells_natives) :: ("sys", sys) :: ("net", Net.natives net) :: ("log", Observe.log_natives) :: ("metrics", Observe.natives ~shared:(lazy (Result.fold ~ok:(fun s -> s.cells) ~error:(fun _ -> None) (Lazy.force mapped))) ()) :: ("otel", Observe.otel_natives) :: ("http", ("filled", Native.nat "filled" 2 2 filled) :: ("Unsafe", Native.nat "Unsafe" 1 1 (fun ctx a -> Struct { shape = Value.shape_of ctx.w ~sname:"Unsafe" [| "Text" |]; fields = V [| Text (Value.text_of ctx a.(0)) |]; r_owned = true })) :: Net.http_natives net) :: ("quic", Net.quic_natives net) :: ("http3", [ "huffman", Native.nat "huffman" 3 3 Net.huffman ]) :: ("crypto", Crypto.natives) :: ("websocket", Websocket.natives) :: ("c", C.natives (C.create ())) :: ("sqlite3", sqlite_natives) :: ("vips", image_natives poll) :: ("lapack", Linalg.natives)
     :: ("date", [ "localClock", Native.nat "localClock" 1 1 local_clock ]) :: ("cpp", cpp_natives) :: w.native_modules;
   fun () -> Net.stopping net
