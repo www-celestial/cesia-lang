@@ -318,8 +318,15 @@ let rec put ctx b p (v : Types.t) =
   | Array a -> let rec items p k = if k = a.rows * a.cols then p else items (put ctx b p (Value.elt a k)) (k + 1) in items (group b p 6 (a.rows * a.cols)) 0
   | Struct { shape = { sname = Some _; names; _ }; fields; _ } ->
     let n = ref 0 and q = ref (group b p 7 0) in
-    Array.iteri (fun k v -> if Lexer.is_public names.(k) then (incr n; q := put ctx b (put_text b !q names.(k)) v)) (Trie.vals_array fields);
+    for k = 0 to Trie.nvals fields - 1 do
+      if Lexer.is_public names.(k) then (incr n; q := put ctx b (put_text b !q names.(k)) (Trie.vget fields k))
+    done;
     Bytes.set_uint16_le b (p + 1) !n;
+    !q
+  | Dict { keys = { deep = Flat; ks; _ }; vals; _ } ->
+    (* a map of one block, read in place *)
+    let q = ref (group b p 7 (Trie.nvals vals)) in
+    for k = 0 to Trie.nvals vals - 1 do q := put ctx b (put_text b !q (Value.text_of ctx ks.(k))) (Trie.vget vals k) done;
     !q
   | Dict _ ->
     let o = Value.items v in
