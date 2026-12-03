@@ -132,19 +132,36 @@ let docs = ref None
 let docs_loader = ref (fun () -> Error "no plugin in this program")
 let docs_code () = match !docs with Some d -> Ok d | None -> Result.bind (!docs_loader ()) (fun () -> Option.to_result ~none:"it gave nothing" !docs)
 
-let doc_native name native min_args max_args =
+(* A native whose code a plugin gives (natives, which loads it at its first ask): found at its first call, kept for the
+   next; failed says why the plugin didn't load. *)
+let from_plugin natives failed name native min_args max_args =
   let code = ref None in
   let run ctx a =
     match !code with
     | Some f -> f ctx a
     | None ->
-      (match Result.bind (docs_code ()) (fun d -> Option.to_result ~none:("no " ^ name) (List.assoc_opt name d.natives)) with
+      (match Result.bind (natives ()) (fun l -> Option.to_result ~none:("no " ^ name) (List.assoc_opt name l)) with
        | Ok f ->
          code := Some f;
          f ctx a
-       | Error reason -> Runtime.fail ctx Type (Messages.docs_plugin reason))
+       | Error reason -> Runtime.fail ctx Type (failed reason))
   in
   name, Native.nat native min_args max_args run
+
+let doc_native = from_plugin (fun () -> Result.map (fun d -> d.natives) (docs_code ())) Messages.docs_plugin
+
+(* http.Template's reader and fill: their code is in the plugin cesia_template.cmxs (src/template/), loaded at the first
+   call of filled (std/http), so that a program that renders no template never pays for it. *)
+let template = ref None
+let template_loader = ref (fun () -> Error "no plugin in this program")
+
+let template_native name arity =
+  let natives () =
+    match !template with
+    | Some l -> Ok l
+    | None -> Result.bind (!template_loader ()) (fun () -> Option.to_result ~none:"it gave nothing" !template)
+  in
+  from_plugin natives Messages.template_plugin name name arity arity
 
 let natives ~libraries =
   let text name f = name, Native.nat ("cesia." ^ name) 1 1 (fun ctx a -> f ctx (Native.text_arg ctx ("cesia." ^ name) a.(0))) in

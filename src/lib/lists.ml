@@ -623,4 +623,5 @@ let hex ctx (a : t array) =
 
 let packages =
   [ "math", math_natives; "list", list_natives; "text", text_natives;
-    "encode", [ "unbase64", nat "unbase64" 1 1 unbase64; "base64", nat "base64" 1 1 base64; "hex", nat "hex" 1 1 hex ] ]
+    "encode", [ "unbase64", nat "unbase64" 1 1 unbase64; "base64", nat "base64" 1 1 base64; "hex", nat "hex" 1 1 hex ];
+    "http", [ Tooling.template_native "filled" 3 ] ]

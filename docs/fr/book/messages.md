@@ -268,6 +268,7 @@ surveille), qui affiche ses lignes sur la sortie d'erreur standard.
 | `A worker ended with code … before it could accept: the program can't start, the workers stop.` | Lancez le programme sans --workers pour voir son erreur. |
 | `A new worker ended with code … before it could accept: the running workers stay.` | La nouvelle version a un bug : les anciens workers continuent de servir ; corrigez-le et envoyez de nouveau HUP. |
 | `The new workers didn't accept in time: the running workers stay.` | La nouvelle version a mis plus de 30 secondes à accepter : les anciens workers continuent de servir. |
+| `http.Template's plugin, cesia_template.cmxs, didn't load: ….` | La release (la version publiée de Cesia) est incomplète : installez-la de nouveau. |
 
 ## Les logs et les métriques
 

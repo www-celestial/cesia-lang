@@ -280,9 +280,8 @@
   escapes instead of HTML's, which a script never decodes; in an attribute without quotes, its spaces, `=` and `` ` ``
   escaped, an empty value written `""`; a CSS value that is not a plain one, an attribute's name that would be `on...`,
   `style` or a URL's, a tag's name that is not digits, become `zCesiaz`. A template never stops on a value: only the
-  value is refused. A `{{...}}` whose name holds a byte of HTML's markup (`` <>"'`&={} `` or a control character) is no slot.
-- `http.Escape` gives the same text as before, found in one pass when there is nothing to escape (a value without `& <
-  > " '` is not copied five times).
+  value is refused (in a script, a value that JSON can't hold, NaN or a function, is `null`, and the bytes of a text
+  that aren't UTF-8 are `\ufffd`, as Go's `encoding/json` writes them). A `{{...}}` whose name holds a byte of HTML's markup (`` <>"'`&={} `` or a control character) is no slot.
 - What it costs: the page of 20 rows of `bench/template.ce` takes 111.4 µs instead of 192.9 (-42 %, n=11, load 2.7 to
   5.8), as a source's places are kept; the first render of a source, which reads it, 123.6 µs for a row instead of 8.4
   and 1.13 ms for a page of 4 KB with 24 values instead of 23.1 µs. A source made anew at each request pays it each

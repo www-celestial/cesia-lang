@@ -613,9 +613,13 @@ un commentaire, le texte brut d'un `<script>` avec ses `<!--` et `<script>` que 
 `<textarea>`, d'un `<title>`. Dans une URL, il suit sa partie (son scheme, son chemin, sa query) ; dans du JavaScript,
 ses chaînes, ses template literals et leurs `${...}`, ses commentaires, et ses expressions régulières, distinguées d'une
 division par le mot avant le `/`, comme le `nextJSCtx` de Go ; dans du CSS, ses chaînes, ses commentaires et ses
-`url(...)`. Chaque `{{name}}` garde sa place ; les appels suivants de la même source retrouvent ses morceaux et
-échappent seulement chaque valeur. Les sources sont gardées jusqu'à 512 et 4 Mio ; une de plus de 1 Mio est lue à
-chaque appel.
+`url(...)`. Chaque `{{name}}` garde sa place ; dès sa deuxième utilisation, les morceaux d'une source sont gardés, et les
+appels suivants les retrouvent et échappent seulement chaque valeur donnée (un slot que les valeurs ne nomment pas est
+écrit tel quel, pour rien). Une source qui ne sert qu'une fois, comme une source refaite à chaque appel, n'est pas
+gardée : elle coûte sa lecture et rien de plus (le portier, doorkeeper, de TinyLFU : Einziger, Friedman et Manes, 2017).
+Les sources sont gardées jusqu'à 512 et 4 Mio ; une de plus de 1 Mio est lue à chaque appel. Le lecteur et les escapers
+sont du code natif, le plugin `cesia_template.cmxs` à côté du binaire, chargé au premier template d'un programme : un
+programme qui n'en rend aucun ne le charge jamais, et `std/http` n'en contient aucune ligne.
 
 Un scheme est vérifié là où une valeur peut encore en écrire un, avec le texte du template autour d'elle : dans
 `href="java{{x}}"`, `script:alert(1)` fait `javascript:`, et dans `href="{{proto}}://{{host}}/"`, `javascript` avant

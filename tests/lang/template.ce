@@ -374,6 +374,28 @@ defn isUnsafeOnlyByItsName()
     http.Template("<p>{{v}}</p>", {v: {Text: "<script>"}}) == "<p>{Text: &quot;&lt;script&gt;&quot;}</p>"
 end
 
+(* A struct of this file named as std/http's: a value of it is no Unsafe for Template. *)
+struct unsafe { Text }
+
+defn isUnsafeOnlyHttps()
+  (** A struct unsafe of another package is written as its text, escaped: only http.Unsafe's is written as it is. *)
+  out = http.Template("<p>{{v}}</p>", {v: unsafe("<b>")})
+  not text.Contains("<b>", out) and text.Contains("&lt;b&gt;", out) and http.Template("<p>{{v}}</p>", {v: http.Unsafe("<b>")}) == "<p><b></p>"
+end
+
+defn isScriptValueNeverStops()
+  (** In a script, each run of bytes of a text that aren't UTF-8 (a maximal subpart, as a browser decodes it) is a
+      \ufffd, as Go's encoding/json writes them, inside a map or a list too, and a value that JSON can't hold (NaN, a
+      function) is null: a template never stops on a value. *)
+  bad = text.FromBytes([65, 0xE2, 0x80, 66, 0xFF])
+  out = "<script>x = \"A\\ufffdB\\ufffd\"</script>"
+  http.Template("<script>x = {{v}}</script>", {v: bad}) == out and
+    http.Template("<script>x = {{v}}</script>", {v: {a: [bad]}}) == "<script>x = {\"a\":[\"A\\ufffdB\\ufffd\"]}</script>" and
+    http.Template("<script>x = {{v}}</script>", {v: 0.0 / 0.0}) == "<script>x =  null </script>" and
+    http.Template("<a onclick=\"f({{v}})\">", {v: (x) -> x}) == "<a onclick=\"f( null )\">" and
+    http.Template("<p>{{v}}</p>", {v: bad}) == "<p>$bad</p>"
+end
+
 defn isSourceKeptAndBounded()
   (** A source is cut once and kept; 600 sources, more than are kept, and one of 2 MiB, still come out right. *)
   many = list.All([http.Template("<p data-k=\"$k\">{{v}}</p>", {v: "<$k>"}) == "<p data-k=\"$k\">&lt;$k&gt;</p>" for k in 1..600])

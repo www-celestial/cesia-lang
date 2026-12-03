@@ -10,8 +10,8 @@ fail() { echo "check: $1" >&2; exit 1; }
 # on 2026-11-26, for the calls of compiled code to OCaml's natives, a native table of sessions, a native Base64 and a
 # pool of domains for slow calls, and from 28,500 on 2026-12-02, for imports by name and annotations)
 # (src/lib/super.ml, src/lib/embedded.ml, src/lib/casefold.ml and src/sys/backend.ml are generated). The plugins the
-# binary loads at their first use, src/jit, src/sqlite, src/testing, src/debug, src/docs, src/native and src/shared, are
-# outside it.
+# binary loads at their first use, src/jit, src/sqlite, src/testing, src/debug, src/docs, src/template, src/native and
+# src/shared, are outside it.
 lines=$(cat $(ls src/lib/*.ml src/lib/*.mli src/bin/*.ml src/sys/*.ml src/sys/*.mli src/sys/*.ml.in 2>/dev/null | grep -vE 'src/lib/(super|embedded|casefold)\.ml$|src/sys/backend\.ml$') 2>/dev/null | wc -l)
 [ "$lines" -le 28700 ] || fail "over budget: $lines lines of the core of 28700"
 

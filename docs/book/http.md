@@ -556,7 +556,7 @@ http.Template("<p style=\"color: {{color}}\">", {color: "red; background: url(//
 | an attribute in quotes | the same |
 | an attribute without quotes | the same, and the bytes that would end it, a space, a tab, a line end, `=`, `` ` ``, as `&#32;`, `&#9;`, `&#10;`, `&#61;`, `&#96;`; an empty value as `""`, so that it doesn't take the next attribute |
 | a URL: `href`, `src`, `action`, `formaction`, `poster`, `cite`, `data`, `background`, `srcset`, `imagesrcset`, `xlink:href`, the `url=` of a meta refresh, the `values`, `from`, `to`, `by` of an SVG animation, a CSS `url(...)`, and any attribute whose name holds `src`, `uri` or `url` | where its scheme is written, only `http`, `https`, `mailto`, `tel`, or none (a relative address); any other, `javascript:` in any case, with a tab or a line end inside or spaces before, `data:`, `vbscript:`, becomes `about:invalid#zCesiaz`, an address that opens nothing and loads nothing; in its query or fragment (after `?` or `#`), each byte but letters, digits and `-._~` as `%XX` |
-| JavaScript: a `<script>`, an `onclick` or any `on...` attribute | a JSON value: a text a string, a number a number, a list an array, a map an object, missing `null`; `<`, `>`, `&` as `\u003c`, `\u003e`, `\u0026`, so that nothing in it ends the script |
+| JavaScript: a `<script>`, an `onclick` or any `on...` attribute | a JSON value: a text a string, a number a number, a list an array, a map an object, missing `null`; `<`, `>`, `&` as `\u003c`, `\u003e`, `\u0026`, so that nothing in it ends the script; bytes of a text that aren't UTF-8 as `\ufffd`, as Go's `encoding/json`, and a value that JSON can't hold (NaN, a function) as `null`: a template never stops on a value |
 | a JavaScript string, `"..."`, `'...'`, or a template literal, `` `...` `` | its escapes: `\u0022`, `\u0027`, `\\`, `\n`, `\u003c`...; in a template literal `$`, `{` and `}` too, so that no `${...}` opens |
 | a regular expression of JavaScript, `/.../` | the same, and its own special characters, so that it matches itself |
 | CSS: a `<style>`, a `style` attribute | a plain value, a color, a size, a name, as it is; one with a quote, a parenthesis, `;`, `{`, `}`, `\`, `@`, `&`, `--`, `expression` or `-moz-binding` becomes `zCesiaz` |
@@ -583,9 +583,13 @@ decoded (`&quot;` in `onclick="f(&quot;{{x}}&quot;)"` is a quote of JavaScript),
 `<script>` with its `<!--` and `<script>` that HTML keeps escaped, of a `<style>`, a `<textarea>`, a `<title>`. Inside a
 URL it follows its part (its scheme, its path, its query); inside JavaScript its strings, its template literals and
 their `${...}`, its comments, and its regular expressions, told from a division by the token before the `/`, as Go's
-`nextJSCtx` does; inside CSS its strings, its comments and its `url(...)`. Each `{{name}}` keeps its place; the next
-calls of the same source only look its pieces up and escape each value. The sources are kept up to 512 of them and
-4 MiB; one of more than 1 MiB is read at each call.
+`nextJSCtx` does; inside CSS its strings, its comments and its `url(...)`. Each `{{name}}` keeps its place; from its
+second use, a source's pieces are kept, and the next calls only look them up and escape each value given (a slot that
+the values don't name is written as it is, for nothing). A source used once, as one made anew at each call, is not
+kept: it costs its read and no more (TinyLFU's doorkeeper, Einziger, Friedman and Manes, 2017). The sources are kept up
+to 512 of them and 4 MiB; one of more than 1 MiB is read at each call. The reader and the escapers are native code, the
+plugin `cesia_template.cmxs` beside the binary, loaded at a program's first template: a program that renders none
+never loads it, and `std/http` holds no line of it.
 
 A scheme is checked where a value can still write one, with the template's own text around it: in `href="java{{x}}"`,
 `script:alert(1)` makes `javascript:`, and in `href="{{proto}}://{{host}}/"`, `javascript` before `://` does too; both

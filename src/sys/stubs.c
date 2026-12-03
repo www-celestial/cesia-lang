@@ -420,3 +420,7 @@ value cesia_epoll_wait(value ep, value out, value milliseconds) {
   CAMLreturn(Val_int(count));
 }
 #endif
+
+/* http.Template's search of a byte (its plugin, src/template), memchr; from and upto count from 1, 0 is none. */
+intnat cesia_find_byte(value s, intnat b, intnat from, intnat upto) { const char *z = memchr(String_val(s) + from - 1, (int)b, (size_t)(upto - from + 1)); return z == NULL ? 0 : (intnat)(z - String_val(s)) + 1; }
+value cesia_find_byte_byte(value s, value b, value f, value u) { return Val_long(cesia_find_byte(s, Long_val(b), Long_val(f), Long_val(u))); }

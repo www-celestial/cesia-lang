@@ -261,6 +261,7 @@ From std/sys and std/net, and from the supervisor of `--workers`, which prints i
 | `A worker ended with code … before it could accept: the program can't start, the workers stop.` | Run the program without --workers to see its error. |
 | `A new worker ended with code … before it could accept: the running workers stay.` | The new version has a bug: the old workers serve on; fix it and send HUP again. |
 | `The new workers didn't accept in time: the running workers stay.` | The new version took more than 30 seconds to accept: the old workers serve on. |
+| `http.Template's plugin, cesia_template.cmxs, didn't load: ….` | The release is incomplete: install it again. |
 
 ## Logs and metrics
 

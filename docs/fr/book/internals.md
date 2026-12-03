@@ -1861,8 +1861,9 @@ cette machine :
   [cache des packages chargés](#le-cache-des-packages-chargés) ; les parties en OCaml ne coûtent rien tant qu'on ne les
   appelle pas.
 - Le JIT, SQLite, les drivers des serveurs de std/sql, le runner de `cesia test` (le programme qui lance les tests), le
-  moteur du debugger et le navigateur de la documentation (`cesia doc` et les natives `cesia.Doc`, `DocNames` et `DocEntry`) sont des plugins à côté du binaire,
-  chargés à leur première utilisation. Aucun d'eux ne coûte quoi que ce soit à un programme qui ne
+  moteur du debugger, le navigateur de la documentation (`cesia doc` et les natives `cesia.Doc`, `DocNames` et
+  `DocEntry`) et le lecteur de `http.Template` (qui trouve où tombe chaque valeur d'un template) sont des plugins à côté
+  du binaire, chargés à leur première utilisation. Aucun d'eux ne coûte quoi que ce soit à un programme qui ne
   s'en sert pas.
 
 Le jeune heap ne grandit jusqu'à 16 MB qu'au premier checkpoint d'un programme, ou une fois qu'il a chargé 32 KB de
