@@ -6,20 +6,19 @@ let () = Value.reserve := Runtime.reserve
 let loaded = ref 0
 
 (* The length of a source, of a file of std/ from the binary's table: reading it would map the binary's pages around it
-   into the process. *)
-let size src = match Embedded.length src with Some n -> n | None -> String.length src
-
+   into the process. Such a file is held without its text (Package.held). *)
 let register_file w path src =
-  loaded := !loaded + size src;
+  let fixed = Embedded.length src in
+  loaded := !loaded + (match fixed with Some n -> n | None -> String.length src);
   if !loaded > 32768 then Runtime.grow_young ();
-  Vec.push w.files (path, src)
+  Vec.push w.files (path, if fixed = None then src else "")
 
 (* What the program printed, then OCaml's own standard output. *)
 let flush_all w = Runtime.flush_out w; flush stdout
 
 let source_of w path =
   let found = ref None in
-  Vec.iter (fun (p, s) -> if String.equal p path then found := Some s) w.files;
+  Vec.iter (fun ((p, _) as f) -> if String.equal p path then found := Some (snd (Package.held f))) w.files;
   !found
 
 (* Line [n], without line ending or BOM. *)
@@ -542,9 +541,10 @@ let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?out
   in
   match saved, warm with
   | Some saved, Some files ->
-    let spaces = Array.of_list (List.map (fun (_, _, ((named, _), _)) -> named) files) in
-    (* Something it depends on changed: its files are read as without a cache, their uses already loaded. *)
-    let fresh () = resolved (List.map2 (fun source (file, _, _) -> one ~file source) sources files) in
+    let spaces = Array.of_list (List.map (fun (_, _, ((named, _), _)) -> named) files) and paths = List.map fst sources in
+    (* Something it depends on changed: its files are read as without a cache, their uses already loaded. What lives
+       on, as [again], takes their texts from [w.files], never [sources] (Package.held). *)
+    let fresh () = resolved (List.map (fun (file, _, _) -> one ~file (Package.held (Vec.get w.files file))) files) in
     (* A body whose record doesn't read takes the files parsed and resolved again from the sources this load read,
        with the same lookups: their entry is written again when the run ends. *)
     let again () = List.map (fun (_, _, fn, _) -> fn) (fst (fresh ())) in
@@ -552,13 +552,13 @@ let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?out
     let trees index =
       match Cache.decode saved index ~again with
       | Some trees ->
-        ( List.map2 (fun ((path, _), (file, _, (named, _))) (fn, _) -> path, file, fn, named) (List.combine sources files) trees,
+        ( List.map2 (fun (path, (file, _, (named, _))) (fn, _) -> path, file, fn, named) (List.combine paths files) trees,
           List.map snd trees )
       | None -> fresh ()
     in
     (match Cache.asked saved place ~lookup ~spaces ~is_type:(is_type w) with
      | Some index when wait && index.Cache.inert ->
-       let said what = if show then prerr_endline ("load: " ^ fst (List.hd sources) ^ what) in
+       let said what = if show then prerr_endline ("load: " ^ List.hd paths ^ what) in
        (* Once, its modules out of [w.waiting] first; its top level in a frame of its own, whatever code was compiling. *)
        let force () =
          if Hashtbl.mem w.waiting first then begin
@@ -568,12 +568,12 @@ let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?out
          end
        in
        List.iteri
-         (fun i ((path, _), (_, _, ((_, uses), _))) ->
+         (fun i (path, (_, _, ((_, uses), _))) ->
             let names, kinds = index.Cache.files.(i) in
             let md = { mname = path; path; cells = [||]; mnames = List.mapi (fun k n -> n, k) (Array.to_list names);
                        stable = Array.map (fun k -> k > 0) kinds; host; package; uses } in
             Hashtbl.replace w.waiting (add_module w md) { force; kinds })
-         (List.combine sources files);
+         (List.combine paths files);
        said " waits";
        Placed first
      | Some index -> Ready (build (trees index))
@@ -1025,7 +1025,7 @@ let set_args w (args : string list) =
 let report_site ?above ctx ~text ~hint at =
   let w = ctx.w in
   let site = Vec.get w.sites (Runtime.user_site ctx at) in
-  let path, src = Vec.get w.files site.sfile in
+  let path, src = Package.held (Vec.get w.files site.sfile) in
   format_error ~source:(Some src) ~path ~pos:site.spos ~text ~hint ~trace:(Runtime.backtrace ?above ctx at)
 
 let error_report ?above ctx = function

@@ -273,7 +273,7 @@ let same_code (w : world) (a : proto) (b : proto) =
   let declares h = Hashtbl.fold (fun (host, _) _ found -> found || host = h) w.interfaces false in
   a.arity = b.arity && String.equal a.pname b.pname
   && ma.uses = mb.uses && (not (declares ma.host)) && not (declares mb.host)
-  && (let pa, sa = Vec.get w.files a.file and pb, sb = Vec.get w.files b.file in
+  && (let pa, sa = Package.held (Vec.get w.files a.file) and pb, sb = Package.held (Vec.get w.files b.file) in
       String.equal pa pb
       && (match func a.func b.func with () -> true | exception Differ -> false)
       && (let first = Pos.line a.func.fpos in String.equal (lines sa first !last) (lines sb first !last)))

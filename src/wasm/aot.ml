@@ -107,7 +107,7 @@ let intern st x =
   | None -> let k = Vec.length st.site_texts in Vec.add_last st.site_texts x; Hashtbl.replace st.text_ids x k; k
 
 let site_at st file pos fname =
-  let path, src = Vec.get st.w.files file in
+  let path, src = Package.held (Vec.get st.w.files file) in
   let key = Printf.sprintf "%d:%d:%s" file pos fname in
   match Hashtbl.find_opt st.site_ids key with
   | Some i -> i
