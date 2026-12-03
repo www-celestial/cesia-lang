@@ -539,8 +539,9 @@
   in the book's chapter on internals; `CESIA_LOAD_SHOW=1` says what waits and what loads. Cemacs: 31 of its packages
   wait, 9 never load before its first frame. `std/otel` makes nothing when it loads (its tables are made by
   `otel.Start`, one set a tracer), so that an app with OpenTelemetry off never loads it. The speed gate, 21 rounds
-  alternated against the version before: a hello 2.90 and 2.84 ms (p 0.33), the start of the invoices app of Centauri
-  92.5 and 93.3 ms (p 0.55): no regression.
+  alternated against the version before: a hello 2.48 and 2.46 ms (p 0.56), the start of the invoices app of Centauri
+  78.3 and 77.6 ms (p 0.06) and its memory once ready 42.5 and 41.9 MiB (-1.3 %, p < 0.001), the start of Centauri
+  55.7 and 54.7 ms of CPU (-1.7 %, p 0.009) and 39.1 and 38.6 MiB (-1.4 %, p < 0.001): no regression.
   A function's code is looked at once for the packages it names, and only while a package it uses waits: Cemacs
   to its first frame, 21 rounds alternated against the version before, 43.8 and 44.9 ms warm (p 0.21), 153.5 and
   152.6 ms cold (p 0.35), within noise. The protobuf encoder of `std/otel` reads the key and the length of a short
