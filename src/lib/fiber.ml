@@ -428,7 +428,7 @@ let table_arg ctx name (v : Types.t) =
     l.sync (Hashtbl.remove c.held) (fun () -> Hashtbl.reset c.held; c.sweep <- min c.most 1024; c.epoch <- l.emptied ());
     c
   | Handle { kind = "table"; task = Some (Cache c); _ } -> c
-  | v -> Runtime.fail ctx Type (Messages.need_table name (Value.describe v))
+  | v -> Runtime.fail ctx Type (Messages.need_fiber "table" name (Value.describe v))
 
 let time_arg ctx name (v : Types.t) =
   match v with
@@ -492,7 +492,7 @@ let remember ctx (a : Types.t array) =
 
 (* The rings: the last values pushed, numbered from 1, which every fiber pushes and reads without a message. *)
 let ring_arg ctx name (v : Types.t) =
-  match v with Handle { kind = "ring"; task = Some (Ring r); _ } -> r | v -> Runtime.fail ctx Type (Messages.need_ring name (Value.describe v))
+  match v with Handle { kind = "ring"; task = Some (Ring r); _ } -> r | v -> Runtime.fail ctx Type (Messages.need_fiber "ring" name (Value.describe v))
 
 (* fiber.Ring(size, shared = name): a ring of the process, or the one every worker of a server shares by that name. *)
 let ring ctx (a : Types.t array) =
