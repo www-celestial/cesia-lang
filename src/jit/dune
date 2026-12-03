@@ -4,6 +4,7 @@
 
 (library
  (name cesia_jit)
+ (no_dynlink)
  (flags
   (:standard -open Cesia))
  (libraries cesia)
@@ -15,3 +16,16 @@
 (env
  (release
   (ocamlopt_flags (-inline 200))))
+
+; Its plugin, linked as every plugin is (src/sys/dune).
+
+(rule
+ (targets cesia_jit.cmxs)
+ (deps
+  ../sys/plugin.map
+  cesia_jit.cmxa
+  cesia_jit%{ext_lib}
+  ../sys/libjitglue%{ext_lib}
+  ../sys/mir/libmir%{ext_lib})
+ (action
+  (run %{ocamlopt} -shared -linkall %{read-lines:../sys/plugin_flags} -I . -I ../sys -I ../sys/mir -o %{targets} cesia_jit.cmxa)))

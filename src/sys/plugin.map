@@ -1,0 +1,16 @@
+/* The symbols a plugin of Cesia exports (ld's version script, on Linux; src/sys/dune): those OCaml's loader asks for by
+   name (caml_natdynlink_open, _register, _run: the header, each unit's frametable, gc_roots, code_begin, code_end and
+   entry), and Cesia_v1's, which the engines of native packages call (cesia_native.cmxs, loaded with its code open to
+   them). Every other symbol stays inside the file and its references are bound there: its load looks up no symbol of its
+   own. */
+{
+  global:
+    caml_plugin_header;
+    caml*.frametable;
+    caml*.gc_roots;
+    caml*.code_begin;
+    caml*.code_end;
+    caml*.entry;
+    camlCesia_v1*;
+  local: *;
+};

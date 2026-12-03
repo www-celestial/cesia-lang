@@ -1673,6 +1673,71 @@ Loading, the lexer, the parser and the resolver together, reads about 520,000 li
 `bench/load.sh` in 614 ms, the median of 11 runs, against 648 ms before the load made less garbage, on 2026-11-11.
 That is the first run of a package: the next ones read it from the cache below.
 
+### What the loader does
+
+Before the first instruction of Cesia, the system's loader, `ld.so`, maps the binary and the C libraries it needs, binds
+the names it takes from them, `malloc` or `memcpy`, and *relocates* the binary: the binary is a *position-independent
+executable* (PIE), loaded at an address chosen at random at each start (ASLR, which makes a bug in C much harder to
+exploit), so each pointer of its data gets that address added to it. Measured on 2026-12-03, the processor's counter of
+the instructions run in the program, read once at the end of a run and once in a run stopped by a library whose
+constructor ends the process as soon as the loader is done (`LD_PRELOAD`): `io.Print(1)` runs 2.23 million instructions,
+0.99 million of them in the loader and 1.24 million after it. The same binary linked without PIE runs 0.41 million in the
+loader and the same 1.24 million after: the relocations are the whole cost of PIE, 0.58 million instructions for 35,905
+pointers, two thirds of them those of the frame descriptors, plus 155 page faults for the pages of data they are on. Cesia
+keeps PIE and ASLR: no start is worth a weaker binary.
+
+The relocations come in one of two forms. *RELA*, the old one, writes 24 bytes per pointer in the binary, 869 KB for
+Cesia; *RELR*, packed relative relocations, writes a bitmap of 8 bytes per 63 places, 15 KB, read by `ld.so` since glibc
+2.36. Linked each way and run alternated, 21 runs of each on 4 pinned cores, load 2.9: 2.45 ms with RELR, 2.44 ms with RELA
+(Mann-Whitney p 0.82, no difference). RELA runs 150,000 instructions fewer, as glibc's RELR loop tests each bit of its bitmaps, but reads its 869
+KB: 13 page faults more and 868 KB more of resident memory. As no form is faster, the binary takes the one its toolchain
+chooses: RELR where the toolchain packs relocations, as Arch Linux's does, and RELA in the release, built on Ubuntu 22.04
+so that it runs on glibc 2.35, where a RELR binary would not start.
+
+A plugin is linked with a list of the symbols it exports (`src/sys/plugin.map`): those OCaml's loader asks for by name,
+the plugin's header and each unit's frame table, roots, code bounds and entry, and `Cesia_v1`'s, which the engines of
+native packages call. Every other name is bound inside the plugin when it is linked, so that `ld.so` looks up none of
+them at its load, where it looked up each in the binary first, then in the plugin. The only names a plugin and the binary
+both define are OCaml's generated `caml_curryN`, `caml_applyN` and `caml_tuplifyN`, the same code in both, and
+`caml_globals`, which nothing in a plugin reads: binding them inside changes nothing but the time. And each plugin is
+linked with `-z now` and `-z relro` on every toolchain: all its relocations are done at the load and its tables of
+addresses then made read-only (*full RELRO*), as the binary's are; the release's plugins had them made at the first call
+of each function, their table of addresses writable all along. The load of each plugin, `dlopen` alone, 11 runs
+alternated, medians:
+
+| Plugin | Instructions before | Now | Symbols exported before | Now |
+|---|---:|---:|---:|---:|
+| `cesia_docs.cmxs` | 222,000 | 81,300 | 252 | 118 |
+| `cesia_sqlite.cmxs` | 283,800 | 99,500 | 342 | 126 |
+| `cesia_testing.cmxs` | 454,000 | 164,300 | 517 | 227 |
+| `cesia_image.cmxs` | 1,207,700 | 220,100 | 1,348 | 215 |
+| `cesia_wasm.cmxs` | 2,243,400 | 937,700 | 1,671 | 262 |
+| `cesia_jit.cmxs` | 1,879,700 | 448,600 | 1,833 | 322 |
+
+```cesia allow=read,write
+use std/plot
+
+plugins = ["docs", "sqlite", "testing", "image", "wasm", "jit"]
+loads = plot.Bars(plugins, [[222.0, 283.8, 454.0, 1207.7, 2243.4, 1879.7], [81.3, 99.5, 164.3, 220.1, 937.7, 448.6]],
+  label = ["before", "now"], color = ["#999999", "#3a5ad9"])
+loading = plot.Of([loads], title = "The load of a plugin: thousands of instructions", x = "plugin",
+  y = "thousands of instructions", size = [640, 360])
+plot.Save(loading, "internals-plugins.svg") -->
+```
+
+Two other ways were measured and left. `-Bsymbolic` alone binds the plugin's own names as the list does, for 3 to 9 %
+more instructions than the list, and leaves every name exported. A binary that exports only the 584 names its plugins
+use, instead of 11,170, saves 0.1 % of a start and up to 1.6 % of a load, and a native package compiled against Cesia
+may use any name of OCaml's runtime and standard library: it stays as it is.
+
+To see it on your machine (`perf` counts the instructions; `LD_DEBUG=statistics` prints what the loader did):
+
+```bash
+perf stat -e instructions:u cesia run hello.ce
+LD_DEBUG=statistics cesia run hello.ce
+readelf -d -l --dyn-syms ~/.cesia/lib/cesia_wasm.cmxs | grep -E 'FLAGS|GNU_RELRO|Num:|GLOBAL' | head
+```
+
 ## The cache of loaded packages
 
 Lexing, parsing and resolving cost about 3 µs a line, at each run: a program that uses [std/plot] read 2,300 lines

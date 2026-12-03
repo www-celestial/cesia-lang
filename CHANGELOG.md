@@ -511,6 +511,14 @@
 
 ### Speed
 
+- The plugins load in 18 to 42 % of the instructions they ran: on Linux each exports only the names OCaml's loader asks
+  for (and `Cesia_v1`'s for the engines of native packages), every other name bound inside it when it is linked, so that
+  the loader looks up none of them. `cesia_wasm.cmxs` loads in 0.94 million instructions instead of 2.24,
+  `cesia_jit.cmxs` in 0.45 instead of 1.88, `cesia_image.cmxs` in 0.22 instead of 1.21, `cesia_sqlite.cmxs` in 0.10
+  instead of 0.28. And each is linked with `-z now` and `-z relro` on every toolchain: full RELRO, its table of
+  addresses read-only once loaded, as the binary's; the release's plugins bound each function at its first call, that
+  table writable all along. The binary keeps PIE and ASLR, and the release still runs on glibc 2.35 ([How Cesia
+  works](docs/book/internals.md#what-the-loader-does)).
 - `cesia doc` and the natives `cesia.Doc`, `DocNames` and `DocEntry` are a plugin, `lib/cesia_docs.cmxs`, loaded at
   their first use: a program no longer carries their code. The reader of the documentation in the sources, which
   `cesia test` and `cesia.Definitions` need, stays in the binary and reads faster: a line that is all code or all
