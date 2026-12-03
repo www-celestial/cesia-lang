@@ -423,7 +423,6 @@ let jit_mode () =
   Cesia_sys.Sys_modules.shared_loader := (fun () -> load_plugin "shared" "cesia_shared.cmxs");
   Cesia_sys.Sys_modules.debug_loader := (fun () -> load_plugin "debug" "cesia_debug.cmxs");
   Tooling.docs_loader := (fun () -> load_plugin "docs" "cesia_docs.cmxs");
-  Tooling.template_loader := (fun () -> load_plugin "template" "cesia_template.cmxs");
   Engines.suffix := engine_suffix;
   Engines.interface := load_interface;
   match Sys.getenv_opt "CESIA_JIT" with

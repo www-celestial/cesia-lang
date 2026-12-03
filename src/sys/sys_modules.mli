@@ -37,6 +37,7 @@ val sqlite_loader : (unit -> (unit, string) result) ref
     of the plugin cesia_sqlnet.cmxs, loaded at the first; an Err with Code "library" if it can't load. *)
 val sqlnet : string -> ctx -> t array -> t
 
+val template : (ctx -> t array -> t) option ref   (** http.Template's filled, which cesia_template.cmxs gives when it loads. *)
 (** std/image's natives, the module vips, by name, which its plugin cesia_image.cmxs gives when it loads; empty before. *)
 val vips : (string * (Poll.t -> ctx -> t array -> t)) list ref
 

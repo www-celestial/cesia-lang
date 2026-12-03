@@ -374,12 +374,12 @@ defn isUnsafeOnlyByItsName()
     http.Template("<p>{{v}}</p>", {v: {Text: "<script>"}}) == "<p>{Text: &quot;&lt;script&gt;&quot;}</p>"
 end
 
-(* A struct of this file named as std/http's: a value of it is no Unsafe for Template. *)
-struct unsafe { Text }
+(* A struct of this file named as http.Unsafe's: a value of it is no Unsafe for Template. *)
+struct Unsafe { Text }
 
 defn isUnsafeOnlyHttps()
-  (** A struct unsafe of another package is written as its text, escaped: only http.Unsafe's is written as it is. *)
-  out = http.Template("<p>{{v}}</p>", {v: unsafe("<b>")})
+  (** A struct Unsafe of a program is written as its text, escaped: only http.Unsafe's is written as it is. *)
+  out = http.Template("<p>{{v}}</p>", {v: Unsafe("<b>")})
   not text.Contains("<b>", out) and text.Contains("&lt;b&gt;", out) and http.Template("<p>{{v}}</p>", {v: http.Unsafe("<b>")}) == "<p><b></p>"
 end
 

@@ -299,7 +299,6 @@ val bad_answer : string -> t
 val need_frame : string -> t
 val debug_plugin : string -> t
 val docs_plugin : string -> t
-val template_plugin : string -> t
 val need_text : string -> string -> t
 
 (** [need_flag param a]: an optional parameter that is true or false, as fold = of text.ByteFind. *)

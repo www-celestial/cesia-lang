@@ -1378,16 +1378,6 @@ defn static(folder, rest)
   end
 end
 
-struct unsafe { Text }   (* Unsafe's: no JSON nor map can make one. *)
-
-defn Unsafe(v)
-  (** A value that `Template` writes as it is, unescaped: HTML that your program made. Never a text from outside, as a
-      visitor's: it would run as code in every visitor's page (XSS).
-
-        Template("<p>{{note}}</p>", {note: Unsafe("<b>sent</b>")}) --> "<p><b>sent</b></p>" *)
-  unsafe(value.Text(v))
-end
-
 (** A text, or any value as its text, with &, <, >, " and ' written as HTML writes them: for what comes from outside, in
     a page's text or a quoted attribute.
 
@@ -1396,8 +1386,9 @@ Escape(s) = text.Replace("'", "&#39;", text.Replace("\"", "&quot;", text.Replace
 
 defn Template(source, values)
   (** The source with each {{name}} replaced by the value of that name, escaped for where it lands, as Go's html/template
-      does: in a URL, a scheme but http, https, mailto and tel refused; in a script, JSON (the book's Escaping).
+      does: in a URL, a scheme but http, https, mailto and tel refused; in a script, JSON (the book's Escaping). `Unsafe`
+      marks a value written as it is.
 
         Template("<a href=\"{{u}}\">{{n}}</a>", {u: "javascript:x", n: "<Ana>"}) --> "<a href=\"about:invalid#zCesiaz\">&lt;Ana&gt;</a>" *)
-  filled(source, values, Unsafe)
+  filled(source, values)
 end

@@ -21,6 +21,7 @@ use std/math
 use std/matrix
 use std/num
 use std/result
+use std/http
 use std/text
 use std/value
 use std/io
@@ -1170,6 +1171,13 @@ use std/vips
     An integer shifted left by n bits, or right if n is negative. A right shift keeps the sign, as in Python and Go: math.BitShift(-8, -1) is -4. A left shift works on the 63 bits of an integer: the bits shifted past them are lost, so math.BitShift(1, 62) is the lowest integer and math.BitShift(1, 63) is 0.
 
       math.BitShift(1, 3) --> 8 *)
+
+(** http.Unsafe(v)
+    A value that http.Template writes as it is, unescaped: HTML that your program made, as its text. Never a text from
+    outside, as a visitor's: it would run as code in every visitor's page (XSS). Only this native makes one: no JSON, map
+    nor struct of a program can pass for it.
+
+      http.Template("<p>{{note}}</p>", {note: http.Unsafe("<b>sent</b>")}) --> "<p><b>sent</b></p>" *)
 
 (** json.Parse(s)
     Reads JSON text: an Ok of the value (objects become dictionaries, null becomes missing), or an Err with the kind "json" and the place of the mistake. JSON is UTF-8: bytes that aren't are an Err. An integer past 63 bits is the text of its digits, exact.

@@ -1,8 +1,7 @@
 ; http.Template's reader, which finds where each value of a source lands as a browser reads the page, its escapers and
 ; its fill: the native filled of std/http, a library whose plugin cesia_template.cmxs the binary loads at its first call
-; (src/bin/main.ml), so that a program that renders no template pays nothing for it, nor for its escapers: std/http's
-; Template is one line of Cesia. The binary keeps its name (src/lib/tooling.ml). Its search of a byte, memchr, is in the
-; C of src/sys (stubs.c).
+; (src/sys/sys_modules.ml, which keeps its name), so that a program that renders no template pays nothing for it, nor for
+; its escapers: std/http's Template is one line of Cesia. Its search of a byte, memchr, is in the C of src/sys (stubs.c).
 (library
  (name cesia_template)
  (flags

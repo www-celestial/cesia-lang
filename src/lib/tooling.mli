@@ -20,13 +20,3 @@ val docs_loader : (unit -> (unit, string) result) ref
 
 (** The documentation's code, its plugin loaded at the first ask. *)
 val docs_code : unit -> (docs, string) result
-
-(** http.Template's native filled (std/http) by name, which its plugin cesia_template.cmxs gives when it
-    loads. *)
-val template : (string * (ctx -> t array -> t)) list option ref
-
-(** Loads that plugin: [Error] says why it didn't. [bin/main.ml] sets it. *)
-val template_loader : (unit -> (unit, string) result) ref
-
-(** The native of std/http of that name and number of arguments, its code found in the plugin at its first call. *)
-val template_native : string -> int -> string * t

@@ -1847,10 +1847,10 @@ let ready ctx source =
     end
   end
 
-(* filled(source, values, Unsafe), std/http's Template: the page of a source, each slot that the map values names
-   replaced by its value escaped for its place (by_kind, then quoted), each other slot kept as it is, {{name}}; the
-   source's pieces kept by ready. A text is escaped as it is, a value of Unsafe (a struct unsafe of the package of the
-   function Unsafe given, which no JSON nor map can make) written as it is, any other value as its text (value.Text),
+(* filled(source, values), std/http's Template: the page of a source, each slot that the map values names replaced by
+   its value escaped for its place (by_kind, then quoted), each other slot kept as it is, {{name}}; the source's pieces
+   kept by ready. A text is escaped as it is, a value of http.Unsafe (a struct Unsafe that only that native makes, of
+   no module: no JSON, map nor struct of a program can pass for it) written as it is, any other value as its text (value.Text),
    or its JSON in a script; a value just after a \ of the template is refused. A source without slots is the page
    itself, the values not read. *)
 let filled ctx (a : t array) =
@@ -1859,7 +1859,6 @@ let filled ctx (a : t array) =
   if n = 0 then Text r.texts.(0)
   else begin
     let values = a.(1) in
-    let host = match a.(2) with Fun { proto; _ } -> ctx.w.modules.(proto.pm).host | _ -> -2 in
     Runtime.build ctx ((2 * n) + 1);
     let puts = Array.make n "" and size = ref 0 in
     for i = 0 to n - 1 do
@@ -1874,7 +1873,7 @@ let filled ctx (a : t array) =
         match v with
         | Undef -> s.raw
         | _ when s.pending -> refused
-        | Struct { shape = { sname = Some "unsafe"; sm; _ }; fields; _ } when sm = host ->
+        | Struct { shape = { sname = Some "Unsafe"; sm = -1; _ }; fields; _ } ->
           Value.text_of ctx (Trie.vget fields 0)
         | _ ->
           let t = match v with Text t -> t | _ when s.kind = "js" -> "" | _ -> Value.text_of ctx v in
