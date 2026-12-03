@@ -107,42 +107,11 @@ let digit d = if d <= '9' then Char.code d - 48 else if d <= 'F' then Char.code 
 let name_end c = is_space c || c = '/' || c = '>'   (* what ends a tag's name *)
 let slice t first last = if last < first then "" else String.sub t (first - 1) (last - first + 1)
 
-(* A class of bytes: a table of 256, 1 for a member, made when the plugin loads (a program that renders no template
-   never loads it: about 30 tables, 8 KB). A loop over a table is what makes the reader fast: a test of each byte by a
-   function given as a value is a call each byte, 5 times slower. Made at the first use instead, a table cost each search
-   a chain of four loads and a test (12 % of a page's read). *)
-let bytes_of members =
-  let b = Bytes.make 256 '\000' in
-  String.iter (fun c -> Bytes.unsafe_set b (Char.code c) '\001') members;
-  Bytes.unsafe_to_string b
+(* A class of bytes: a table of 256, 1 for a member, a string literal of tables.ml (src/gen/gen_tables.ml): the
+   plugin's load builds none. *)
+open Tables
 
 let[@inline] table (cls : string) = cls
-
-let c_space = bytes_of " \t\n\r\012"   (* HTML's white space *)
-let c_name_end = bytes_of " \t\n\r\012/>"   (* what ends a tag's name *)
-let c_attr_end = bytes_of " \t\n\r\012/=>"   (* what ends an attribute's name *)
-let c_space_slash = bytes_of " \t\n\r\012/"
-let c_space_comma = bytes_of " \t\n\r\012,"
-let c_value_end = bytes_of " \t\n\r\012>"   (* what ends a value without quotes *)
-let c_quotes = bytes_of "\"'"
-let c_digit = bytes_of "0123456789"
-let c_hex = bytes_of "0123456789abcdefABCDEF"
-let c_alnum = bytes_of "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-let c_ident = bytes_of "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789$_"
-let c_url_mark = bytes_of ":/?#"   (* what decides a URL's scheme *)
-let c_query = bytes_of "?#"
-let c_url_stop = bytes_of ":/?# \t\n\r\012,)\"'"   (* what ends the template's text after a URL's value *)
-let c_js = bytes_of "\"`'/{}<-#"   (* what JavaScript's code holds that changes the place *)
-let c_js_op = bytes_of ",<>=*%&|^?!~([:;{}"   (* after which a / starts a regular expression *)
-let c_dq = bytes_of "\\\""   (* what matters in a string between double quotes *)
-let c_sq = bytes_of "\\'"
-let c_js_re = bytes_of "\\/[]"
-let c_js_tmpl = bytes_of "`\\$"
-let c_js_line = bytes_of "\n\r\xe2"
-let c_css = bytes_of "(\"'/)@;{}"
-let c_css_url = bytes_of "\\ \t\n\r\012)"
-let c_css_line = bytes_of "\n\r\012"
-let c_raw = bytes_of "<-"
 
 (* The first place in [from, upto] whose byte is in the class (scan) or out of it (skip), or 0. *)
 let scan cls t from upto =
@@ -861,8 +830,6 @@ let in_rcdata c s i n =
    they read it, its names classified where they are. A tag of a script, a style, a title... or a meta is not read
    there, as what follows it isn't HTML's text, nor are a script's type and a meta's content plain. *)
 
-let[@inline] sp c = match c with ' ' | '\t' | '\n' | '\r' | '\012' -> true | _ -> false   (* is_space, a test *)
-
 (* The first place in [from, n] of a byte that ends a tag's name (c_name_end), or 0: a loop on its table, in place. *)
 let[@inline] name_stop s from n =
   let tb = table c_name_end in
@@ -871,12 +838,7 @@ let[@inline] name_stop s from n =
   if !k > n then 0 else !k
 
 (* The bytes of an attribute's name, a table: 'A' for a byte that ends it (white space, /, = or >), any other in small
-   letters (an A becomes an a: 'A' stands for no byte of a name). Made when the plugin loads, as the classes above. *)
-let name_low =
-  String.init 256 (fun k ->
-      let b = Char.chr k in
-      if sp b || b = '/' || b = '=' || b = '>' then 'A' else Char.lowercase_ascii b)
-
+   letters (an A becomes an a: 'A' stands for no byte of a name). A string literal of tables.ml, as the classes above. *)
 let[@inline] name_table () = name_low
 
 (* A byte in small letters, as a code. *)
@@ -1321,13 +1283,6 @@ let patched s after final =
   in
   if empty = s.empty && pad_r = s.pad_r && post == s.post then s else { s with empty; pad_r; post }
 
-(* What no name of a slot holds: a byte that, written as it is when the values lack the name, could change the place of
-   what follows: a control character, an angle bracket, a quote, a backquote, an ampersand, an equals sign, a brace. *)
-let c_bad =
-  bytes_of
-    "<>\"'`&={}\000\001\002\003\004\005\006\007\008\009\010\011\012\013\014\015\
-     \016\017\018\019\020\021\022\023\024\025\026\027\028\029\030\031"
-
 (* Does s[a..b] hold such a byte? *)
 let has_bad s a b = a <= b && scan c_bad s a b > 0
 
@@ -1377,38 +1332,6 @@ let refused = "zCesiaz"
 let refused_url = "about:invalid#zCesiaz"
 let hex_low = "0123456789abcdef"
 let hex_up = "0123456789ABCDEF"
-
-(* The bytes out of a class: the class of the bytes that a URL doesn't keep, from those it keeps. *)
-let bytes_not members =
-  let b = Bytes.make 256 '\001' in
-  String.iter (fun c -> Bytes.unsafe_set b (Char.code c) '\000') members;
-  Bytes.unsafe_to_string b
-
-let unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
-let controls = String.init 33 Char.chr   (* the bytes a browser skips at the start of a URL: C0 controls, space *)
-let c_html = bytes_of "&<>\"'"
-(* what a value without quotes escapes: HTML's, the bytes that end it and those browsers read as quotes *)
-let c_unquoted = bytes_of "&<>\"' \t\n\012\r=`\000"
-let c_controls = bytes_of controls
-let c_tab_line = bytes_of "\t\n\r"
-(* RFC 3986's unreserved bytes; its reserved ones but ', ( and ) too (as Go's urlNormalizer, which keeps a %XX already
-   written); those of a srcset's URL: no comma nor space, which end it *)
-let c_escaped_query = bytes_not unreserved
-let c_escaped_url = bytes_not (unreserved ^ "!#$&*+,/:;=?@[]%")
-let c_escaped_srcset = bytes_not (unreserved ^ "!#$&*+/:;=?@[]%")
-let c_descriptor = bytes_of "0123456789.wxh "
-let c_descriptors = bytes_of "0123456789.wxh \t\n\r\012"
-let c_attr_name = bytes_of "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
-(* in a JavaScript string: \ and the quotes, the bytes of HTML, the control characters and the first byte of U+2028 and
-   U+2029; in a template literal, $, { and } too *)
-let js_special = "\\\"'`<>&" ^ String.init 32 Char.chr ^ "\xe2"
-let c_js_str = bytes_of js_special
-let c_js_tmpl_str = bytes_of (js_special ^ "${}")
-let c_regexp = bytes_of "$()*+-./?[]^{|}"   (* the bytes of a regular expression that mean more than themselves *)
-let c_css_refused = bytes_of "\000\"'()/;@[\\]`{}<>&"   (* what no plain CSS value holds *)
-let c_css_str = bytes_of "\\\"'\n\r\012<>&\000"
-let c_css_comment = bytes_of "\\\"'\n\r\012<>&\000/*"
-let c_slash = bytes_of "/"
 
 (* t with each byte of the class cls written by rep into the buffer, t itself when it holds none (no copy). *)
 let replaced cls rep t =

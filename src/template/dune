@@ -24,3 +24,12 @@
   cesia_template%{ext_lib})
  (action
   (run %{ocamlopt} -shared -linkall %{read-lines:../sys/plugin_flags} -I . -o %{targets} cesia_template.cmxa)))
+
+; The classes of bytes of the reader and the escapers, string literals of the plugin (src/gen/gen_tables.ml).
+
+(rule
+ (targets tables.ml)
+ (action
+  (with-stdout-to
+   %{targets}
+   (run ../gen/gen_tables.exe))))
