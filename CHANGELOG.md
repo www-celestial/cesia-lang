@@ -263,30 +263,31 @@
 
 - `http.Template` escapes each value for the place where it lands, as Go's `html/template` does (Samuel, Saxena and
   Song, CCS 2011): the text, an attribute with or without quotes, a URL (`href`, `src`, `action`, `formaction`,
-  `srcset`, a meta refresh, an SVG animation's `values`, a CSS `url()`...), a script or an `on...` attribute, a JavaScript string, template literal,
-  regular expression or comment, a style, a CSS string, an attribute's or a tag's name. The place of each `{{name}}` is
-  found once per source, by reading it as a browser does (HTML's tokenizer, with its character references, its
-  `<script>` escapes, JavaScript's strings and regular expressions, CSS's strings and `url()`), and kept: a page rendered
-  again only escapes its values (512 sources and 4 MiB kept at most). `http.Unsafe(v)` marks a value written as it is,
-  HTML that the program made; no map or JSON can pass for it.
+  `srcset`, a meta refresh, an SVG animation's `values`, a CSS `url()`...), a script or an `on...` attribute, a
+  JavaScript string, template literal, regular expression or comment, a style, a CSS string, an attribute's or a tag's
+  name. The place of each `{{name}}` is found once per source, by reading it as a browser does (HTML's tokenizer, with
+  its character references, its `<script>` escapes, JavaScript's strings and regular expressions, CSS's strings and
+  `url()`), and kept: a page rendered again only escapes its values (512 sources and 4 MiB kept at most).
+  `http.Unsafe(v)` marks a value written as it is, HTML that the program made; no map or JSON can pass for it.
 - What an old program now gets: a value safe for its place comes out byte for byte as before (`tests/lang/template.ce`
-  compares every place with the old code). What changes was a hole: a URL whose scheme is not `http`, `https`,
-  `mailto`, `tel` or none (`javascript:` in any case, with a tab, a line end or leading spaces, `data:`, `vbscript:`)
-  becomes `about:invalid#zCesiaz`, also when the template's own text around the value completes the scheme
-  (`href="java{{x}}"`, `href="{{proto}}://..."`, which Go lets through), and in a CSS string that is a URL (that of an
-  `@import`, in an `image-set()` or `image()`); a value in a URL's query or fragment is
-  percent-encoded (`tea & cake` gives `tea%20%26%20cake`); a value in a script is a JSON value (a text becomes a string in
-  quotes, a number stays as it was), with `<`, `>` and `&` as `\u003c`...; inside a JavaScript or CSS string, their own
-  escapes instead of HTML's, which a script never decodes; in an attribute without quotes, its spaces, `=` and `` ` ``
-  escaped, an empty value written `""`; a CSS value that is not a plain one, an attribute's name that would be `on...`,
-  `style` or a URL's, a tag's name that is not digits, become `zCesiaz`. A template never stops on a value: only the
-  value is refused (in a script, a value that JSON can't hold, NaN or a function, is `null`, and the bytes of a text
-  that aren't UTF-8 are `\ufffd`, as Go's `encoding/json` writes them). A `{{...}}` whose name holds a byte of HTML's markup (`` <>"'`&={} `` or a control character) is no slot.
+  compares every place with the old code). What changes was a hole: a URL whose scheme is not `http`, `https`, `mailto`,
+  `tel` or none (`javascript:` in any case, with a tab, a line end or leading spaces, `data:`, `vbscript:`) becomes
+  `about:invalid#zCesiaz`, also when the template's own text around the value completes the scheme (`href="java{{x}}"`,
+  `href="{{proto}}://..."`, which Go lets through), and in a CSS string that is a URL (that of an `@import`, in an
+  `image-set()` or `image()`); a value in a URL's query or fragment is percent-encoded (`tea & cake` gives
+  `tea%20%26%20cake`); a value in a script is a JSON value (a text becomes a string in quotes, a number stays as it
+  was), with `<`, `>` and `&` as `\u003c`...; inside a JavaScript or CSS string, their own escapes instead of HTML's,
+  which a script never decodes; in an attribute without quotes, its spaces, `=` and `` ` `` escaped, an empty value
+  written `""`; a CSS value that is not a plain one, an attribute's name that would be `on...`, `style` or a URL's, a
+  tag's name that is not digits, become `zCesiaz`. A template never stops on a value: only the value is refused (in a
+  script, a value that JSON can't hold, NaN or a function, is `null`, and the bytes of a text that aren't UTF-8 are
+  `\ufffd`, as Go's `encoding/json` writes them). A `{{...}}` whose name holds a byte of HTML's markup (`` <>"'`&={} ``
+  or a control character) is no slot.
 - What it costs: the page of 20 rows of `bench/template.ce` takes 15.1 µs instead of 169.0 (-91 %, n=11, load 2.0 to
   2.5), as a source's pieces are kept from its second use; a row's source at its first use 2.7 µs instead of 7.7, a
   page of 4 KB 16.6 µs instead of 21.4. Once in a process, the first template loads the plugin `cesia_template.cmxs`:
-  554,000 instructions, 0.2 to 0.45 ms (a program that renders one template, two series of n=21). A program that uses `std/http`
-  without a template loads none of it: its start and its memory as before.
+  433,000 to 528,000 instructions, 0.21 to 0.31 ms (a program that renders one template, n=21), of which its `dlopen`
+  about 0.11 ms. A program that uses `std/http` without a template loads none of it: its start and its memory as before.
 - The book: [Escaping](docs/book/http.md#escaping), with what each place does, the attacks it is tested against (OWASP's
   XSS Filter Evasion Cheat Sheet, Go's `escape_test.go`), and Go and Jinja2 beside it.
 
