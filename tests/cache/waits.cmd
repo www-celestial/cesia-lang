@@ -193,3 +193,7 @@ under() {
 under records
 under unlinked
 under replaced
+# A plugin that reads the cells of a package of std/ by its name, as std/sql's servers read std/date's Date, loads it
+# first when it waits: the same output with the entries there.
+printf 'use std/sql\nuse std/io\nio.Print(sql.Open("postgres://u:p@127.0.0.1:1/db"))\n' > "$p/sql.ce"
+for run in first again; do (cd "$p" && cesia run $no_spec --allow net sql.ce 2>&1; echo "$run: exit $?"); done

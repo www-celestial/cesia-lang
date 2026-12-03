@@ -106,4 +106,8 @@ unlinked: the same output
 unlinked: the next run, the same output
 replaced: the same output
 replaced: the next run, the same output
+Ok({Pool: <server pool 1>, Wait: 5, Tx: false})
+first: exit 0
+Ok({Pool: <server pool 1>, Wait: 5, Tx: false})
+again: exit 0
 exit 0
