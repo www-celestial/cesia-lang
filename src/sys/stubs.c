@@ -1,12 +1,15 @@
 /* What OCaml's unix library doesn't offer: the epoll system calls, loading C libraries, the size of the RAM, the memory a
    process holds and the space of a file system, and a command started in a process group of its own, and closing
-   every descriptor from one on. */
+   every descriptor from one on; the units of the program from the globals map of the link. */
 #include <caml/alloc.h>
 #include <caml/bigarray.h>
+#include <caml/fail.h>
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
 #include <caml/signals.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 _Static_assert(sizeof(void *) == 8, "Cesia needs 64 bits.");
 
@@ -69,6 +72,91 @@ value cesia_ram(value unit) {
   long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGE_SIZE);
   return Val_long(pages > 0 && size > 0 ? (intnat) pages * size : 0);
 #endif
+}
+
+/* The units of the program, as Plugin checks a plugin against them: the globals map of the link, a list that OCaml 5.5
+   marshals into the binary, of each unit's name, digests of its interface and of its implementation, and symbols, read
+   where it lies, without the symbols: caml_natdynlink_getmap unmarshals it whole, about 230,000 instructions. Only the
+   codes of intext.h that such a list holds are read, each object's place kept for the strings shared later; any other
+   layout raises Not_found, and Plugin unmarshals it. */
+extern char caml_globals_map[];
+
+typedef struct { const unsigned char *p, *end, **obj; uintnat count, size; } globals;
+
+static int next_byte(globals *g) { return g->p < g->end ? *g->p++ : -1; }
+
+/* A new object at [at], a block or a string, numbered as unmarshalling numbers it. */
+static int object_at(globals *g, const unsigned char *at) {
+  if (g->count >= g->size) return 0;
+  g->obj[g->count++] = at;
+  return 1;
+}
+
+static int block_of(globals *g, int size) {
+  const unsigned char *at = g->p;
+  return next_byte(g) == 0x80 + (size << 4) && object_at(g, at);
+}
+
+/* A string, new or shared: its bytes and their length. */
+static int string_of(globals *g, const unsigned char **s, uintnat *len) {
+  const unsigned char *at = g->p;
+  int c = next_byte(g), shared = c == 0x04 || c == 0x05;
+  if (shared) {
+    uintnat d = (uintnat) next_byte(g);
+    if (c == 0x05) d = d << 8 | (uintnat) next_byte(g);
+    if (d == 0 || d > g->count) return 0;
+    at = g->obj[g->count - d];
+    c = *at;
+  } else if (!object_at(g, at)) return 0;
+  if (c >= 0x20 && c < 0x40) *len = c & 31, *s = at + 1;
+  else if (c == 0x09 && at + 1 < g->end) *len = at[1], *s = at + 2;
+  else return 0;
+  if (*s + *len > g->end) return 0;
+  if (!shared) g->p = *s + *len;
+  return 1;
+}
+
+/* None, or Some of a digest. */
+static int digest_of(globals *g, value *v) {
+  const unsigned char *s;
+  uintnat len;
+  if (g->p < g->end && *g->p == 0x40) return g->p++, *v = Val_none, 1;
+  if (!block_of(g, 1) || !string_of(g, &s, &len)) return 0;
+  *v = caml_alloc_some(caml_alloc_initialized_string(len, (const char *) s));
+  return 1;
+}
+
+value cesia_program_units(value unit) {
+  CAMLparam0();
+  CAMLlocal5(list, name, intf, impl, record);
+  const unsigned char *m = (const unsigned char *) caml_globals_map;
+  uintnat length = (uintnat) m[4] << 24 | (uintnat) m[5] << 16 | (uintnat) m[6] << 8 | m[7];
+  uintnat count = (uintnat) m[8] << 24 | (uintnat) m[9] << 16 | (uintnat) m[10] << 8 | m[11];
+  globals g = { m + 20, m + 20 + length, NULL, 0, count };
+  int ok = m[0] == 0x84 && m[1] == 0x95 && m[2] == 0xA6 && m[3] == 0xBE;
+  if (ok) ok = (g.obj = malloc(count * sizeof *g.obj + 1)) != NULL;
+  list = Val_emptylist;
+  while (ok && g.p < g.end && *g.p != 0x40) {
+    const unsigned char *s;
+    uintnat len;
+    ok = block_of(&g, 2) && block_of(&g, 4) && string_of(&g, &s, &len);
+    if (!ok) break;
+    name = caml_alloc_initialized_string(len, (const char *) s);
+    ok = digest_of(&g, &intf);
+    if (ok) ok = digest_of(&g, &impl);
+    /* Its symbols, skipped. */
+    while (ok && g.p < g.end && *g.p != 0x40) ok = block_of(&g, 2) && string_of(&g, &s, &len);
+    if (!ok || next_byte(&g) != 0x40) { ok = 0; break; }
+    record = caml_alloc_small(4, 0);
+    Field(record, 0) = name, Field(record, 1) = intf, Field(record, 2) = impl, Field(record, 3) = Val_emptylist;
+    value cell = caml_alloc_small(2, Tag_cons);
+    Field(cell, 0) = record, Field(cell, 1) = list;
+    list = cell;
+  }
+  ok = ok && next_byte(&g) == 0x40 && g.p == g.end;
+  free(g.obj);
+  if (!ok) caml_raise_not_found();
+  CAMLreturn(list);
 }
 
 /* The memory of this process that is in RAM now (its resident set) in bytes, or 0 if it can't be known. */

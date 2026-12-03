@@ -56,3 +56,9 @@
  (name image_test)
  (modules image_test)
  (libraries cesia_image unix))
+
+; The units of the program read where the link left them, as OCaml unmarshals them: tests/plugin_test.ml.
+(test
+ (name plugin_test)
+ (modules plugin_test)
+ (libraries cesia_sys))

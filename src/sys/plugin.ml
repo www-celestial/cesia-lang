@@ -19,6 +19,7 @@ external ndl_open : string -> bool -> handle * header = "caml_natdynlink_open"
 external ndl_register : handle -> string array -> unit = "caml_natdynlink_register"
 external ndl_run : handle -> string -> unit = "caml_natdynlink_run"
 external ndl_getmap : unit -> global list = "caml_natdynlink_getmap"
+external program_units : unit -> global list = "cesia_program_units"
 
 (* Config.cmxs_magic_number of OCaml 5.5: another OCaml writes other headers, which this reading would get wrong. *)
 let magic = "Caml1999D037"
@@ -34,8 +35,10 @@ let frozen name = name = "Cesia_v1" || String.starts_with ~prefix:"Cesia_v1_" na
    program's own, else the plugin is from another build. [strict], for the engine of a native package: none of its units
    is named as Cesia's, it sees no interface of Cesia's but the frozen ones, and every implementation it calls is there. *)
 let consistent ~strict units =
-  let program = Hashtbl.create 1024 in
-  List.iter (fun g -> Hashtbl.replace program g.gname g) (ndl_getmap ());
+  let program = Hashtbl.create 256 in
+  (* Read where the link left them (stubs.c), or unmarshalled whole from a map of another layout. *)
+  let map = match program_units () with l -> List.rev l | exception Not_found -> ndl_getmap () in
+  List.iter (fun g -> Hashtbl.replace program g.gname g) map;
   Hashtbl.iter (fun name (g, _) -> Hashtbl.replace program name g) loaded;
   let ours = Hashtbl.create 16 in
   List.iter (fun u -> Hashtbl.replace ours u.name u.crc) units;
