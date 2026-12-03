@@ -14,7 +14,7 @@ let variable = "CESIA_WORKER"
 
 type worker = {
   pid : int;
-  slot : int;  (* its word in the counts of the connections, which it writes: see Net.accept *)
+  slot : int;  (* its word in the counts of the connections (Net.fair) and its column of the shared memory *)
   generation : int;
   started : float;
   mutable ready : bool;
@@ -63,8 +63,7 @@ let private_dir () =
 let supervise ~count ~argv ~listener ~host ~port : 'a =
   let dir = private_dir () in
   let path = Filename.concat dir "control" in
-  (* the counts of the connections that the workers hold, a slot each, -1 when free, twice their number for a reload;
-     the slot is also a worker's column of the memory that they may share (the plugin cesia_shared.cmxs) *)
+  (* the counts of the connections the workers hold, a slot each, -1 when free, twice their number for a reload *)
   let slots = 2 * count and files = List.map (Filename.concat dir) [ "connections"; "shared" ] in
   let fd = Unix.openfile (List.hd files) [ Unix.O_RDWR; Unix.O_CREAT; Unix.O_EXCL; Unix.O_CLOEXEC ] 0o600 in
   let counts = Bigarray.array1_of_genarray (Unix.map_file fd Bigarray.Int Bigarray.C_layout true [| slots |]) in
@@ -87,7 +86,7 @@ let supervise ~count ~argv ~listener ~host ~port : 'a =
   let signal_all s = Hashtbl.iter (fun pid _ -> try Unix.kill pid s with Unix.Unix_error _ -> ()) workers in
   let in_generation g = Hashtbl.fold (fun _ w acc -> if w.generation = g then w :: acc else acc) workers [] in
   let start generation =
-    (* a slot that no worker holds, a stopping one included: a column has one writer; none past them, as can't be *)
+    (* a slot no worker holds, a stopping one included, as a column has one writer; none past them, as can't be *)
     let rec free k = if k = slots then -1 else if Hashtbl.fold (fun _ w used -> used || w.slot = k) workers false then free (k + 1) else k in
     let slot = free 0 in
     if slot >= 0 then counts.{slot} <- 0;

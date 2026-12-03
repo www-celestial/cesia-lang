@@ -2,8 +2,7 @@ open Cesia
 open Types
 
 (* The listener that a worker of cesia run --workers takes from its supervisor, as its standard input: the host and port
-   that its program listens on, the path of the supervisor's socket, and the worker's slot of [slots] in the counts of the
-   connections that the workers hold, which the supervisor made (see Workers). *)
+   its program listens on, the path of the supervisor's socket, and its slot of [slots] in the counts (see Workers). *)
 type inherited = { listener : Unix.file_descr; at : string * int; path : string; mutable taken : bool; slot : int; slots : int }
 
 (* The tables of the sockets, hashed as numbers: OCaml's generic hash and compare cost every read and write a C call. *)
@@ -50,12 +49,10 @@ let taken_over () =
 let create poll =
   { poll; sockets = Ids.create 64; deadlines = Ids.create 64; held = Ids.create 64; held_total = 0; told = Ids.create 8;
     buffer = Bytes.create chunk_size; stopping = false; serving = false;
-    handlers = false; windows = 0; unheard = false; own = Ids.create 8; inherited = taken_over (); supervisor = None; stops = None;
-    counts = None }
+    handlers = false; windows = 0; unheard = false; own = Ids.create 8; inherited = taken_over (); supervisor = None; stops = None; counts = None }
 
 let supervise_with n f = n.supervisor <- Some f
 
-let worker n = n.inherited <> None
 let worker_slot n = Option.map (fun i -> Filename.dirname i.path, i.slot, i.slots) n.inherited
 
 let stopping n = n.stopping
@@ -249,8 +246,7 @@ let listen n ctx (a : Types.t array) =
     let i = Option.get n.inherited in
     i.taken <- true;
     install_handlers n;
-    (* told ready while a connection waits, to each worker: one that holds more than the others lets them take it *)
-    let socket = opened ~level:true i.listener in
+    let socket = opened ~level:true i.listener in  (* told ready while a connection waits: see [fair] *)
     if i.slot >= 0 then
       (match Unix.openfile (Filename.concat (Filename.dirname i.path) "connections") [ Unix.O_RDWR; Unix.O_CLOEXEC ] 0 with
        | fd -> n.counts <- Some (Bigarray.array1_of_genarray (Unix.map_file fd Bigarray.Int Bigarray.C_layout true [| i.slots |]), i.slot); Unix.close fd
@@ -280,17 +276,14 @@ let listen n ctx (a : Types.t array) =
       opened fd
     | exception Unix.Unix_error (e, _, _) -> Fs.failed ctx "listen on" target e
 
-(* A worker takes a connection only while it holds at most two more sockets than the least of the others (their counts,
-   -1 for a slot free), or the one that woke first would take, and keep, every connection of a burst. Past that, it
-   stops watching the listener for half a millisecond, four times at most, so that it never holds a connection back. *)
+(* A worker takes a connection only while it holds at most two more than the least of the others (-1: a slot free), or the
+   first awake would keep a burst's every one; past that, it stops watching the listener 0.5 ms, four times at most. *)
 let fair n mine =
-  match n.counts with
-  | None -> true
-  | Some (c, k) ->
+  match n.counts with None -> true | Some (c, k) ->
     c.{k} <- mine;
     let least = ref max_int in
     for j = 0 to Bigarray.Array1.dim c - 1 do if j <> k && c.{j} >= 0 && c.{j} < !least then least := c.{j} done;
-    !least = max_int || mine <= !least + 2
+    mine - 2 <= !least
 
 let accept n ctx (a : Types.t array) =
   with_socket n ctx "Accept" a.(0) (fun fd ->

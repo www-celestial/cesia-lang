@@ -420,13 +420,11 @@ let channel ctx (a : Types.t array) =
       task = Some (Chan { items = Queue.create (); size; receivers = []; senders = Queue.create (); closed = false }) }
 
 (* The tables: what the fibers share without a message. Every fiber runs on the main domain, and a native runs to its end
-   before another fiber does: none sees a table half written, without a lock. A worker keeps its own values of a table
-   that the workers of a server share, but none outlives a Forget or an Empty that any of them made. *)
+   before another fiber does: none sees a table half written, without a lock. A shared one's Forget and Empty reach all. *)
 let table_arg ctx name (v : Types.t) =
   match v with
   | Handle { kind = "table"; task = Some (Cache ({ link = Some l; _ } as c)); _ } ->
-    l.sync (Hashtbl.remove c.held) (fun () -> Hashtbl.reset c.held; c.sweep <- min c.most 1024; c.epoch <- l.emptied ());
-    c
+    l.sync (Hashtbl.remove c.held) (fun () -> Hashtbl.reset c.held; c.sweep <- min c.most 1024; c.epoch <- l.emptied ()); c
   | Handle { kind = "table"; task = Some (Cache c); _ } -> c
   | v -> Runtime.fail ctx Type (Messages.need_fiber "table" name (Value.describe v))
 
@@ -457,22 +455,21 @@ let put c key v due =
   | Some e -> e.kept <- v; e.due <- due; e.written <- c.seq
   | None -> make_room c; Hashtbl.add c.held key { kept = v; due; written = c.seq }
 
-(* The name a table or a ring is shared by, given to [f] (Runtime.shared_table, shared_ring): [None] when it isn't. *)
+let shared_table = ref (fun (_ : string) (_ : int) -> (None : link option))
+let shared_ring = ref (fun (_ : string) (_ : int) -> (None : ring option))
+
+(* The share of a table or a ring by the name given (shared_table, shared_ring), or [None]: the process's own. *)
 let shared_arg ctx name (a : Types.t array) f =
   match if Array.length a > 1 then a.(1) else Undef with
-  | Undef | Missing -> None
-  | Text shared -> f shared
-  | v -> Runtime.fail ctx Type (Messages.need_text name (Value.describe v))
+  | Undef | Missing -> None | Text shared -> f shared | v -> Runtime.fail ctx Type (Messages.need_text name (Value.describe v))
 
-(* fiber.Table(most, shared = name): the process's own, or in a worker of cesia run --workers the server's by that name. *)
 let table ctx (a : Types.t array) =
   let most = match a.(0) with Int n when n >= 1 -> n | v -> Runtime.fail ctx Type (Messages.table_most (Value.describe v)) in
-  let link = shared_arg ctx "Table" a (fun name -> !Runtime.shared_table name most) in
+  let link = shared_arg ctx "Table" a (fun name -> !shared_table name most) in
   let s = ctx.w.sched and room = min most 1024 and epoch = Option.fold ~none:0 ~some:(fun l -> l.emptied ()) link in
   s.next_id <- s.next_id + 1;
-  Handle
-    { kind = "table"; id = s.next_id - 1;
-      task = Some (Cache { most; held = Hashtbl.create ~random:true room; epoch; seq = 0; now = neg_infinity; sweep = room; link }) }
+  Handle { kind = "table"; id = s.next_id - 1;
+           task = Some (Cache { most; held = Hashtbl.create ~random:true room; epoch; seq = 0; now = neg_infinity; sweep = room; link }) }
 
 let recall ctx (a : Types.t array) =
   let key = Native.text_arg ctx "Recall" a.(0) and now = time_arg ctx "Recall" a.(1) and c = table_arg ctx "Recall" a.(2) in
@@ -494,7 +491,6 @@ let remember ctx (a : Types.t array) =
 let ring_arg ctx name (v : Types.t) =
   match v with Handle { kind = "ring"; task = Some (Ring r); _ } -> r | v -> Runtime.fail ctx Type (Messages.need_fiber "ring" name (Value.describe v))
 
-(* fiber.Ring(size, shared = name): a ring of the process, or the one every worker of a server shares by that name. *)
 let ring ctx (a : Types.t array) =
   let size = match a.(0) with Int n when n >= 1 && n <= 1_000_000 -> n | v -> Runtime.fail ctx Type (Messages.ring_size (Value.describe v)) in
   let own () =
@@ -502,19 +498,11 @@ let ring ctx (a : Types.t array) =
     { push = (fun _ v -> items.(!pushed mod size) <- Value.share v; incr pushed; !pushed);
       since = (fun _ after -> let first = max (max after 0) (!pushed - size) in
                 !pushed, Array.init (!pushed - first) (fun k -> Value.share items.((first + k) mod size))) } in
-  let r = match shared_arg ctx "Ring" a (fun name -> !Runtime.shared_ring name size) with Some r -> r | None -> own () in
-  let s = ctx.w.sched in
+  let r = match shared_arg ctx "Ring" a (fun name -> !shared_ring name size) with Some r -> r | None -> own () and s = ctx.w.sched in
   s.next_id <- s.next_id + 1;
   Handle { kind = "ring"; id = s.next_id - 1; task = Some (Ring r) }
 
-let push ctx (a : Types.t array) = Int ((ring_arg ctx "Push" a.(1)).push ctx a.(0))
-
 let since_keys = Trie.names [| "Seq"; "Items" |]
-
-let since ctx (a : Types.t array) =
-  let after = match a.(0) with Int n -> n | v -> Runtime.fail ctx Type (Messages.need_count "Since" (Value.describe v)) in
-  let seq, items = (ring_arg ctx "Since" a.(1)).since ctx after in
-  Trie.record since_keys [| Int seq; Arrays.list items |]
 
 let admit_keys = Trie.names [| "Ok"; "Retry"; "Key" |]
 let rate_names = Array.map (fun n -> Trie.hash (Text n), Types.Text n) [| "Per"; "Period"; "Burst" |]
@@ -536,10 +524,7 @@ let admit ctx (a : Types.t array) =
   in
   let texts = Array.map (Native.text_arg ctx "Admit") keys and gaps = Array.map (fun r -> field r 1 /. field r 0) rates in
   let tolerances = Array.mapi (fun k r -> gaps.(k) *. (field r 2 -. 1.)) rates in
-  let refused, late =
-    match c.link with
-    | Some l -> l.admit texts gaps tolerances now
-    | None ->
+  let refused, late = match c.link with Some l -> l.admit texts gaps tolerances now | None ->
       let refused = ref (-1) and late = ref 0. in
       let found = Array.map (Hashtbl.find_opt c.held) texts and times = Array.make (Array.length keys) 0. in
       Array.iteri (fun k e ->
@@ -575,10 +560,11 @@ let natives =
         Hashtbl.remove c.held key; Option.iter (fun l -> l.forget key) c.link; Missing);
     "Empty", Native.nat ~params:[| "table" |] "Empty" 1 1 (fun ctx a ->
         let c = table_arg ctx "Empty" a.(0) in
-        Hashtbl.reset c.held; c.sweep <- min c.most 1024;
-        (match c.link with Some l -> l.empty (); c.epoch <- l.emptied () | None -> c.epoch <- c.epoch + 1); Missing);
+        Hashtbl.reset c.held; c.sweep <- min c.most 1024; c.epoch <- (match c.link with Some l -> l.empty (); l.emptied () | None -> c.epoch + 1); Missing);
     "Epoch", Native.nat ~params:[| "table" |] "Epoch" 1 1 (fun ctx a -> Int (table_arg ctx "Epoch" a.(0)).epoch);
     "Admit", Native.nat ~params:[| "keys"; "rates"; "now"; "table" |] "Admit" 4 4 admit;
     "Ring", Native.nat ~params:[| "size"; "shared" |] "Ring" 1 2 ring;
-    "Push", Native.nat ~params:[| "value"; "ring" |] "Push" 2 2 push;
-    "Since", Native.nat ~params:[| "after"; "ring" |] "Since" 2 2 since ]
+    "Push", Native.nat ~params:[| "value"; "ring" |] "Push" 2 2 (fun ctx a -> Int ((ring_arg ctx "Push" a.(1)).push ctx a.(0)));
+    "Since", Native.nat ~params:[| "after"; "ring" |] "Since" 2 2 (fun ctx a ->
+        let after = match a.(0) with Int n -> n | v -> Runtime.fail ctx Type (Messages.need_count "Since" (Value.describe v)) in
+        let seq, items = (ring_arg ctx "Since" a.(1)).since ctx after in Trie.record since_keys [| Int seq; Arrays.list items |]) ]

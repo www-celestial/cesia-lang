@@ -68,16 +68,14 @@ and task = Job of job | Chan of chan | Cache of cache | Ring of ring
     a new key first drops those whose time passed; [link]: its share, when the workers of a server share it by name. *)
 and cache = { most : int; held : (string, entry) Hashtbl.t; mutable epoch : int; mutable seq : int; mutable now : float; mutable sweep : int; link : link option }
 
-(** A table that the workers of a server share (the plugin src/shared): [admit keys gaps tolerances now], GCRA over all
-    their requests, gives the key that refused, -1 if none, and how late; [sync] applies the keys forgotten and the times
-    the table was emptied ([emptied], its epoch) by any of them, given what forgets a key and what empties. *)
+(** A table the workers of a server share (src/shared): [admit keys gaps tolerances now], GCRA over all their requests,
+    gives the key refused (-1: none) and how late; [sync forget empty] applies the Forget and Empty of all; [emptied]. *)
 and link = { admit : string array -> float array -> float array -> float -> int * float; forget : string -> unit; empty : unit -> unit;
   emptied : unit -> int; sync : (string -> unit) -> (unit -> unit) -> unit }
 
 and entry = { mutable kept : t; mutable due : float; mutable written : int }
 
-(** A ring of std/fiber, the last values pushed: [push] keeps one and gives its number, from 1; [since n], the number of
-    the last and those after n still kept. The process's own, or one that the workers of a server share by name. *)
+(** A ring of std/fiber, own or shared: [push] keeps a value, gives its number from 1; [since n], the last's, those after n. *)
 and ring = { push : ctx -> t -> int; since : ctx -> int -> int * t array }
 
 (** A task: its [result] once it ended, the fibers that wait for it, and its fiber while it runs. A task that ended

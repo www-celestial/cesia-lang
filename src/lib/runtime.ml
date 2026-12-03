@@ -406,9 +406,6 @@ let real_path = ref (fun (p : string) -> Some p)
    a native cost 0.6 to 1.8 ns a call, a twentieth of sys.Now's: what catches a panic catches it instead, for nothing. *)
 let stray = ref (function Sys_error m -> Some m | _ -> None)
 
-let shared_table = ref (fun (_ : string) (_ : int) -> (None : link option))
-let shared_ring = ref (fun (_ : string) (_ : int) -> (None : ring option))
-
 let stray_panic ctx e =
   Option.map (fun why -> Value.Kerr { kind = Io; text = (Messages.stray why).text; hint = None; at = ctx.site }) (!stray e)
 

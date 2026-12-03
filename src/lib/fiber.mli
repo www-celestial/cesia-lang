@@ -12,6 +12,11 @@ val yield : ctx -> unit
 (** The next value of a channel, waiting for it, or None once it is closed and empty: [world.next_in]. *)
 val next_in : ctx -> t -> t option
 
+(** The table (by its name and most keys) and the ring (name, size) that the workers of cesia run --workers share: set in
+    a worker by the system, [None] elsewhere, where they are the process's own. *)
+val shared_table : (string -> int -> link option) ref
+val shared_ring : (string -> int -> ring option) ref
+
 (** The natives of std/fiber: [Spawn], [Wait], [Cancel] and the channels: [Channel], [Send], [Receive], [Select], [Close]. *)
 val natives : (string * t) list
 

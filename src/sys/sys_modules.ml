@@ -173,18 +173,13 @@ let register ?(max_sleep = infinity) ?tick ?(watching = false) ?reset ?workers w
   Option.iter (fun (period, f) -> Poll.set_tick poll period f) tick;
   let net = Net.create poll in
   Proc.on_start := (fun () -> Net.follow net);
-  if Net.worker net then w.sink <- Workers.write_lines;
-  (* a worker's shared tables, rings and metrics: the plugin cesia_shared.cmxs, loaded at the first of them; a table or a
-     ring that can't be shared is a panic, never a table of this worker alone, whose limits the others wouldn't count *)
-  let mapped = lazy (match Net.worker_slot net with
-      | Some (dir, column, columns) -> Result.bind (!shared_loader ()) (fun () -> Option.to_result ~none:"no memory" (!shared (Filename.concat dir "shared") ~column ~columns))
-      | None -> Error "") in
-  let share f name n =
-    match Result.bind (Lazy.force mapped) (fun s -> Option.to_result ~none:"their memory is full" (f s name n)) with
-    | Ok l -> Some l
-    | Error why -> raise (Sys_error (Messages.no_shared name why).text) in
-  if Net.worker net then (Runtime.shared_table := share (fun s -> s.table); Runtime.shared_ring := share (fun s -> s.ring));
-  let shared_metrics = lazy (Result.fold ~ok:(fun s -> s.cells) ~error:(fun _ -> None) (Lazy.force mapped)) in
+  (* a worker's shared tables, rings and metrics: the plugin cesia_shared.cmxs, loaded at the first; a table or a ring
+     that can't be shared is a panic, never this worker's alone, whose limits the others wouldn't count *)
+  let mapped = lazy (match Net.worker_slot net with None -> Error "" | Some (dir, column, columns) ->
+      Result.bind (!shared_loader ()) (fun () -> Option.to_result ~none:"no memory" (!shared (Filename.concat dir "shared") ~column ~columns))) in
+  let share f name n = match Result.bind (Lazy.force mapped) (fun s -> Option.to_result ~none:"their memory is full" (f s name n)) with
+    | Ok l -> Some l | Error why -> raise (Sys_error (Messages.no_shared name why).text) in
+  if Net.worker_slot net <> None then (w.sink <- Workers.write_lines; Fiber.shared_table := share (fun s -> s.table); Fiber.shared_ring := share (fun s -> s.ring));
   Option.iter
     (fun (count, argv) ->
        Net.supervise_with net (fun listener host port -> Workers.supervise ~count ~argv ~listener ~host ~port))
@@ -215,6 +210,6 @@ let register ?(max_sleep = infinity) ?tick ?(watching = false) ?reset ?workers w
   Linalg.install ();
   w.debug.test <- debug_test;
   w.native_modules <-
-    ("debug", Term.natives ~editor:debug_editor input @ debug_natives) :: ("cells", cells_natives) :: ("sys", sys) :: ("net", Net.natives net) :: ("log", Observe.log_natives) :: ("metrics", Observe.natives ~shared:shared_metrics ()) :: ("otel", Observe.otel_natives) :: ("http", Net.http_natives net) :: ("quic", Net.quic_natives net) :: ("http3", [ "huffman", Native.nat "huffman" 3 3 Net.huffman ]) :: ("crypto", Crypto.natives) :: ("websocket", Websocket.natives) :: ("c", C.natives (C.create ())) :: ("sqlite3", sqlite_natives) :: ("vips", image_natives poll) :: ("lapack", Linalg.natives)
+    ("debug", Term.natives ~editor:debug_editor input @ debug_natives) :: ("cells", cells_natives) :: ("sys", sys) :: ("net", Net.natives net) :: ("log", Observe.log_natives) :: ("metrics", Observe.natives ~shared:(lazy (Result.fold ~ok:(fun s -> s.cells) ~error:(fun _ -> None) (Lazy.force mapped))) ()) :: ("otel", Observe.otel_natives) :: ("http", Net.http_natives net) :: ("quic", Net.quic_natives net) :: ("http3", [ "huffman", Native.nat "huffman" 3 3 Net.huffman ]) :: ("crypto", Crypto.natives) :: ("websocket", Websocket.natives) :: ("c", C.natives (C.create ())) :: ("sqlite3", sqlite_natives) :: ("vips", image_natives poll) :: ("lapack", Linalg.natives)
     :: ("date", [ "localClock", Native.nat "localClock" 1 1 local_clock ]) :: ("cpp", cpp_natives) :: w.native_modules;
   fun () -> Net.stopping net
