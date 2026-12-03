@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0
+## 1.3.0 (2026-12-03)
 
 ### Images
 
@@ -500,6 +500,25 @@
   And Cemacs at work, in pictures it takes of itself: cells, a table and its graph, sliders, inputs, the debugger and
   the documentation from `cesia lsp`. The French pages show the same ones, the diagrams and pictures with their words
   in French. An image of a page is never wider than the page, on a phone too.
+- `cesia pkg add`, `install` and `update` say what is wrong when a dependency isn't there, and what is, in place of
+  git's own text in the language of the machine: `github.com/www-celestial/ceti has no tag v0.1.0; its tags: (none).`,
+  `... has no tag v0.1.1; its tags: v0.0.9, v0.1.0, v0.2.0, v0.3.0, v0.4.0 and 1 more.` (the five nearest),
+  `... has no tag 0.1.1, but it has v0.1.1: write that.`, `... can't be read: there is no such repository, it is
+  private, or the network is down.`, `... has no commit ...`, and `... v1.0.0 has no package "src/nope": it has src/a,
+  src/b.`. Git never asks for a password: a private repository fails at once, where it waited for one.
+- A package with an engine, such as Cepheus's client, names where its releases keep their engines: `engines =
+  "https://github.com/OWNER/REPO/releases/download/{version}/"` in its `[native]` table, with their fingerprints in
+  `NAME-engines.txt` beside them, a line for each (`1-ocaml5.5.0-linux-x86_64 blake2:...`). `cesia pkg add` and
+  `install` fetch the engine of the Cesia that runs them (`cesia.Native()`, its OCaml and its system), check it against
+  its line, put it in `deps/OWNER/REPO/native/` and in the cache, and write the lines of every system in `cesia.lock`
+  (`engines = [...]`), so that a lock written on Linux installs on macOS and an engine that changed in a release is
+  refused. Over https only (a `file://` repository may keep its engines in `file://`). A release with no engine for this
+  Cesia installs the rest and says how to build one; an engine built here, put in `deps/`, is kept and locked as it is.
+  A tag or a project's name that would leave `native/` is refused. A package without `engines` and a lock without its
+  lines work as they did.
+- The archive of a release holds `lib/native/cesia_v1.cmi` and `cesia_v1.mli`, the interface an engine is compiled
+  against: a package builds its engines against a released Cesia (`CESIA_NATIVE=~/.cesia/lib/native`), without its
+  sources.
 - For those who work on Cesia: the tests added since 1.2.0 had made the change loop 4.8 s again; it takes 4.0 s, 4.4 s
   with two cores busy. Tests slow by nature run with `tools/test.sh --slow`, which `tools/check.sh` runs after the loop:
   nine of the JIT, whose loops are as long as the units and level 2 they check need, those of `install.sh` and `cesia
@@ -1045,7 +1064,7 @@
   the start of its domain nearly all of it); a slice at every join kept the heap as small, but ran a major cycle every
   13 calls, each marking all that lives. `tests/c/slow-memory` checks the memory after 100,000 calls.
 
-## 1.2.0
+## 1.2.0 (2026-11-20)
 
 Everything here is added, but for two exit codes of `cesia do` (Changed, just below): a program written for 1.1 runs
 as it did, and so does a project whose `std/` 1.1.0 installed, without `cesia pkg install`.
@@ -1302,7 +1321,7 @@ Measured on the same machine as the others, in the book's chapters on speed and 
   its first steps, as one hot by its runs is; the default mode, which lowers a loop only after steps, is unchanged.
 - The full list is in the commits since v1.1.0.
 
-## 1.1.0
+## 1.1.0 (2026-11-10)
 
 Everything here is added: a program written for 1.0 runs as it did.
 
@@ -1342,7 +1361,7 @@ Measured on the same machine as the others, in the book's chapter on speed:
 - The tests run on macOS's own tools; on a phone, the site's contents come first, above the text.
 - The full list is in the commits since v1.0.0.
 
-## 1.0.0
+## 1.0.0 (2026-11-07)
 
 Cesia is a small language for solving real problems directly: a script that cleans a CSV, a web server on a database, a
 program that drives other programs. It starts at once, it runs a program safely by default, and when something goes wrong

@@ -48,7 +48,8 @@ type native = { name : string; package : string; natives : string list }
 let wrong_at file line (m : Messages.t) =
   raise (Pos.Load_error { file = shown file; pos = Pos.make line 1; kind = "name"; text = m.text; hint = m.hint })
 
-(* [native] of a cesia.toml: the package whose files see the natives of the engine, and their names, all private. *)
+(* [native] of a cesia.toml: the package whose files see the natives of the engine, and their names, all private; engines,
+   where its releases keep their engines, is for cesia pkg alone. *)
 let read_native root file (tables : Toml.table list) project =
   let wrong line m = wrong_at file line m in
   match List.find_opt (fun (t : Toml.table) -> t.path = [ "native" ]) tables with
@@ -63,7 +64,8 @@ let read_native root file (tables : Toml.table list) project =
       | "natives", Texts names ->
         List.iter (fun n -> if Lexer.is_public n || not (Lexer.is_plain_name n) then wrong e.line (Messages.native_public n)) names;
         package, names
-      | ("package" | "natives"), _ -> wrong e.line Messages.native_table
+      | "engines", Text _ -> package, natives
+      | ("package" | "natives" | "engines"), _ -> wrong e.line Messages.native_table
       | key, _ -> wrong e.line (Messages.plain (Messages.project_field "[native]" key))
     in
     match List.fold_left read ("", []) t.entries, List.find_opt (fun (e : Toml.entry) -> e.key = "name") project with
@@ -160,8 +162,9 @@ let fingerprint src = "blake2:" ^ Digest.BLAKE256.to_hex (Digest.BLAKE256.string
 (* a file's, read by chunks as it is hashed: none of its bytes kept *)
 let fingerprint_file path = "blake2:" ^ Digest.BLAKE256.to_hex (Digest.BLAKE256.file path)
 
-(* The files of every table of a root's cesia.lock, read once: "std/csv/csv.ce blake2:...", the path from the root. A lock
-   that doesn't read holds nothing, so that each file says it isn't installed. *)
+(* The files of every table of a root's cesia.lock, read once: "std/csv/csv.ce blake2:...", the path from the root, and the
+   engines of a native package, one for each system, in the same form. A lock that doesn't read holds nothing, so that each
+   file says it isn't installed. *)
 let known_locks = Hashtbl.create 4
 
 let read_lock root =
@@ -176,7 +179,7 @@ let read_lock root =
           List.iter
             (fun (e : Toml.entry) ->
                match e.key, e.value with
-               | "files", Texts lines ->
+               | ("files" | "engines"), Texts lines ->
                  List.iter
                    (fun line ->
                       match String.rindex_opt line ' ' with

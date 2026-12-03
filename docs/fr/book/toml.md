@@ -35,12 +35,14 @@ packages du projet.
 [native]
 package = "cesia/echo"
 natives = ["reverse", "later"]
+engines = "https://github.com/someone/echo/releases/download/{version}/"
 ```
 
 | Clé | Ce qu'elle dit |
 |---|---|
 | `package` | le package dont les fichiers voient les fonctions natives, sous la forme d'un chemin depuis la racine |
 | `natives` | leurs noms, chacun un nom privé (qui commence par une minuscule) : le moteur `native/NAME-TAG.cmxs` doit enregistrer exactement ceux-là |
+| `engines` | où chaque release du package garde ses moteurs et leur liste, une adresse `https://` où `{version}` est le tag : `cesia pkg` va chercher le moteur du Cesia qui le lance ([Publier les moteurs](native.md#publier-les-moteurs)) |
 
 ## `[tasks.NAME]`
 

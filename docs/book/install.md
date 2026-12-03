@@ -33,7 +33,7 @@ A release holds every C library that Cesia's libraries need: nothing else is ins
 cesia version
 ```
 
-It prints the version, such as `cesia 1.2.0`. Later, `cesia upgrade` shows the notes of the newest release and asks before it
+It prints the version, such as `cesia 1.3.0`. Later, `cesia upgrade` shows the notes of the newest release and asks before it
 installs it; it checks the BLAKE2b fingerprint of what it downloads the same way, fetches over `https://` alone, and
 puts the new binary and its `lib/` in place so that a step that fails puts back the old ones.
 

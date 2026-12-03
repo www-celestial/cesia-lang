@@ -46,6 +46,14 @@ le message nomme les tags que le package possède :
 deps/someone/echo has no engine for 1-ocaml5.5.0-linux-x86_64 (it has 1-ocaml5.4.0-linux-x86_64): run cesia pkg install.
 ```
 
+`cesia pkg add` et `cesia pkg install` apportent le moteur avec le package quand le package dit où ses releases (ses
+versions publiées) gardent leurs moteurs ([Publier les moteurs](#publier-les-moteurs)) : celui dont le tag est celui de
+ce Cesia, vérifié contre le fingerprint que la release donne, et gardé dans `cesia.lock` avec les fingerprints des moteurs
+des autres systèmes, pour que le lock installe les mêmes moteurs partout. Un Cesia construit depuis ses sources a un OCaml
+à lui, dont aucune release n'a le moteur : `cesia pkg` installe le reste et le dit. Construisez le moteur comme le dit
+[Le construire](#le-construire), mettez-le dans `deps/OWNER/REPO/native/`, et lancez `cesia pkg install`, qui le verrouille
+tel qu'il est.
+
 Le moteur reste chargé jusqu'à la fin du processus. `cesia run --watch` le garde d'une exécution à la suivante, et le dit
 si son fichier a changé entre-temps.
 
@@ -152,8 +160,38 @@ Stdlib ni d'Unix, que contient le binaire de Cesia :
 ocamlfind ocamlopt -package unix -I CESIA_NATIVE -shared -o native/echo-$(cesia run tag.ce).cmxs engine/echo.ml
 ```
 
-où `tag.ce` affiche [cesia.Native]. L'OCaml doit être celui qui a construit ce Cesia : le tag dit lequel. Puis
-`cesia test` lance les tests du côté Cesia, sur le moteur qui vient d'être construit.
+où `tag.ce` affiche [cesia.Native]. L'OCaml doit être celui qui a construit ce Cesia : le tag dit lequel. Un Cesia
+d'une release, depuis 1.3.0, garde `cesia_v1.cmi` dans le `lib/native/` de son dossier, `~/.cesia/lib/native` : un moteur
+se construit contre lui sans les sources de Cesia. Puis `cesia test` lance les tests du côté Cesia, sur le moteur qui
+vient d'être construit.
+
+### Publier les moteurs
+
+Un programme prend le package avec `cesia pkg add`, et son moteur avec lui, quand chaque release du package contient ses
+moteurs et leur liste. `engines`, dans `[native]`, dit où : une adresse `https://` qui finit par `/`, où `{version}`
+devient le tag de la release, comme sont nommés les téléchargements d'une release sur GitHub :
+
+```toml
+[native]
+package = "cesia/echo"
+natives = ["echo4", "reverse", "later"]
+engines = "https://github.com/someone/echo/releases/download/{version}/"
+```
+
+Là, `echo-TAG.cmxs` pour chaque Cesia que sert la release, un par OCaml et par système des releases de Cesia, et
+`echo-engines.txt`, une ligne pour chacun : son tag, et son fingerprint, `blake2:` puis le BLAKE2b de 256 bits du fichier
+en hexadécimal, tel que l'affiche `b2sum -l 256` :
+
+```text
+1-ocaml5.5.0-linux-x86_64 blake2:4f0c…
+1-ocaml5.5.0-macos-arm64 blake2:9a1d…
+```
+
+`cesia pkg` refuse un moteur dont le fingerprint n'est pas celui de sa ligne, une liste qui n'en est pas une, un tag qui
+mettrait un fichier hors de `native/`, et une adresse sans chiffrement. Un workflow de la CI du package peut construire
+chaque moteur à chaque tag, contre le `lib/native/` d'un Cesia publié et avec l'OCaml que nomme son tag, puis publier les
+moteurs et leur liste : le
+[workflow de release](https://github.com/www-celestial/cepheus/blob/main/.github/workflows/release.yml) de Cepheus le fait.
 
 ## Les règles d'un moteur
 

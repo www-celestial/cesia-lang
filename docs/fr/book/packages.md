@@ -361,6 +361,11 @@ cesia pkg
   hexadécimaux, comme `cesia pkg add github.com/someone/geometry@3f9c…` l'écrit. Un commit ne bouge jamais, comme un tag
   le peut ; git va chercher ce seul commit. Deux projets qui demandent le même à un commit doivent demander le même
   commit : des commits ne viennent dans aucun ordre, il n'y a donc pas de plus haut à prendre.
+- Quand un dépôt, un tag, un commit ou un package n'est pas là, `cesia pkg` le dit, et dit ce qu'il y a :
+  `github.com/someone/geometry has no tag v1.3.0; its tags: v1.0.0, v1.1.0, v1.2.0.`, ou `... has no tag 1.2.0, but it
+  has v1.2.0: write that.`, ou `... v1.2.0 has no package "src/shape": it has src/shapes, src/units.`. git ne demande
+  jamais de mot de passe : un dépôt privé, ou absent, est une erreur tout de suite.
+- Un [package natif](native.md#en-utiliser-un) apporte aussi son moteur, celui de ce Cesia, depuis la release du package.
 - `cesia.lock`, le [lock file](glossary.md#lock-file), garde le commit de chaque tag et un fingerprint de chaque fichier.
   Le code dans `std/` et `deps/` est en lecture seule : Cesia vérifie chaque fichier la première fois qu'il le lit, et un
   changement fait à la main arrête donc le programme.

@@ -42,6 +42,13 @@ Cesia's OCaml is refused, with what to do; one that is missing names the tags it
 deps/someone/echo has no engine for 1-ocaml5.5.0-linux-x86_64 (it has 1-ocaml5.4.0-linux-x86_64): run cesia pkg install.
 ```
 
+`cesia pkg add` and `cesia pkg install` bring the engine with the package when the package says where its releases keep
+their engines ([Publishing the engines](#publishing-the-engines)): the one whose tag is this Cesia's, checked against the
+fingerprint that the release lists, and kept in `cesia.lock` with the fingerprints of the other systems' engines, so that
+the lock installs the same engines everywhere. A Cesia built from its sources has an OCaml of its own, whose engine no
+release holds: `cesia pkg` installs the rest and says so. Build the engine as [Building it](#building-it) says, put it in
+`deps/OWNER/REPO/native/`, and run `cesia pkg install`, which locks it as it is.
+
 The engine stays loaded until the process ends. `cesia run --watch` keeps it from one run to the next, and says so if its
 file changed meanwhile.
 
@@ -143,8 +150,37 @@ Unix, which Cesia's binary holds:
 ocamlfind ocamlopt -package unix -I CESIA_NATIVE -shared -o native/echo-$(cesia run tag.ce).cmxs engine/echo.ml
 ```
 
-where `tag.ce` prints [cesia.Native]. The OCaml must be the one that built that Cesia: the tag says which. Then
-`cesia test` runs the tests of the Cesia side, on the engine just built.
+where `tag.ce` prints [cesia.Native]. The OCaml must be the one that built that Cesia: the tag says which. A released
+Cesia, from 1.3.0, holds `cesia_v1.cmi` in the `lib/native/` of its folder, `~/.cesia/lib/native`: an engine builds
+against it without Cesia's sources. Then `cesia test` runs the tests of the Cesia side, on the engine just built.
+
+### Publishing the engines
+
+A program takes the package with `cesia pkg add`, and its engine with it, when each release of the package holds its
+engines and their list. `engines`, in `[native]`, says where: an `https://` address that ends with `/`, in which
+`{version}` becomes the tag of the release, as the downloads of a release on GitHub are named:
+
+```toml
+[native]
+package = "cesia/echo"
+natives = ["echo4", "reverse", "later"]
+engines = "https://github.com/someone/echo/releases/download/{version}/"
+```
+
+There, `echo-TAG.cmxs` for each Cesia that the release serves, one for each OCaml and system of Cesia's releases, and
+`echo-engines.txt`, a line for each: its tag, and its fingerprint, `blake2:` then the BLAKE2b of 256 bits of the file in
+hexadecimal, as `b2sum -l 256` prints it:
+
+```text
+1-ocaml5.5.0-linux-x86_64 blake2:4f0c…
+1-ocaml5.5.0-macos-arm64 blake2:9a1d…
+```
+
+`cesia pkg` refuses an engine whose fingerprint isn't the one of its line, a list that isn't one, a tag that would put a
+file outside `native/`, and an address without encryption. A workflow of the package's CI can build each engine at
+each tag, against the `lib/native/` of a released Cesia and with the OCaml that its tag names, then publish the engines
+and their list: Cepheus's
+[release workflow](https://github.com/www-celestial/cepheus/blob/main/.github/workflows/release.yml) does so.
 
 ## The rules of an engine
 

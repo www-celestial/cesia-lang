@@ -358,6 +358,11 @@ cesia pkg
   digits, as `cesia pkg add github.com/someone/geometry@3f9c…` writes it. A commit never moves, as a tag can; git
   fetches that commit alone. Two projects that ask for the same one at a commit must ask for the same commit: a commit
   comes in no order, so there is no highest one to take.
+- When a repository, a tag, a commit or a package isn't there, `cesia pkg` says so, and what there is:
+  `github.com/someone/geometry has no tag v1.3.0; its tags: v1.0.0, v1.1.0, v1.2.0.`, or `... has no tag 1.2.0, but it
+  has v1.2.0: write that.`, or `... v1.2.0 has no package "src/shape": it has src/shapes, src/units.`. git never asks
+  for a password: a repository that is private, or not there, is an error at once.
+- A [native package](native.md#using-one) brings its engine too, the one of this Cesia, from the package's release.
 - `cesia.lock`, the [lock file](glossary.md#lock-file), keeps the commit of each tag and a fingerprint of each file. The code in `std/` and `deps/` is read only: Cesia
   checks each file the first time it reads it, so a change by hand stops the program.
 - To change someone's package, fork it, then let `cesia pkg move` point the project at your fork.

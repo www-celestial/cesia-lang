@@ -9,6 +9,6 @@ deps/bob/units: HASH, src/meters.
 meters, first commit
 == a hash that no commit has
 units: HASH to HASH
-Can't fetch bob/units at HASH: ...
+file://TOP/repos/bob/units has no commit HASH: it is none of its commits, or its server doesn't give a commit by its hash.
 meters, first commit
 exit 0

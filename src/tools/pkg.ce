@@ -1,14 +1,17 @@
 (** cesia pkg: the packages of a project. std/ holds Cesia's libraries, deps/ the packages of other projects; both are read
     only, and cesia.lock keeps the fingerprint of each of their files, which the loader checks at each use.
     Run by the binary: cesia pkg [install | update | add | move | --check]. git fetches the other projects, once per tag, into
-    a cache, so that a second install needs no network. *)
+    a cache, so that a second install needs no network; the engine of a native package comes from the release its
+    [native] engines names, checked against the list of fingerprints beside it, and cached as well. *)
 use std/sys
 use std/cesia
 use std/dict
+use std/http
 use std/io
 use std/list
 use std/result
 use std/text
+use std/tls
 use std/value
 
 usage = "usage: cesia pkg [install | update [label] [--to tag] | add url@tag [package...] | move old new | --check]"
@@ -60,6 +63,14 @@ defn fileLines(files)
   list.Concat(list.Concat(["files = ["], ["  $(quoted("$(f.Path) $(f.Fingerprint)"))," for f in files]), ["]"])
 end
 
+defn engineLines(engines)
+  (** The engines of a native package in the lock, a line each, for every system its release has: then a blank line. *)
+  if value.Len(engines) == 0
+    return [""]
+  end
+  list.Concat(list.Concat(["engines = ["], ["  $(quoted("$(e.Path) $(e.Fingerprint)"))," for e in engines]), ["]", ""])
+end
+
 defn lockText(lock)
   (** The text of cesia.lock: the dependencies by label, then the libraries of Cesia. *)
   lines = ["# Written by cesia pkg, which the loader checks: run cesia pkg install to make std/ and deps/ match it.", ""]
@@ -70,7 +81,7 @@ defn lockText(lock)
       head = list.Append("take = $(texts(d.Take))", head)
     end
     head = list.Append("packages = $(texts(d.Packages))", head)
-    lines = list.Concat(list.Concat(lines, list.Concat(head, fileLines(d.Files))), [""])
+    lines = list.Concat(list.Concat(lines, list.Concat(head, fileLines(d.Files))), engineLines(d.Engines))
   end
   if not value.IsMissing(lock.Std)
     lines = list.Concat(list.Concat(lines, list.Concat(["[std]", "cesia = $(quoted(lock.Std.Cesia))"], fileLines(lock.Std.Files))), [""])
@@ -115,7 +126,8 @@ defn readLock()
       lock.Std = {Cesia: dict.GetOr("cesia", "", f), Files: files}
     else if value.Len(t.Path) == 2 and t.Path[1] == "deps"
       dep = {Label: t.Path[2], From: dict.GetOr("from", "", f), Version: dict.GetOr("version", "", f), Commit: dict.GetOr("commit", "", f),
-        Asked: dict.GetOr("asked", "", f), Take: dict.Get("take", f), Packages: dict.GetOr("packages", [], f), Files: files}
+        Asked: dict.GetOr("asked", "", f), Take: dict.Get("take", f), Packages: dict.GetOr("packages", [], f), Files: files,
+        Engines: list.Map(fileOf, dict.GetOr("engines", [], f))}
       lock.Deps = list.Append(dep, lock.Deps)
     end
   end
@@ -132,12 +144,17 @@ defn writeLock(lock)
   sys.Rename("$lockFile.new", lockFile)
 end
 
-defn stateOf(dir, files)
-  (** "as installed", "changed by hand" or "not installed": the files of a folder against what the lock says of them. *)
+defn stateOf(dir, files, engines)
+  (** "as installed", "changed by hand" or "not installed": the files of a folder against what the lock says of them. Of
+      the engines of a native package, the lock names one for each system; the folder holds this Cesia's, or none when its
+      release has none for it. *)
   onDisk = list.Sort(walk(dir))
-  if value.Len(onDisk) == 0
+  mine = list.Filter(e -> text.StartsWith("$dir/native/", e.Path) and text.EndsWith("-$(cesia.Native()).cmxs", e.Path), engines)
+  if value.Len(onDisk) == 0 or list.Any([not sys.Exists(e.Path) for e in mine])
     return "not installed"
   end
+  here = list.Filter(e -> sys.Exists(e.Path), engines)
+  files = list.Concat(files, here)
   same = value.Equal(onDisk, list.Sort(list.Map(it.Path, files)))
   for f in files
     read = sys.Read(f.Path)
@@ -329,6 +346,58 @@ defn git(args)
   result.Err(if value.Len(said) == 0 "git ended with $(r.Code)" else list.Last(said) end)
 end
 
+defn remote(args)
+  (** Runs git on a repository of the network, which never stops to ask for an account: a repository that isn't there, or
+      that is private, answers at once as one that can't be read. *)
+  git(list.Concat(["-c", "credential.interactive=false"], args))
+end
+
+defn tagsOf(from)
+  (** The tags of a repository, through git ls-remote: an Err of a plain sentence when it can't be read, where git's own
+      words would come in the language of the machine. *)
+  out = remote(["ls-remote", "--tags", "--refs", "--", gitUrl(from)])
+  if result.IsErr(out)
+    return result.Err("$from can't be read: there is no such repository, it is private, or the network is down. git ls-remote $(gitUrl(from)) says which.")
+  end
+  result.Ok([text.Replace("refs/tags/", "", list.Last(text.Split(text.Char(9), line))) for line in text.Lines(out.Value)])
+end
+
+defn nearest(version, tags)
+  (** The tags to name beside a version that isn't one: the five versions nearest to it, in order, or the first five tags
+      when none is a version; "(none)" when there is no tag. *)
+  if value.Len(tags) == 0
+    return "(none)"
+  end
+  found = list.Filter(cesia.IsVersion, tags)
+  versions = list.SortBy(v -> value.Len(list.Filter(cesia.Compare(it, v) < 0, found)), found)
+  if value.Len(versions) == 0 or not cesia.IsVersion(version)
+    shown = list.Take(5, list.Sort(tags))
+  else
+    below = value.Len(list.Filter(cesia.Compare(it, version) < 0, versions))
+    first = list.Max([1, list.Min([below - 1, value.Len(versions) - 4])])
+    shown = versions[first..list.Min([first + 4, value.Len(versions)])]
+  end
+  more = value.Len(tags) - value.Len(shown)
+  "$(text.Join(", ", shown))$(if more > 0 " and $more more" else "" end)"
+end
+
+defn notThere(from, version)
+  (** Why a version of a repository can't be fetched, in plain words: the repository can't be read, or it has no such tag,
+      and then the tags nearest to it, or no such commit. *)
+  tags = tagsOf(from)
+  if result.IsErr(tags)
+    return tags.Error
+  end
+  if isCommit(version)
+    return "$from has no commit $version: it is none of its commits, or its server doesn't give a commit by its hash."
+  end
+  same = list.Filter(cesia.IsVersion(version) and cesia.IsVersion(it) and cesia.Compare(it, version) == 0, tags.Value)
+  if value.Len(same) > 0
+    return "$from has no tag $version, but it has $(same[1]): write that."
+  end
+  "$from has no tag $version; its tags: $(nearest(version, tags.Value))."
+end
+
 defn cacheDir()
   (** Where the clones are kept: $XDG_CACHE_HOME/cesia/git, or ~/.cache/cesia/git. *)
   base = sys.Env("XDG_CACHE_HOME")
@@ -341,7 +410,7 @@ end
 defn fetchCommit(from, version, staging)
   (** Fetches one commit, by its hash, into a new repository at staging, and checks it out. *)
   git(["init", "--quiet", "--", staging])?
-  git(["-C", staging, "fetch", "--quiet", "--depth", "1", "--", gitUrl(from), version])?
+  remote(["-C", staging, "fetch", "--quiet", "--depth", "1", "--", gitUrl(from), version])?
   git(["-C", staging, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"])
 end
 
@@ -369,11 +438,11 @@ defn fetch(path, from, version)
     cloned = if isCommit(version)
       fetchCommit(from, version, staging)
     else
-      git(["-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1", "--branch", version, "--", gitUrl(from), staging])
+      remote(["-c", "advice.detachedHead=false", "clone", "--quiet", "--depth", "1", "--branch", version, "--", gitUrl(from), staging])
     end
     if result.IsErr(cloned)
       _ = removeAll(staging)
-      return result.Err("Can't fetch $path at $version: $(cloned.Error)")
+      return result.Err(notThere(from, version))
     end
     git(["-C", staging, "config", "cesia.from", url])?
     removeAll(dir)?
@@ -393,11 +462,16 @@ defn fetch(path, from, version)
   src = ["src"]
   deps = []
   needed = missing
+  name = ""
+  native = missing
   for t in readToml("$dir/$projectFile")?
     f = fields(t)
     if value.Equal(t.Path, ["project"])
       src = dict.GetOr("src", ["src"], f)
       needed = dict.Get("cesia", f)
+      name = dict.GetOr("name", "", f)
+    else if value.Equal(t.Path, ["native"])
+      native = {Package: dict.GetOr("package", "", f), Engines: dict.Get("engines", f)}
     else if value.Len(t.Path) == 2 and t.Path[1] == "deps"
       theirs = dict.GetOr("from", "", f)
       deps = list.Append({Label: t.Path[2], From: theirs, Version: dict.GetOr("version", "", f), Path: depPath(theirs)}, deps)
@@ -406,7 +480,13 @@ defn fetch(path, from, version)
   if value.IsText(needed) and cesia.Compare(cesia.Version(), needed) < 0
     return result.Err("$path $version needs Cesia $needed or later, and this is $(cesia.Version()): run cesia upgrade.")
   end
-  result.Ok({Path: path, From: from, Version: version, Dir: dir, Commit: commit, Src: src, Deps: deps})
+  if not value.IsMissing(native)
+    if not isPart(name, "")
+      return result.Err("$path $version has a native package, and its engine is named by its project, but its [project] name $quote$name$quote is no name: letters, digits, . _ and -.")
+    end
+    native.Name = name
+  end
+  result.Ok({Path: path, From: from, Version: version, Dir: dir, Commit: commit, Src: src, Deps: deps, Native: native})
 end
 
 defn packageDir(p, path)
@@ -464,7 +544,7 @@ defn resolve(wanted)
       names = if value.IsMissing(d.Take) allPackages(p) else list.Filter(not text.StartsWith("std/", it), d.Take) end
       for n in names
         if value.IsMissing(packageDir(p, n))
-          return result.Err("$path has no package $quote$n$quote: it has $(text.Join(", ", allPackages(p))).")
+          return result.Err("$(d.From) $(p.Version) has no package $quote$n$quote: it has $(text.Join(", ", allPackages(p))).")
         end
         queue = list.Append({Path: path, Name: n}, queue)
       end
@@ -566,7 +646,128 @@ defn asInstalled(lock, wanted)
       return false
     end
   end
-  list.All([stateOf("deps/$(depPath(l.From))", l.Files) == "as installed" for l in lock.Deps])
+  list.All([stateOf("deps/$(depPath(l.From))", l.Files, l.Engines) == "as installed" for l in lock.Deps])
+end
+
+defn download(url, local)
+  (** The bytes at a URL: an https:// one fetched, following its redirects to https:// alone, so that nobody on the way can
+      change them; a file:// one read, when the project comes from a folder of this machine (local). *)
+  if local and text.StartsWith("file://", url)
+    return sys.Read(text.Slice(8, value.Len(url), url))
+  end
+  secure = tls.Client(tls.Open()?)
+  at = url
+  for hop in 1..5
+    if not text.StartsWith("https://", text.Lower(at))
+      return result.Err("$at is no https:// address: an engine is fetched with encryption alone.")
+    end
+    r = http.Fetch(at, headers = [{Name: "User-Agent", Value: "cesia-pkg"}], secure = secure)?
+    location = http.HeaderValue("location", r.Headers)
+    if r.Status >= 300 and r.Status < 400 and not value.IsMissing(location)
+      at = location
+    else if r.Status != 200
+      return result.Err("$at answered $(r.Status).")
+    else
+      return result.Ok(r.Body)
+    end
+  end
+  result.Err("$url redirects too many times.")
+end
+
+defn enginesAt(p)
+  (** Where the release of a native package keeps its engines, from its [native] engines, {version} made its version: an
+      https:// address, or a file:// one for a project of this machine; an Err for any other. *)
+  base = text.Replace("{version}", p.Version, p.Native.Engines)
+  local = text.StartsWith("file://", p.From)
+  if not (text.StartsWith("https://", base) or (local and text.StartsWith("file://", base)))
+    return result.Err("$(p.From) $(p.Version) keeps its engines at $quote$base$quote: cesia pkg fetches an engine from an https:// address alone.")
+  end
+  result.Ok(if text.EndsWith("/", base) base else "$base/" end)
+end
+
+defn engineList(p)
+  (** The engines of the release of a native package, by the list beside them, NAME-engines.txt: a line for each, its tag
+      and its fingerprint, as "1-ocaml5.5.0-linux-x86_64 blake2:...". Gives the lines of the lock, {Path, Fingerprint}. *)
+  base = enginesAt(p)?
+  url = "$base$(p.Native.Name)-engines.txt"
+  got = download(url, text.StartsWith("file://", p.From))
+  if result.IsErr(got)
+    return result.Err("Can't read the list of the engines of $(p.From) $(p.Version), $url: $(if value.IsText(got.Error) got.Error else got.Error.Message end)")
+  end
+  lines = []
+  for line in text.Lines(got.Value)
+    parts = list.Filter(it != "", text.Split(" ", text.Trim(line)))
+    if value.Len(parts) > 0
+      print = parts[value.Len(parts)]
+      hex = text.Replace("blake2:", "", print)
+      if value.Len(parts) != 2 or not isPart(parts[1], "+") or not text.StartsWith("blake2:", print) or text.ByteLength(hex) != 64 or not list.All(list.Map(c -> text.Contains(c, "0123456789abcdef"), text.Chars(hex)))
+        return result.Err("$url says $quote$(text.Trim(line))$quote, which is no engine: each line is its tag and its fingerprint, blake2:...")
+      end
+      lines = list.Append({Path: "deps/$(p.Path)/native/$(p.Native.Name)-$(parts[1]).cmxs", Fingerprint: print}, lines)
+    end
+  end
+  result.Ok(lines)
+end
+
+defn engineOf(p, packages, locked, fresh)
+  (** The engine of a native package for this Cesia, when what is taken of p holds the package: {Files, Lines, Warning}.
+      Files holds the engine to write in deps/, Lines the engines of every system for the lock, Warning what to do when
+      there is none for this Cesia. The lines come from the lock, for the commit it holds, else from the release's list;
+      the engine from deps/, the cache, or the release, and in each case it must have the fingerprint of its line. An
+      engine that the release lacks, in deps/, that the lock doesn't name, was built here: it is kept, with its
+      fingerprint; one that the lock names came with another version, and goes. *)
+  none = {Files: [], Lines: [], Warning: missing}
+  if value.IsMissing(p.Native) or not (p.Native.Package in packages)
+    return result.Ok(none)
+  end
+  name = p.Native.Name
+  file = "deps/$(p.Path)/native/$name-$(cesia.Native()).cmxs"
+  sameCommit = not value.IsMissing(locked) and locked.Commit == p.Commit
+  lines = if sameCommit locked.Engines else [] end
+  hasMine = list.Any([e.Path == file for e in lines])
+  if not hasMine and value.IsText(p.Native.Engines)
+    listed = engineList(p)?
+    for l in listed
+      before = list.Filter(it.Path == l.Path, lines)
+      if value.Len(before) > 0 and before[1].Fingerprint != l.Fingerprint and not fresh
+        return result.Err("The engine $(l.Path) of $(p.From) $(p.Version) isn't the one cesia.lock knows: its release changed it since. If that is right: cesia pkg update $(list.Last(text.Split("/", p.Path))) --to $(p.Version).")
+      end
+    end
+    lines = list.Concat(list.Filter(e -> not list.Any([e.Path == l.Path for l in listed]), lines), listed)
+  end
+  mine = list.Filter(it.Path == file, lines)
+  if value.Len(mine) == 0
+    built = sys.Read(file)
+    named = result.IsOk(built) and not value.IsMissing(locked) and list.Any([e.Path == file and e.Fingerprint == cesia.Fingerprint(built.Value) for e in list.Concat(locked.Engines, locked.Files)])
+    if result.IsOk(built) and not named
+      return result.Ok({Files: [{Path: file, Source: built.Value}], Lines: list.Append({Path: file, Fingerprint: cesia.Fingerprint(built.Value)}, lines), Warning: missing})
+    end
+    has = [text.Slice(value.Len("deps/$(p.Path)/native/$name-") + 1, value.Len(e.Path) - 5, e.Path) for e in lines]
+    return result.Ok({Files: [], Lines: lines, Warning: "$(p.From) $(p.Version) has no engine for $(cesia.Native())$(if value.Len(has) > 0 " (it has $(text.Join(", ", has)))" else "" end): its package $(p.Native.Package) needs one to run. Build it from the sources of $(p.From) at $(p.Version) against this Cesia, as its documentation says, put it at $file, and run cesia pkg install: the engine kept there is locked as it is."})
+  end
+  want = mine[1].Fingerprint
+  cache = "$(parent(cacheDir()))/native/$(text.Slice(8, 23, cesia.Fingerprint(sourceUrl(p.From))))/$(p.Path)/$(p.Version)/$name-$(cesia.Native()).cmxs"
+  for at in [file, cache]
+    have = sys.Read(at)
+    if result.IsOk(have) and cesia.Fingerprint(have.Value) == want
+      return result.Ok({Files: [{Path: file, Source: have.Value}], Lines: lines, Warning: missing})
+    end
+  end
+  if not value.IsText(p.Native.Engines)
+    return result.Err("$(p.From) $(p.Version) names no place for its engines ([native] engines), and cesia.lock asks for $file: put the engine there, then run cesia pkg install.")
+  end
+  url = "$(enginesAt(p)?)$name-$(cesia.Native()).cmxs"
+  got = download(url, text.StartsWith("file://", p.From))
+  if result.IsErr(got)
+    return result.Err("Can't fetch the engine of $(p.From) $(p.Version), $url: $(if value.IsText(got.Error) got.Error else got.Error.Message end)")
+  end
+  if cesia.Fingerprint(got.Value) != want
+    return result.Err("The engine at $url isn't the one $(if sameCommit "cesia.lock" else "its list" end) names: $(cesia.Fingerprint(got.Value)), not $want. Nothing was installed.")
+  end
+  sys.Mkdir(parent(cache))?
+  sys.Write("$cache.new", got.Value)?
+  sys.Rename("$cache.new", cache)?
+  result.Ok({Files: [{Path: file, Source: got.Value}], Lines: lines, Warning: missing})
 end
 
 defn installDeps(lock, resolved, fresh)
@@ -590,12 +791,17 @@ defn installDeps(lock, resolved, fresh)
     files = list.Concat([projectFile], list.FlatMap(dir -> ["$dir/$n" for n in codeFiles("$(p.Dir)/$dir")], packages))
     target = "deps/$path"
     wanted = [{Path: "$target/$rel", Source: sys.Read("$(p.Dir)/$rel")?} for rel in files]
-    if not sameFolder(target, wanted)
-      replaceFolder(target, wanted)?
-      io.Print("deps/$path: $(p.Version), $(text.Join(", ", packages)).")
+    previous = list.Filter(l -> depPath(l.From) == path, lock.Deps)
+    engine = engineOf(p, packages, if value.Len(previous) > 0 previous[1] else missing end, label in fresh)?
+    if not sameFolder(target, list.Concat(wanted, engine.Files))
+      replaceFolder(target, list.Concat(wanted, engine.Files))?
+      io.Print("deps/$path: $(p.Version), $(text.Join(", ", packages))$(if value.Len(engine.Files) > 0 ", its engine" else "" end).")
+    end
+    if not value.IsMissing(engine.Warning)
+      io.Print(engine.Warning)
     end
     entries = list.Append({Label: label, From: p.From, Version: p.Version, Commit: p.Commit, Asked: ask.Asked, Take: ask.Take, Packages: packages,
-      Files: fingerprints(wanted)}, entries)
+      Files: fingerprints(wanted), Engines: engine.Lines}, entries)
   end
   for d in lock.Deps
     path = depPath(d.From)
@@ -689,11 +895,7 @@ end
 defn newestTag(from)
   (** The highest tag of a repository that is a version, through git ls-remote. *)
   checkDep(depPath(from), from, "v0")?
-  out = git(["ls-remote", "--tags", "--refs", "--", gitUrl(from)])
-  if result.IsErr(out)
-    return result.Err("Can't read the tags of $(depPath(from)): $(out.Error)")
-  end
-  tags = [text.Replace("refs/tags/", "", list.Last(text.Split(text.Char(9), line))) for line in text.Lines(out.Value)]
+  tags = tagsOf(from)?
   versions = list.Filter(cesia.IsVersion, tags)
   if value.Len(versions) == 0
     return result.Err("$(depPath(from)) has no tag that is a version.")
@@ -834,12 +1036,12 @@ defn listing(lock)
   for d in readDeps(sys.Read(projectFile)?)?
     l = lockedAs(lock, d)
     path = "deps/$(depPath(d.From))"
-    rows = list.Append([path, d.Version, if value.IsMissing(l) "not installed" else stateOf(path, l.Files) end], rows)
+    rows = list.Append([path, d.Version, if value.IsMissing(l) "not installed" else stateOf(path, l.Files, l.Engines) end], rows)
   end
   for l in lock.Deps
     if l.Asked != projectFile
       path = "deps/$(depPath(l.From))"
-      rows = list.Append([path, l.Version, "$(stateOf(path, l.Files)), for $(l.Asked)"], rows)
+      rows = list.Append([path, l.Version, "$(stateOf(path, l.Files, l.Engines)), for $(l.Asked)"], rows)
     end
   end
   show(rows)

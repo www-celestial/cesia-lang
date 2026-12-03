@@ -33,12 +33,14 @@ The engine of a [native package](native.md): OCaml compiled once, which runs the
 [native]
 package = "cesia/echo"
 natives = ["reverse", "later"]
+engines = "https://github.com/someone/echo/releases/download/{version}/"
 ```
 
 | Key | What it says |
 |---|---|
 | `package` | the package whose files see the natives, as a path from the root |
 | `natives` | their names, each a private name: the engine `native/NAME-TAG.cmxs` must register exactly these |
+| `engines` | where each release of the package keeps its engines and their list, an `https://` address in which `{version}` is the tag: `cesia pkg` fetches the engine of the Cesia that runs it ([Publishing the engines](native.md#publishing-the-engines)) |
 
 ## `[tasks.NAME]`
 

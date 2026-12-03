@@ -164,6 +164,11 @@ jobs:
               opam exec -- strip --strip-debug "$file"
             fi
           done
+          # The native interface, for the authors of native packages: an engine is compiled against cesia_v1.cmi alone,
+          # with the OCaml that cesia.Native() names, to load in the Cesia of this release (CESIA_NATIVE=lib/native); its
+          # source says what it gives.
+          mkdir -p out/lib/native
+          cp _build/default/src/native/.cesia_native.objs/byte/cesia_v1.cmi src/native/cesia_v1.mli out/lib/native/
           if [ "${{ runner.os }}" = Windows ]; then
             cp _build/default/src/bin/main.exe out/bin/cesia.exe
             chmod u+w out/bin/cesia.exe
