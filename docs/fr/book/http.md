@@ -647,9 +647,10 @@ changement.
 | Une page de 4 Ko avec 24 slots à toutes sortes de places, à sa première utilisation | 21,4 µs | 16,6 µs | -22,4 % [-28,9, -20,0] |
 
 Une page rendue de nouveau échappe seulement ses valeurs, car les morceaux de sa source sont gardés. Une fois dans un
-processus, le premier template charge le plugin : un programme qui rend un template prend 3,44 ms au lieu de 3,21
-(+0,23 ms, +7,2 % [+5,1, +9,7], la médiane de 21 processus chacun, charge 2,4). Un programme qui utilise `std/http` sans
-template n'en charge rien et démarre comme avant (3,10 ms contre 3,14, dans le bruit). La mémoire : le pic d'un tel
+processus, le premier template charge le plugin, 567 000 instructions : un programme qui rend un template prend 0,2 à
+0,45 ms de plus (3,71 ms au lieu de 3,49, puis 3,98 au lieu de 3,54 : deux séries de 21 processus chacun, charge 2,2 à
+2,8). Un programme qui utilise `std/http` sans template n'en charge rien et démarre comme avant (3,45 ms contre 3,41,
+dans le bruit, p 0,48 ; 3,914 millions d'instructions contre 3,916). La mémoire : le pic d'un tel
 programme est celui d'avant, 12,2 Mo, avec un template aussi ; 2 000 rendus de la page de 4 Ko culminent à 17,6 Mo au
 lieu de 31,0 Mo. Construisez donc une source une fois, un texte du programme ou un fichier lu au démarrage, et mettez ce
 qui change dans `{{name}}` : une source refaite à chaque requête est lue à chaque fois et jamais gardée, et ce qu'elle
