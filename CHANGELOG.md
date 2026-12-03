@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Texts
+
+- `regex.Error(pattern)` says why a pattern is wrong, in the words of the error a call with it stops at, or gives
+  `missing` for a right one, which it compiles for the calls after: a pattern typed by a person, as an editor's search
+  reads it while it grows, is checked without stopping the program.
+- `regex.ByteFind(pattern, from, s)` and `regex.ByteFindBefore(pattern, before, s)` search by bytes from a place, forward,
+  or back to the match that starts last before it as Vim's `?` does, with `Start` and `Stop` in bytes: an editor searches
+  its text where it is, with no copy. `regex.Expand(by, found)` makes the text that replaces one match, as
+  `regex.Replace` does, for a replace that asks at each place.
+- `regex.Replace` reserves the memory of each group it copies into a replacement, so a short template such as `$0$0$0`
+  can't make a text past `--limit memory` before it is counted.
+
 ### Tools
 
 - `cesia.Uses`, `cesia.Reads` and `cesia.SameTree`, the readings of a source that tools ask for (`cesia pkg`, `cesia fmt`,
@@ -318,15 +330,6 @@
 
 ### Texts
 
-- `regex.Error(pattern)` says why a pattern is wrong, in the words of the error a call with it stops at, or gives
-  `missing` for a right one, which it compiles for the calls after: a pattern typed by a person, as an editor's search
-  reads it while it grows, is checked without stopping the program.
-- `regex.ByteFind(pattern, from, s)` and `regex.ByteFindBefore(pattern, before, s)` search by bytes from a place, forward,
-  or back to the match that starts last before it as Vim's `?` does, with `Start` and `Stop` in bytes: an editor searches
-  its text where it is, with no copy. `regex.Expand(by, found)` makes the text that replaces one match, as
-  `regex.Replace` does, for a replace that asks at each place.
-- `regex.Replace` reserves the memory of each group it copies into a replacement, so a short template such as `$0$0$0`
-  can't make a text past `--limit memory` before it is counted.
 - `text.ByteFindAny(bytes, from, s, not = false)` gives the byte position of the first byte of `s` from byte `from` on
   that is one of the bytes of `bytes`, or with `not = true` the first that is none of them, or missing, as Go's
   `strings.IndexAny` and C's `strcspn` and `strspn`: a lexer skips a word, a run of spaces or the inside of a text at
