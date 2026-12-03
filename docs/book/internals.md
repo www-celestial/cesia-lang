@@ -1703,16 +1703,16 @@ both define are OCaml's generated `caml_curryN`, `caml_applyN` and `caml_tuplify
 linked with `-z now` and `-z relro` on every toolchain: all its relocations are done at the load and its tables of
 addresses then made read-only (*full RELRO*), as the binary's are; the release's plugins had them made at the first call
 of each function, their table of addresses writable all along. The load of each plugin, `dlopen` alone, 11 runs
-alternated, medians:
+alternated on 4 pinned cores, medians (time at load 2.4):
 
-| Plugin | Instructions before | Now | Symbols exported before | Now |
-|---|---:|---:|---:|---:|
-| `cesia_docs.cmxs` | 222,000 | 81,300 | 252 | 118 |
-| `cesia_sqlite.cmxs` | 283,800 | 99,500 | 342 | 126 |
-| `cesia_testing.cmxs` | 454,000 | 164,300 | 517 | 227 |
-| `cesia_image.cmxs` | 1,207,700 | 220,100 | 1,348 | 215 |
-| `cesia_wasm.cmxs` | 2,243,400 | 937,700 | 1,671 | 262 |
-| `cesia_jit.cmxs` | 1,879,700 | 448,600 | 1,833 | 322 |
+| Plugin | Instructions before | Now | Time before | Now | Symbols exported before | Now |
+|---|---:|---:|---:|---:|---:|---:|
+| `cesia_docs.cmxs` | 222,000 | 81,300 | 122 µs | 105 µs | 252 | 118 |
+| `cesia_sqlite.cmxs` | 283,800 | 99,500 | 140 µs | 104 µs | 342 | 126 |
+| `cesia_testing.cmxs` | 454,000 | 164,300 | 201 µs | 146 µs | 517 | 227 |
+| `cesia_image.cmxs` | 1,207,700 | 220,100 | 389 µs | 216 µs | 1,348 | 215 |
+| `cesia_wasm.cmxs` | 2,243,400 | 937,700 | 1,122 µs | 862 µs | 1,671 | 262 |
+| `cesia_jit.cmxs` | 1,879,700 | 448,600 | 668 µs | 396 µs | 1,833 | 322 |
 
 ```cesia allow=read,write
 use std/plot
