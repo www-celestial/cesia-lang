@@ -375,9 +375,13 @@ fiber.Since(1, log) -->
 ```
 
 [fiber.Since] gives the values after a number and the number of the last one, `{Seq, Items}`: give `Seq` the next time,
-and each value is read once. A ring with `shared` is one for every worker of a server: each value goes there as its JSON
-text, numbered in the order the workers pushed them, and comes back as [json.Parse] reads it, so it holds plain data,
-texts, numbers, booleans, lists and maps of them, 1,008 bytes of JSON each at most.
+and each value is read once. A ring with `shared` is one for every worker of a server, its values numbered in the order
+the workers pushed them. It holds plain data, as JSON does, written as bytes (no JSON text is made): texts, numbers,
+booleans, missing, lists and maps of them. A value comes back as [json.Parse] would read [json.Text] of it: a struct as
+the map of its public fields, a key of a map as its text, an array of several dimensions as lists of lists; but a float
+keeps its bits, NaN too, and a text its bytes. A value takes 1,008 bytes at most there (a number 9, a text 3 and its
+bytes, a list or a map 3 and its values, a key as a text); a longer one is kept as a `{Message}` that says so, and a
+function or a handle can't go there (a panic).
 
 ## Further reading
 

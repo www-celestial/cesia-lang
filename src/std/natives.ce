@@ -365,9 +365,10 @@ use std/vips
     A ring that every fiber pushes values in and reads, without a message: the last size values pushed, numbered from 1
     in the order they came, as the last lines of a log that a page of a server shows. Each process of cesia run
     --workers has its own, unless shared names it: the ring of that name is then one for every worker of the server, in
-    the memory they map together, its values numbered in the order the workers pushed them; a value goes there as its
-    JSON text, and comes back as json.Parse reads it, a value of plain data only (texts, numbers, booleans, missing,
-    lists and maps of them), of 1,008 bytes of JSON at most. Outside --workers, a shared ring is the process's own.
+    the memory they map together, its values numbered in the order the workers pushed them; a value of plain data only
+    goes there (texts, numbers, booleans, missing, lists and maps of them), as bytes, 1,008 at most, and comes back as
+    json.Parse would read json.Text of it, a struct as its public fields, but a float to the bit. Outside --workers, a
+    shared ring is the process's own.
 
       r = fiber.Ring(2)
       fiber.Push("a", r) --> 1 *)

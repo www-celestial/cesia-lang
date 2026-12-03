@@ -1,0 +1,55 @@
+(** A ring that the workers of cesia run --workers share by name: the values that two workers push are numbered in the
+    order they came, and each reads those of both as plain data: a struct as its public fields, a map's keys as texts,
+    lists of numbers, floats to the bit, a value too long for an entry as a message; a function can't go there. The
+    workers meet through files of the folder given. *)
+use std/fiber
+use std/http
+use std/net
+use std/sys
+use std/text
+use std/value
+
+struct Login { Name, hash }
+
+port = text.Number(sys.Args[1])
+dir = sys.Args[2]
+log = fiber.Ring(8, shared = "log")
+roles = fiber.Table(10, shared = "roles")
+listener = net.Listen(port)!
+(* from here on, a worker *)
+d = text.Char(36)
+pid = text.Trim(sys.Run("sh", args = ["-c", "echo $(d)PPID"]).Value.Out)
+
+defn waitFor(name)
+  (** Waits until a file of the folder exists, 5 seconds at most. *)
+  for k in 1..500
+    if sys.Exists("$dir/$name")
+      return true
+    end
+    sys.Sleep(0.01)
+  end
+  false
+end
+
+sys.Write("$dir/ready-$pid", "")!
+for k in 1..500
+  if value.Len([f for f in sys.List(dir)! if text.StartsWith("ready-", f)]) >= 2
+    break
+  end
+  sys.Sleep(0.01)
+end
+if fiber.Admit(["first"], [{Per: 1, Period: 3600, Burst: 1}], sys.Now(), roles).Ok
+  fiber.Push(Login("ana", "a hash"), log)
+  fiber.Push({1: [1, 2, 3], "f": [0.1, -0.0, 2.0, 1e300], "n": missing, "t": [true, false], "m": {"in": "é"}}, log)
+  fiber.Push(text.Join("", [text.Char(120) for k in 1..2000]), log)
+  sys.Write("$dir/pushed", "")!
+  _ = waitFor("seen")
+  fiber.Push(x -> x, log)
+else if not sys.Exists("$dir/seen")
+  _ = waitFor("pushed")
+  n = fiber.Push([], log)
+  got = fiber.Since(0, log)
+  lines = text.Join("\n", ["$x" for x in got.Items])
+  sys.Write("$dir/seen", "$n $(got.Seq)\n$lines\n$(fiber.Since(3, log).Items)")!
+end
+http.Serve(http.App() then http.Get("/", r -> http.Plain(pid)), listener = listener)

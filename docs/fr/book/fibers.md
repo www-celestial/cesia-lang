@@ -400,10 +400,14 @@ fiber.Since(1, log) -->
 ```
 
 [fiber.Since] donne les valeurs après un numéro et le numéro de la dernière, `{Seq, Items}` : donnez `Seq` la fois
-suivante, et chaque valeur est lue une fois. Un anneau avec `shared` est le même pour tous les workers d'un serveur :
-chaque valeur y va sous la forme de son texte JSON, numérotée dans l'ordre où les workers l'ont poussée, et en revient
-comme [json.Parse] la lit ; il tient donc des données simples, textes, nombres, booléens, listes et maps de ceux-ci, de
-1 008 octets de JSON chacune au plus.
+suivante, et chaque valeur est lue une fois. Un anneau avec `shared` est le même pour tous les workers d'un serveur,
+ses valeurs numérotées dans l'ordre où les workers les ont poussées. Il tient des données simples, comme JSON, écrites en
+octets (aucun texte JSON n'est fait) : textes, nombres, booléens, missing, listes et maps de ceux-ci. Une valeur en
+revient comme [json.Parse] lirait [json.Text] d'elle : un struct comme la map de ses champs publics, une clé de map comme
+son texte, un tableau de plusieurs dimensions comme des listes de listes ; mais un float garde ses bits, NaN aussi, et un
+texte ses octets. Une valeur y prend 1 008 octets au plus (un nombre 9, un texte 3 et ses octets, une liste ou une map 3
+et ses valeurs, une clé comme un texte) ; une plus longue est gardée comme un `{Message}` qui le dit, et une fonction ou
+un handle ne peut pas y aller (une panique).
 
 ## Pour aller plus loin
 

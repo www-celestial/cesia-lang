@@ -6,7 +6,9 @@
    worker writes in a column of its own, the slot its supervisor gave it, which has one writer; what all of them write,
    a lock or a count, changes by the processor's atomic operations (src/sys/stubs.c). A lock holds the number of the
    process that holds it, and a worker that waits for a lock whose process died takes it over, as nginx's master frees
-   the locks of its shared memory (ngx_shmtx_force_unlock). *)
+   the locks of its shared memory (ngx_shmtx_force_unlock). Each region starts a line of the cache (64 bytes), and the
+   words that every request reads, but that only a Forget or an Empty writes, have a line of their own: a lock taken in
+   one worker doesn't take from the others the line they read (false sharing). *)
 open Bigarray
 
 type words = (int, int_elt, c_layout) Array1.t
@@ -17,7 +19,7 @@ external add : words -> int -> int -> int = "cesia_shared_add" [@@noalloc]
 
 (* 256 MB of addresses: the file is sparse, and a page takes memory at its first write. *)
 let size_words = 1 lsl 25
-let magic = 0x5348415245440002
+let magic = 0x5348415245440003
 let entries = 64  (* the names of the directory *)
 let ring = 256  (* the keys a column remembers it forgot, past which a late reader empties its table *)
 let entry_words = 10  (* a forgotten key: its number, its length, its 64 bytes *)
@@ -30,12 +32,14 @@ let key_bytes = 64
 let h_lock = 1 and h_next = 2 and h_columns = 3 and h_seed = 4 and directory = 8
 
 type floats = (float, float64_elt, c_layout) Array1.t
+type longs = (int64, int64_elt, c_layout) Array1.t
 
-type t = { w : words; b : bytes; f : floats; columns : int; column : int; pid : int; seed : int }
+type t = { w : words; b : bytes; f : floats; l : longs; columns : int; column : int; pid : int; seed : int; out : Bytes.t }
 
 let map fd = Unix.map_file fd Int C_layout true [| size_words |] |> array1_of_genarray
 let bytes_of fd = Unix.map_file fd Char C_layout true [| size_words * 8 |] |> array1_of_genarray
 let floats_of fd = Unix.map_file fd Float64 C_layout true [| size_words |] |> array1_of_genarray
+let longs_of fd = Unix.map_file fd Int64 C_layout true [| size_words |] |> array1_of_genarray
 
 let alive pid = match Unix.kill pid 0 with () -> true | exception Unix.Unix_error (Unix.ESRCH, _, _) -> false | exception _ -> true
 
@@ -55,9 +59,10 @@ let lock t i =
 
 let unlock t i = ignore (cas t.w i t.pid 0)
 
-(* The first word of the region of a name, made of [words] zeros by the first worker that asks, and whether it was;
-   [locked] when its first word is a lock. *)
+(* The first word of the region of a name, made of [words] zeros (rounded up to a line of the cache) by the first worker
+   that asks, and whether it was; [locked] when its first word is a lock. *)
 let region ?(locked = true) t name words =
+  let words = (words + 7) land lnot 7 in
   let h = max 1 ((Hashtbl.seeded_hash t.seed name lsl 31) lor Hashtbl.seeded_hash (t.seed + 1) name) in
   lock t h_lock;
   let rec find e =
@@ -83,9 +88,10 @@ let region ?(locked = true) t name words =
   unlock t h_lock;
   got
 
-(* A table's region: its lock, its keys, its slots, the times it was emptied, its generation (each forget or empty adds
-   one), its writes, its most keys; the heads of the columns' rings, the rings, the slots. *)
-let t_lock = 0 and t_count = 1 and t_slots = 2 and t_emptied = 3 and t_gen = 4 and t_seq = 5 and t_most = 6 and t_heads = 8
+(* A table's region: its lock, its keys, its slots, its writes, its most keys, which an Admit writes and reads under the
+   lock; on the next line, the times it was emptied and its generation (each forget or empty adds one), which every read
+   of the table reads; the heads of the columns' rings, the rings, the slots. *)
+let t_lock = 0 and t_count = 1 and t_slots = 2 and t_seq = 5 and t_most = 6 and t_emptied = 8 and t_gen = 9 and t_heads = 16
 
 type table = {
   s : t;
@@ -133,13 +139,13 @@ let table s name most =
                seen_gen = load s (at + t_gen); seen_emptied = load s (at + t_emptied) } in
     Some tb
 
-(* Where a key is, or where it would go: its slot's first word, and whether it is there. *)
+(* Where a key is, its slot's first word, or where it would go, [-1 - first word]. *)
 let find tb h key =
   let s = tb.s in
   let rec probe i =
     let at = tb.slots + ((i mod tb.capacity) * slot_words) in
     let held = s.w.{at} in
-    if held = 0 then at, false else if held = h + 1 && same_key s (at + 1) key then at, true else probe (i + 1)
+    if held = 0 then -1 - at else if held = h + 1 && same_key s (at + 1) key then at else probe (i + 1)
   in
   probe h
 
@@ -177,33 +183,36 @@ let admit tb keys gaps tolerances now =
   let s = tb.s and n = Array.length keys and now_us = micro now in
   let hashes = Array.map (fun k -> Hashtbl.seeded_hash s.seed k) keys in
   lock s (tb.at + t_lock);
-  let found = Array.mapi (fun k key -> find tb hashes.(k) key) keys in
+  let found = Array.init n (fun k -> find tb hashes.(k) keys.(k)) in
   let refused = ref (-1) and late = ref 0. and times = Array.make n 0 in
   for k = 0 to n - 1 do
-    let at, there = found.(k) in
-    let due = if there then s.w.{at + 10} else 0 in
+    let due = if found.(k) >= 0 then s.w.{found.(k) + 10} else 0 in
     let t = if due > now_us then due else now_us in
     let over = Float.of_int (t - now_us) /. 1e6 -. tolerances.(k) in
     if !refused < 0 && over > 0. then (refused := k; late := over);
     times.(k) <- t + micro gaps.(k)
   done;
   if !refused < 0 then begin
-    let seq = s.w.{tb.at + t_seq} + 1 in
+    let seq = s.w.{tb.at + t_seq} + 1 and moved = ref false in
     s.w.{tb.at + t_seq} <- seq;
     for k = 0 to n - 1 do
-      (* found again: a key made room for may have moved the others *)
-      let at, there = find tb hashes.(k) keys.(k) in
+      (* a key that was there is where the first search found it, unless room was made, which moves the keys; one that
+         wasn't is searched again, as a key before it may have taken its slot *)
+      let at = if found.(k) >= 0 && not !moved then found.(k) else find tb hashes.(k) keys.(k) in
       let at =
-        if there then at
+        if at >= 0 then at
         else begin
-          if s.w.{tb.at + t_count} + 1 > s.w.{tb.at + t_most} then make_room tb now_us;
-          let at, there = find tb hashes.(k) keys.(k) in
-          if not there then begin
+          let at =
+            if s.w.{tb.at + t_count} + 1 > s.w.{tb.at + t_most} then (make_room tb now_us; moved := true; find tb hashes.(k) keys.(k))
+            else at in
+          if at >= 0 then at
+          else begin
+            let at = -1 - at in
             put_key s (at + 1) keys.(k);
             s.w.{at} <- hashes.(k) + 1;
-            s.w.{tb.at + t_count} <- s.w.{tb.at + t_count} + 1
-          end;
-          at
+            s.w.{tb.at + t_count} <- s.w.{tb.at + t_count} + 1;
+            at
+          end
         end
       in
       s.w.{at + 10} <- times.(k);
@@ -237,11 +246,13 @@ let forget tb key =
   end
 
 (* What another worker forgot or emptied since the last time, applied here: [remove] a key, [reset] the whole table. A
-   column that wrote past what its ring remembers empties the table, which is always right for values read again. *)
+   column that wrote past what its ring remembers empties the table, which is always right for values read again. The
+   generation is read as a plain word, which costs a read of a line that stays in this core's cache, then, once it
+   changed, read again by an atomic operation, a full barrier, before the heads and the rings. *)
 let sync tb remove reset =
   let s = tb.s in
-  let g = load s (tb.at + t_gen) in
-  if g <> tb.seen_gen then begin
+  if s.w.{tb.at + t_gen} <> tb.seen_gen then begin
+    let g = load s (tb.at + t_gen) in
     tb.seen_gen <- g;
     let emptied = load s (tb.at + t_emptied) in
     let whole = ref (emptied <> tb.seen_emptied) in
@@ -270,51 +281,138 @@ let link s name most : Cesia.Types.link option =
     (table s name most)
 
 (* A ring's region: the number of the last value pushed by any worker; then, for each column, a ring of [size] entries
-   of 128 words: the value's number (0 while it is written), its length, its JSON text. A worker writes in its column
-   only; a reader takes the entries of every column past a number, in the order of their numbers, and keeps an entry only
-   if its number is the same after its text was read. *)
+   of 128 words: the value's number (0 while it is written), its length in bytes, the value in the form below. A worker
+   writes in its column only; a reader takes the entries of every column past a number, in the order of their numbers,
+   and keeps an entry only if its number is the same after its bytes were copied (a seqlock). *)
 let ring_entry = 128
-let ring_text = 8 * (ring_entry - 2)
-let too_long = {|{"Message":"a value too long for a ring that the workers share"}|}
+let ring_bytes = 8 * (ring_entry - 2)
 
-let ring_link s name size : Cesia.Types.ring option =
+(* A value in a shared ring: a byte, its tag, then: missing 0, true 1, false 2; an integer 3 or a float 4, 8 bytes; a
+   text 5, its length in 2 bytes and its bytes; a list 6 or a map 7, its count in 2 bytes and its values, a map's each
+   its key, a text, then its value. It holds what JSON holds, and comes back as json.Parse would read json.Text of it: a
+   struct as the map of its public fields, a key as its text, an array of several dimensions as lists of lists; but a
+   float keeps its bits, NaN too, and a text its bytes. No JSON text is made: a line of a log goes in 0.2 us, not 2.4.
+   Past the bytes of an entry, [Exit]. *)
+let tag b p n k = if p + n > ring_bytes then raise Exit else Bytes.unsafe_set b p (Char.unsafe_chr k)
+
+let group b p k n = if n > 0xFFFF then raise Exit else (tag b p 3 k; Bytes.set_uint16_le b (p + 1) n; p + 3)
+
+let put_text b p s = let n = String.length s in tag b p (3 + n) 5; Bytes.set_uint16_le b (p + 1) n; Bytes.blit_string s 0 b (p + 3) n; p + 3 + n
+
+let rec put ctx b p (v : Types.t) =
+  match v with
+  | Missing -> tag b p 1 0; p + 1
+  | True -> tag b p 1 1; p + 1
+  | False -> tag b p 1 2; p + 1
+  | Int i -> tag b p 9 3; Bytes.set_int64_le b (p + 1) (Int64.of_int i); p + 9
+  | Float x -> tag b p 9 4; Bytes.set_int64_le b (p + 1) (Int64.bits_of_float x); p + 9
+  | Text t -> put_text b p t
+  | Array a when Array.length a.dims > 0 ->
+    (* the first index outermost, as json.Text writes it *)
+    let rec nest p d at stride =
+      let rec items p i =
+        if i = a.dims.(d) then p
+        else items (if d = Array.length a.dims - 1 then put ctx b p (Value.elt a (at + (i * stride))) else nest p (d + 1) (at + (i * stride)) (stride * a.dims.(d))) (i + 1) in
+      items (group b p 6 a.dims.(d)) 0 in
+    nest p 0 0 1
+  | Array a -> let rec items p k = if k = a.rows * a.cols then p else items (put ctx b p (Value.elt a k)) (k + 1) in items (group b p 6 (a.rows * a.cols)) 0
+  | Struct { shape = { sname = Some _; names; _ }; fields; _ } ->
+    let n = ref 0 and q = ref (group b p 7 0) in
+    Array.iteri (fun k v -> if Lexer.is_public names.(k) then (incr n; q := put ctx b (put_text b !q names.(k)) v)) (Trie.vals_array fields);
+    Bytes.set_uint16_le b (p + 1) !n;
+    !q
+  | Dict _ ->
+    let o = Value.items v in
+    let rec items p k = if 2 * k = Array.length o then p else items (put ctx b (put_text b p (Value.text_of ctx o.(2 * k))) o.((2 * k) + 1)) (k + 1) in
+    items (group b p 7 (Array.length o / 2)) 0
+  | v -> Runtime.fail ctx Type (Messages.plain (Printf.sprintf "A ring that the workers share holds data, not %s." (Value.describe v)))
+
+(* The value that [put] wrote from [!p], its lists packed as json.Parse packs them and its maps of the same keys sharing
+   them ([last]); bytes cut short raise Invalid_argument. *)
+let rec get (ctx : Types.ctx) b p last : Types.t =
+  let text () = let n = Bytes.get_uint16_le b !p in p := !p + 2 + n; Bytes.sub_string b (!p - n) n in
+  let word () = p := !p + 8; Bytes.get_int64_le b (!p - 8) in
+  let k = Bytes.get_uint8 b !p in
+  incr p;
+  match k with
+  | 0 -> Missing
+  | 1 -> True
+  | 2 -> False
+  | 3 -> Int (Int64.to_int (word ()))
+  | 4 -> Float (Int64.float_of_bits (word ()))
+  | 5 -> Text (text ())
+  | 6 | 7 ->
+    let n = Bytes.get_uint16_le b !p in
+    p := !p + 2;
+    if k = 6 then begin
+      let l = Arrays.builder () and site = ctx.site in
+      for _ = 1 to n do
+        match Bytes.get_uint8 b !p with
+        | 3 -> incr p; Arrays.add_int ctx site l (Int64.to_int (word ()))
+        | 4 -> incr p; Arrays.add_float ctx site l (Int64.float_of_bits (word ()))
+        | _ -> Arrays.add ctx site l (get ctx b p last)
+      done;
+      Runtime.pay ctx n;
+      if n = 0 then Arrays.list [||] else Arrays.built l
+    end
+    else if n = 0 then Dict.empty ()
+    else begin
+      let items = Array.make (2 * n) Types.Missing in
+      for i = 0 to n - 1 do
+        if Bytes.get_uint8 b !p <> 5 then invalid_arg "a key";
+        incr p;
+        items.(2 * i) <- Text (text ());
+        items.((2 * i) + 1) <- get ctx b p last
+      done;
+      let m = Trie.of_items ~like:!last items in
+      if Trie.keys_of_map m != Trie.no_keys then last := Trie.keys_of_map m;
+      m
+    end
+  | _ -> invalid_arg "a tag"
+
+let too_long = lazy (Trie.of_items [| Text "Message"; Text "a value too long for a ring that the workers share" |])
+
+let ring_link s name size : Types.ring option =
   match region ~locked:false s ("ring " ^ name) (8 + (s.columns * size * ring_entry)) with
   | None -> None
   | Some (at, _) ->
     let mine = ref 0 in
     let entry col k = at + 8 + (((col * size) + (k mod size)) * ring_entry) in
     let push ctx v =
-      let text = Cesia.Json.text ctx v in
-      let text = if String.length text <= ring_text then text else too_long in
+      let len = try put ctx s.out 0 v with Exit -> put ctx s.out 0 (Lazy.force too_long) in
       let seq = add s.w at 1 + 1 in
       if s.column >= 0 then begin
         let e = entry s.column !mine in
         ignore (cas s.w e s.w.{e} 0);
-        s.w.{e + 1} <- String.length text;
-        String.iteri (fun i c -> Array1.unsafe_set s.b ((8 * (e + 2)) + i) c) text;
+        s.w.{e + 1} <- len;
+        for k = 0 to (len - 1) / 8 do Array1.unsafe_set s.l (e + 2 + k) (Bytes.get_int64_le s.out (8 * k)) done;
         ignore (cas s.w e 0 seq);
         incr mine
       end;
       seq
     in
     let since ctx after =
-      let last = load s at and got = ref [] in
+      let after = max after 0 and last = load s at and got = ref [] in
       for col = 0 to s.columns - 1 do
         for k = 0 to size - 1 do
           let e = entry col k in
-          let n = s.w.{e} in
-          let len = s.w.{e + 1} in
-          if n > after && len >= 0 && len <= ring_text then begin
-            let text = String.init len (fun i -> Array1.unsafe_get s.b ((8 * (e + 2)) + i)) in
-            if load s e = n then got := (n, text) :: !got
+          if s.w.{e} > after then begin
+            (* its number read again by an atomic operation, a barrier before its bytes *)
+            let n = load s e and len = s.w.{e + 1} in
+            if n > after && len > 0 && len <= ring_bytes then begin
+              let b = Bytes.create (8 * (((len - 1) / 8) + 1)) in
+              for i = 0 to (len - 1) / 8 do Bytes.set_int64_le b (8 * i) (Array1.unsafe_get s.l (e + 2 + i)) done;
+              if load s e = n then got := (n, len, b) :: !got
+            end
           end
         done
       done;
-      let sorted = List.sort compare !got in
+      let sorted = List.sort (fun (n, _, _) (n', _, _) -> compare n n') !got and last_keys = ref Trie.no_keys in
+      let value (_, len, b) = let p = ref 0 in match get ctx b p last_keys with v when !p = len -> Some v | _ | (exception Invalid_argument _) -> None in
       let extra = List.length sorted - size in
-      last, Array.of_list (List.map (fun (_, t) -> Cesia.Json.read ctx t) (if extra > 0 then List.filteri (fun i _ -> i >= extra) sorted else sorted))
+      last, Array.of_list (List.filter_map value (if extra > 0 then List.filteri (fun i _ -> i >= extra) sorted else sorted))
     in
-    Some { Cesia.Types.push; since }
+    Some { Types.push; since }
 
 (* The metrics of every worker (std/metrics): a directory of the series, each its kind (1 a counter, 2 a histogram) and
    its text, its name and its labels as Prometheus writes them, made once by the first worker that counts it; and their
@@ -402,13 +500,13 @@ let attach path ~column ~columns : Cesia_sys.Sys_modules.shared option =
     let mapped =
       match
         if (Unix.fstat fd).Unix.st_size < size_words * 8 then Unix.ftruncate fd (size_words * 8);
-        map fd, bytes_of fd, floats_of fd
+        map fd, bytes_of fd, floats_of fd, longs_of fd
       with
       | m -> Some m
       | exception Unix.Unix_error _ -> None
     in
     Unix.close fd;
-    Option.bind mapped (fun (w, b, f) ->
+    Option.bind mapped (fun (w, b, f, l) ->
         if cas w 0 0 1 then begin
           w.{h_columns} <- columns;
           w.{h_seed} <- Random.State.bits (Random.State.make_self_init ());
@@ -418,7 +516,7 @@ let attach path ~column ~columns : Cesia_sys.Sys_modules.shared option =
         let rec ready n = add w 0 0 = magic || (n > 0 && (Unix.sleepf 0.001; ready (n - 1))) in
         if not (ready 1000) || column < 0 || column >= w.{h_columns} then None
         else begin
-          let t = { w; b; f; columns = w.{h_columns}; column; pid = Unix.getpid (); seed = w.{h_seed} } in
+          let t = { w; b; f; l; columns = w.{h_columns}; column; pid = Unix.getpid (); seed = w.{h_seed}; out = Bytes.create ring_bytes } in
           let cells m = { Cesia_sys.Observe.series = series m; bump = bump m; scrape = (fun () -> scrape m) } in
           Some { Cesia_sys.Sys_modules.table = link t; ring = ring_link t; cells = Option.map cells (metrics t) }
         end)

@@ -175,7 +175,8 @@
   memory that the workers map, made and read by the plugin `cesia_shared.cmxs`, which a worker loads at its first
   shared table, ring or metric. Without `shared`, and without `--workers`, as before (`tests/net/workers-shared`).
 - `fiber.Ring(size, shared = name)`, `fiber.Push` and `fiber.Since`: the last values pushed, numbered, read since a
-  number by every fiber without a message; shared by the workers of a server, as JSON texts of 1,008 bytes at most.
+  number by every fiber without a message; shared by the workers of a server, as plain data of 1,008 bytes at most
+  (`tests/net/workers-ring`).
 - A route of std/http without `:name` or `*` gets its empty params at once.
 - The interpreter keeps the place of a map's field read by its name for a map that grew in place too, checked against
   its count, and reads each place it keeps once, safe when several domains run the same code; the sockets of std/net

@@ -286,8 +286,6 @@ let parse_text ctx s =
   if !i < n then bad Messages.json_after;
   v
 
-let read ctx s = try parse_text ctx s with Bad text -> Runtime.fail ctx User (Messages.plain text)
-
 let parse ctx (a : t array) =
   let s = Native.text_arg ctx "Parse" a.(0) in
   Runtime.pay_bytes ctx (String.length s);

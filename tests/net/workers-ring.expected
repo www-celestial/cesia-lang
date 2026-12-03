@@ -1,0 +1,8 @@
+4 4
+{Name: "ana"}
+{"1": [1, 2, 3], f: [0.1, -0.0, 2.0, 1e300], n: missing, t: [true, false], m: {"in": "é"}}
+{Message: "a value too long for a ring that the workers share"}
+[]
+[[]]
+A ring that the workers share holds data, not function <anonymous>
+exit 0
