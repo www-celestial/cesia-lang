@@ -22,7 +22,11 @@
   of time or breaks a wall is an `Err` and is replaced. Tested: bombs, polyglots, hostile SVG (scripts, external images,
   XXE, nested entities), metadata leaks, 18 forbidden calls in a walled process, and 200,000 fuzzed files.
 - Its engine, `lib/cesia_image.cmxs`, loads at the first call: a program that never uses an image pays nothing. It calls
-  libvips through libffi and adds no C. Linux only for now.
+  libvips through libffi and adds no C. Linux (x86-64, arm64) and macOS, whose worker runs behind Seatbelt (fonts read
+  only, nothing else; its address space bounded) with shared memory whose size macOS lets no one change; on Windows an
+  `Err` of `Code` `"library"`. A release holds libvips 8.18.8 in `lib/` (sharp-libvips 1.3.5, its codecs, fonts and
+  colour inside: every format but JPEG XL and HEIC); a codec libvips lacks is an `Err` of `Code` `"format"` that names
+  it, and a libvips older than 8.15 an `Err` that names its version.
 
 ### OpenTelemetry
 

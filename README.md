@@ -25,7 +25,8 @@ cesia upgrade --nightly    # a build of main between releases, made by hand
 ```
 
 A release holds the binary and every C library its libraries use, in `~/.cesia/lib/`: OpenBLAS for BLAS and LAPACK (macOS has
-its own), libsodium, SQLite, OpenSSL 3.5, its long-term version, and on Linux and macOS ngtcp2, the QUIC of HTTP/3.
+its own), libsodium, SQLite, OpenSSL 3.5, its long-term version, and on Linux and macOS ngtcp2, the QUIC of HTTP/3, and
+libvips 8.18 with its codecs, for std/image.
 Nothing else is installed by hand. From 1.0, the first number of a version rises when a change can break a program, the
 middle one when something is added, and the last one for a fix. [`CHANGELOG.md`](https://github.com/www-celestial/cesia-lang/blob/main/CHANGELOG.md) says what each version brings,
 and the notes of a release come from the messages of its commits.

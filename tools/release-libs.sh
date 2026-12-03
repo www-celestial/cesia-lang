@@ -7,7 +7,9 @@
 #   macos-arm64      libsodium, OpenSSL 3.5 and ngtcp2; BLAS and LAPACK are macOS's own, Accelerate.
 #   windows-x86_64   OpenBLAS as its project publishes it for Windows, libsodium and OpenSSL 3.5 as on macOS, built in the
 #                    shell of MSYS2 for UCRT64 (msys2 -c), whose make, perl, python and gcc it needs.
-# All three hold SQLite: built from its amalgamation, the DLL that sqlite.org publishes on Windows. OpenSSL finds the
+# All three hold SQLite: built from its amalgamation, the DLL that sqlite.org publishes on Windows. Linux and macOS hold
+# libvips for std/image, with its codecs, fonts and colour inside it, as the package of sharp publishes it (one library
+# that needs only the system's C and C++ libraries; std/image doesn't run on Windows yet). OpenSSL finds the
 # system's authorities in /etc/ssl on Linux and macOS (its OPENSSLDIR), where Debian, Ubuntu, Arch, Alpine, openSUSE and
 # macOS keep them; std/tls also reads Fedora's and RHEL's bundle. ngtcp2 is QUIC for std/quic, with its crypto for
 # OpenSSL's own QUIC TLS API (libngtcp2_crypto_ossl); not on Windows yet, where std/quic doesn't run.
@@ -26,6 +28,11 @@ ngtcp2_sha256=7804aa0fa1c39942ba322a90805824c37231f7675b08d0c3cc4332858a7b085e
 sqlite=3540100 sqlite_year=2026 sqlite_version=3.54.1
 sqlite_sha3=92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30
 sqlite_dll_sha3=c2d09c8babb9399277055c057c97a53f1ffd7c5f11d0c1f2118ffdfa39f2daa4
+# libvips 8.18.8 as sharp-libvips 1.3.5 publishes it on npm, built by its project's CI from github.com/lovell/sharp-libvips
+# with a provenance (SLSA) that npm checks: the fingerprints match the sha512 npm publishes for each package.
+vips=8.18.8 vips_package=1.3.5
+vips_linux_sha256=608d489355053a22215a3f6cf0f5741f907c3b5ff38b7fb5c9f4e84e8298e008
+vips_macos_sha256=621dcd7e48eabaa250f822f6cba9aabc77fc1349c448e1c2e46837c9049f4e70
 work=$(mktemp -d)
 lib="$out/lib"
 mkdir -p "$lib/licenses"
@@ -102,6 +109,18 @@ build_ngtcp2() {
   cp "ngtcp2-$ngtcp2/COPYING" "$lib/licenses/ngtcp2.txt"
 }
 
+# libvips with every library it uses inside it: JPEG (mozjpeg), PNG, WebP, AVIF (libheif with aom), GIF, TIFF, SVG
+# (librsvg), its fonts (fontconfig, FreeType, HarfBuzz, Pango) and colour (lcms2); no loader std/image keeps blocked
+# (ImageMagick, PDF, OpenSlide) is even in it. Named libvips.so.42 and libvips.42.dylib, the name of libvips' C API,
+# which it holds whole: the names std/image asks for (src/image/vips.ml). Its licenses: the table of its README.
+get_vips() {  # npm's name of the system, sha256, file in the package, file in lib/
+  get "https://registry.npmjs.org/@img/sharp-libvips-$1/-/sharp-libvips-$1-$vips_package.tgz" vips.tgz "$2"
+  mkdir vips
+  tar -xzf vips.tgz -C vips
+  cp "vips/package/lib/$3" "$lib/$4"
+  cp vips/package/README.md "$lib/licenses/libvips.md"
+}
+
 case "$system" in
   linux-x86_64)
     build_openblas
@@ -114,6 +133,8 @@ case "$system" in
     # Without their symbols: 6.7 MB for libcrypto, 1.2 for libssl, 371 KB for libngtcp2, 52 for its crypto (x86-64).
     strip --strip-unneeded "$lib/libssl.so.3" "$lib/libcrypto.so.3" "$lib/libngtcp2.so.16" "$lib/libngtcp2_crypto_ossl.so.0"
     build_sqlite libsqlite3.so.0 -Wl,-soname,libsqlite3.so.0
+    get_vips linux-x64 "$vips_linux_sha256" "libvips-cpp.so.$vips" libvips.so.42
+    patchelf --set-soname libvips.so.42 "$lib/libvips.so.42"
     # A library finds the others beside it.
     for f in "$lib"/*.so*; do patchelf --set-rpath '$ORIGIN' "$f"; done
     ;;
@@ -122,6 +143,7 @@ case "$system" in
     build_openssl darwin64-arm64-cc --openssldir=/etc/ssl
     build_ngtcp2
     build_sqlite libsqlite3.0.dylib -Wl,-install_name,@loader_path/libsqlite3.0.dylib
+    get_vips darwin-arm64 "$vips_macos_sha256" "libvips-cpp.$vips.dylib" libvips.42.dylib
     for name in libsodium.26.dylib libssl.3.dylib libcrypto.3.dylib libngtcp2.16.dylib libngtcp2_crypto_ossl.0.dylib; do
       cp -L "$work/prefix/lib/$name" "$lib/"
     done

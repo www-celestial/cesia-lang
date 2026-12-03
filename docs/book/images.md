@@ -208,12 +208,22 @@ libvips, readies its codecs and fonts, then raises its walls before it reads a b
 
 ![Your program, the shared memory and the walled worker](images/images-worker.svg)
 
+On Linux:
+
 - *seccomp*, a filter of the system calls in the kernel: the worker may compute, take memory and start threads; it can't
   open a socket, run a program, start a process, send a signal out, map memory that executes, or write anywhere but its
   answers. A call that only an attack makes (`execve`, `socket`, `ptrace` and 50 more) kills it at once.
 - *Landlock*, the file walls of Linux 5.13 and later: of every file, it reads only the fonts.
 - limits of the kernel: its memory, the shared memory it may grow, no core dump (a dump would hold someone's photo), a
   few descriptors; no new privileges; no other process of yours may read its memory.
+
+On macOS:
+
+- *Seatbelt*, the sandbox of macOS, which its own services run in: a profile that denies every operation but reading the
+  fonts; no other file, no network, no program, no process, no signal out, no service of the system.
+- limits of the kernel: its address space grows by the memory allowed at most, no core dump, a few descriptors. The
+  shared memory keeps the size it was made with: macOS lets no one change it. No other process of yours may read its
+  memory, a right macOS gives only to debuggers.
 
 The bytes go in and out through shared memory, one copy each way; the program goes through a pipe. A worker that
 crashes, takes too long or breaks a wall gives an `Err` (`"crash"`, `"time"`), and the next image a new worker: your
@@ -228,8 +238,13 @@ the same walls, 18 calls a taken-over decoder would make, from `socket` and `exe
 200,000 files of the nine formats, changed, cut, repeated and widened at random, went through the worker: every answer was
 an `Ok` or a known `Err`, and no worker crashed.
 
-The walls are Linux's, on x86-64 and arm64: std/image runs on Linux. It needs libvips 8.15 or later (`libvips` on Arch
-and Fedora, `libvips42` on Debian and Ubuntu) and libffi.
+std/image runs on Linux (x86-64 and arm64) and on macOS, whose walls are above. On Windows, which has neither, each image
+is an `Err` of `Code` `"library"` that says so. A release of Cesia holds libvips 8.18 in its `lib/`, with its codecs,
+fonts and colour inside it, as sharp builds it: every format above but JPEG XL, and HEIC, whose HEVC it leaves out for
+its patents; each is an `Err` of `Code` `"format"` that says so. Built from the sources, Cesia takes the system's
+libvips, 8.15 or later (`libvips` on Arch, Fedora and Homebrew, `libvips42` on Debian and Ubuntu 24.04), with the
+codecs the system built it with: an older one is an `Err` that names its version. `Stats`
+tells the walls a worker runs in: `"seccomp+landlock"`, `"seccomp"` on a Linux older than 5.13, `"seatbelt"` on macOS.
 
 ## Speed
 

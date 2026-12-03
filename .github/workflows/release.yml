@@ -75,9 +75,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libffi-dev libsodium-dev patchelf
-          # libvips for the tests of std/image, with the AV1 encoder of libheif for AVIF.
-          sudo apt-get install -y libvips42t64 libheif-plugin-aomenc || sudo apt-get install -y libvips42
+          # Fonts and fontconfig's settings for the texts of std/image, whose libvips is the release's (below).
+          sudo apt-get install -y libffi-dev libsodium-dev patchelf fontconfig-config fonts-dejavu-core
       - name: Tools on macOS
         if: runner.os == 'macOS'
         run: |
@@ -90,12 +89,32 @@ jobs:
         if: runner.os == 'Linux'
         timeout-minutes: 8
         run: tools/sql-servers.sh start "$RUNNER_TEMP/sql" >> "$GITHUB_ENV"
+      # The C libraries first: std/image's tests run on the libvips the release holds, as a user's machine does. Ubuntu
+      # 22.04's own is 8.12, older than std/image takes (8.15); the macOS runner has none.
+      - name: The C libraries
+        if: runner.os != 'Windows' && steps.libraries.outputs.cache-hit != 'true'
+        run: bash -x tools/release-libs.sh ${{ matrix.system }} libraries 2>&1 | tee libs.log
+      - name: The C libraries on Windows
+        if: runner.os == 'Windows' && steps.libraries.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: bash -x tools/release-libs.sh ${{ matrix.system }} libraries 2>&1 | tee libs.log
+      - name: The release's libvips for the tests
+        if: runner.os != 'Windows'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo install -m 644 libraries/lib/libvips.so.42 /usr/local/lib/ && sudo ldconfig
+          else
+            sudo mkdir -p /usr/local/lib && sudo install -m 644 libraries/lib/libvips.42.dylib /usr/local/lib/
+          fi
       # The tests first, on the tree as it is, +dev: they check that form. tools/test.sh builds in the dev profile, so the
       # release build comes after it, and is what the archive holds.
+      # std/image's tests run on Linux and macOS, never skipped there.
       - name: Tests
         if: runner.os != 'Windows'
         timeout-minutes: 15
-        run: opam exec -- tools/test.sh 2>&1 | tee test.log
+        run: |
+          opam exec -- tools/test.sh 2>&1 | tee test.log
+          if grep '^tests/image skipped' test.log; then exit 1; fi
       # The same tests on the other path of the engine.
       - name: Tests on the other path
         if: runner.os != 'Windows'
@@ -123,13 +142,6 @@ jobs:
           mv "$file.new" "$file"
           grep '^let text' "$file"
       - run: opam exec -- dune build --profile release
-      - name: The C libraries
-        if: runner.os != 'Windows' && steps.libraries.outputs.cache-hit != 'true'
-        run: bash -x tools/release-libs.sh ${{ matrix.system }} libraries 2>&1 | tee libs.log
-      - name: The C libraries on Windows
-        if: runner.os == 'Windows' && steps.libraries.outputs.cache-hit != 'true'
-        shell: msys2 {0}
-        run: bash -x tools/release-libs.sh ${{ matrix.system }} libraries 2>&1 | tee libs.log
       - name: The archive
         run: |
           # Each command it runs, for the annotation of a failure.
