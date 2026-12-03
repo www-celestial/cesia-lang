@@ -62,11 +62,19 @@ let stopping n = n.stopping
 (* The exit code of a program that a signal ends, as a shell gives it: 128 and the number of the signal. *)
 let signal_code s = 128 + if s = Sys.sigterm then 15 else if s = Sys.sighup then 1 else 2
 
+(* A handler of C that a library put on a signal before Cesia's, as SDL's on TERM and INT: kept by keep_foreign, which
+   says whether there is one, and called by call_foreign, which says whether it was; see stubs.c. *)
+external keep_foreign : int -> bool = "cesia_keep_foreign"
+external forget_foreign : int -> unit = "cesia_forget_foreign"
+external call_foreign : int -> bool = "cesia_call_foreign"
+
 (* The stop signals are TERM, INT and HUP. In a program that serves, the first one asks accept to end, and the requests
    in progress end by their deadlines; the second one doesn't wait. With a window open, no signal cuts the program short:
    it hears of them and decides, as it may have a question to ask, and two can come at once from timeout and cesia do. A
-   program that doesn't serve, but has started others, ends at the first one, as it would without a handler. Either way,
-   the processes it started hear of the first one: see Proc.pass_on. *)
+   program that doesn't serve, but has started others, ends at the first one, as it would without a handler; unless a
+   library of C took that signal before Cesia did, as SDL takes TERM and INT to make them a quit event: then the library
+   hears of it, as it would without Cesia, and the program ends as the library makes it. Either way, the processes it
+   started hear of the first one: see Proc.pass_on. *)
 let catch n ~serving =
   if serving then n.serving <- true;
   if not n.handlers then begin
@@ -75,13 +83,19 @@ let catch n ~serving =
       Sys.Signal_handle
         (fun s ->
            if not n.stopping then Proc.pass_on s;
-           if (not n.serving) || (n.stopping && n.windows = 0) then exit (signal_code s);
-           n.stopping <- true;
-           Option.iter (fun (c, k) -> c.{k} <- -1) n.counts;
-           n.unheard <- true;
-           Poll.interrupt n.poll)
+           if not ((not n.serving) && call_foreign s) then begin
+             if (not n.serving) || (n.stopping && n.windows = 0) then exit (signal_code s);
+             n.stopping <- true;
+             Option.iter (fun (c, k) -> c.{k} <- -1) n.counts;
+             n.unheard <- true;
+             Poll.interrupt n.poll
+           end)
     in
-    List.iter (fun s -> Sys.set_signal s stop) [ Sys.sigint; Sys.sigterm; Sys.sighup ]
+    List.iter
+      (fun s ->
+         let kept = keep_foreign s in
+         match Sys.signal s stop with Sys.Signal_handle _ when kept -> forget_foreign s | _ -> ())
+      [ Sys.sigint; Sys.sigterm; Sys.sighup ]
   end
 
 let install_handlers n =

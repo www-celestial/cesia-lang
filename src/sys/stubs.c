@@ -371,6 +371,52 @@ value cesia_copy_data(value from, value to, value size) {
 #endif
   return Val_bool(n == 0 && done >= want);
 }
+
+/* The stop signals of a program that doesn't serve, when a library of C took one before Cesia did, at the first program
+   it started: SDL takes TERM and INT, and makes each a quit event. Net.catch keeps that handler, and Cesia's calls it in
+   place of ending the program, so the library hears of the stop as it would without Cesia; then Cesia's is put back, as
+   a handler may put itself back when it runs, as SDL's does. A handler of OCaml's, or none, is no library's. */
+#include <signal.h>
+/* The runtime's own map from OCaml's numbers of signals to the system's, which signals.h declares for the runtime alone. */
+CAMLextern int caml_convert_signal_number(int);
+static struct sigaction foreign_of[NSIG];
+static volatile char foreign_kept[NSIG];
+
+static int signal_number(value s) {
+  int n = caml_convert_signal_number(Int_val(s));
+  return n > 0 && n < NSIG ? n : 0;
+}
+
+value cesia_keep_foreign(value s) {
+  int n = signal_number(s);
+  struct sigaction now;
+  if (n == 0 || sigaction(n, NULL, &now) != 0) return Val_false;
+  int kept = now.sa_handler != SIG_DFL && now.sa_handler != SIG_IGN;
+  if (kept) foreign_of[n] = now;
+  foreign_kept[n] = kept;
+  return Val_bool(kept);
+}
+
+value cesia_forget_foreign(value s) {
+  int n = signal_number(s);
+  if (n) foreign_kept[n] = 0;
+  return Val_unit;
+}
+
+value cesia_call_foreign(value s) {
+  int n = signal_number(s);
+  struct sigaction ours;
+  if (n == 0 || !foreign_kept[n] || sigaction(n, NULL, &ours) != 0) return Val_false;
+  if (foreign_of[n].sa_flags & SA_SIGINFO) {
+    siginfo_t info;
+    memset(&info, 0, sizeof info);
+    info.si_signo = n;
+    foreign_of[n].sa_sigaction(n, &info, NULL);
+  } else
+    foreign_of[n].sa_handler(n);
+  sigaction(n, &ours, NULL);
+  return Val_true;
+}
 #else
 #include <caml/fail.h>
 value cesia_spawn_group(value cmd, value args, value fds) { caml_failwith("no process groups on Windows"); }
@@ -385,6 +431,9 @@ value cesia_readlink_at(value dir, value name) BY_PATHS
 value cesia_names(value dir) BY_PATHS
 value cesia_copy_meta(value from, value to) BY_PATHS
 value cesia_copy_data(value from, value to, value size) { return Val_false; }
+value cesia_keep_foreign(value s) { return Val_false; }
+value cesia_forget_foreign(value s) { return Val_unit; }
+value cesia_call_foreign(value s) { return Val_false; }
 #endif
 
 #ifdef __linux__

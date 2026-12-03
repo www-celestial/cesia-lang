@@ -799,6 +799,12 @@
 
 ### Fixes
 
+- A program whose library of C took TERM or INT before Cesia did, as SDL takes them to make them a quit event, quits as
+  the library makes it once it has started another program: the first `sys.Run` put Cesia's handler over the library's,
+  and TERM ended the program at once, exit 143, where a window asked it to quit (Cemacs ended without saving its
+  state). Cesia's handler now calls the library's in place of ending a program that doesn't serve, and passes the
+  signal on to the programs started as before; `sys.TakeStops` is unchanged. `tests/c/stop-chained` raises TERM twice
+  after a `sys.Run`, and the handler of the library hears both.
 - Compiled to WebAssembly, `dict.GetOr` shares the default it gives back, as the native does: a list given as the
   default, then written through the result, changed the variable it came from too (`[9, 2] [9, 2]` where `cesia run`
   prints `[1, 2] [9, 2]`); `tests/lang/dict-keyed` found it under `tools/wasm-test.sh`.

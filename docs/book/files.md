@@ -364,11 +364,13 @@ program that keeps running, a server or a shell, [sys.Start] gives a process to 
 [sys.Stop] asks it to end, with the TERM signal. Its `dir` is the folder it runs in, as for [sys.Run].
 
 The programs started this way follow their program when it gets a stop signal. TERM, which a service manager sends to
-this program alone, goes on to each of them. INT and HUP come from a terminal, which sends them to every program it runs:
-they reach the programs started by themselves, but a [sys.Run] with a `timeout`, which runs apart, gets them from Cesia.
-A program that doesn't serve then ends at once, as it would without having started any; one that serves stops as the
-chapter [HTTP](http.md#stopping) says. Under `cesia test`, they also end with the test that started them, as the chapter
-[Tests](tests.md) says.
+this program alone, goes on to each of them. INT and HUP come from a terminal, which sends them to every program it
+runs: they reach the programs started by themselves, but a [sys.Run] with a `timeout`, which runs apart, gets them from
+Cesia. A program that doesn't serve then ends at once, as it would without having started any; one that serves stops as
+the chapter [HTTP](http.md#stopping) says. Under `cesia test`, they also end with the test that started them, as the
+chapter [Tests](tests.md) says. A library of C may have taken the signal before, as SDL takes TERM and INT to make them
+a quit event of the window: Cesia then hands the signal to that library instead of ending the program, so a window quits
+as it would have without the programs started, the window's program deciding when to end.
 
 Under `--watch`, a program that must save its state before it ends takes the signals itself: [sys.TakeStops]`(true)` makes
 TERM and INT no longer end it, and [sys.StopAsked] tells whether one came since its last call, for the program to end by
