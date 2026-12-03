@@ -854,6 +854,18 @@ let write_all fd s =
 
 let answer vs = write_all Unix.stdout (Wire.message vs)
 
+(* A codec libheif was built without shows only when the pixels are made, its header read: HEIC in sharp's build, which
+   has no HEVC. An Err of Code "format" that names it, not "decode": the file is sound. *)
+let unbuilt code m =
+  let mark = "has not been built in: " in
+  let n = String.length m and k = String.length mark in
+  let rec find i = if i + k > n then None else if String.sub m i k = mark then Some (i + k) else find (i + 1) in
+  match find 0 with
+  | None -> code, m
+  | Some at ->
+    let stop = match String.index_from_opt m at ' ' with Some j -> j | None -> n in
+    "format", Printf.sprintf "libvips %s decodes no %s: its libheif was built without it" (Vips.version ()) (String.sub m at (stop - at))
+
 let loop () =
   try
     while true do
@@ -863,7 +875,7 @@ let loop () =
       let body = read_exact Unix.stdin n in
       let reply =
         try Wire.Bool true :: serve (Wire.values body) with
-        | Vips.Error (code, m) -> [ Wire.Bool false; Text code; Text m ]
+        | Vips.Error (code, m) -> let code, m = unbuilt code m in [ Wire.Bool false; Text code; Text m ]
         | Wire.Bad m -> [ Wire.Bool false; Text "args"; Text m ]
         | Missing_symbol s -> [ Wire.Bool false; Text "library"; Text ("libvips lacks " ^ s) ]
       in
