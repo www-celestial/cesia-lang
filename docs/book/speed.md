@@ -180,6 +180,12 @@ checked by XXH64 instead of BLAKE2b: a first [plot.Svg] of a line, from the star
 6.99 ms against 10.29, a session of cells that draws one 7.74 against 11.54, and `use std/plot` 4.08 against 4.38, 21
 runs of each, alternated, medians ([How Cesia works](internals.md#the-cache-of-loaded-packages)).
 
+Before Cesia's first instruction, the system's loader relocates the binary, which is *position-independent* so that it
+lands at a random address at each start, a defence against exploits that Cesia keeps: 0.99 of the 2.23 million
+instructions of `io.Print(1)`, measured on 2026-12-03. The plugins, loaded at their first use, are linked so that their
+load looks up none of their own names: 2.4 to 5.5 times fewer instructions for each load. [How Cesia
+works](internals.md#what-the-loader-does) gives the numbers and the commands that measure them.
+
 ### Computing
 
 Milliseconds, median and 95% interval of 101 runs; the row `dyn` measured again, the same way, once its slowdown was

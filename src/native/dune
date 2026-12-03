@@ -6,7 +6,19 @@
 
 (library
  (name cesia_native)
+ (no_dynlink)
  (wrapped false)
  (ocamlc_flags
   (:standard -opaque))
  (libraries cesia cesia_sys))
+
+; Its plugin, linked as every plugin is (src/sys/dune).
+
+(rule
+ (targets cesia_native.cmxs)
+ (deps
+  ../sys/plugin.map
+  cesia_native.cmxa
+  cesia_native%{ext_lib})
+ (action
+  (run %{ocamlopt} -shared -linkall %{read-lines:../sys/plugin_flags} -I . -o %{targets} cesia_native.cmxa)))

@@ -4,6 +4,7 @@
 
 (library
  (name cesia_debug)
+ (no_dynlink)
  (flags
   (:standard -open Cesia -open Cesia_sys))
  (libraries cesia cesia_sys unix))
@@ -12,3 +13,14 @@
 (env
  (release
   (ocamlopt_flags (-inline 200))))
+
+; Its plugin, linked as every plugin is (src/sys/dune).
+
+(rule
+ (targets cesia_debug.cmxs)
+ (deps
+  ../sys/plugin.map
+  cesia_debug.cmxa
+  cesia_debug%{ext_lib})
+ (action
+  (run %{ocamlopt} -shared -linkall %{read-lines:../sys/plugin_flags} -I . -o %{targets} cesia_debug.cmxa)))
