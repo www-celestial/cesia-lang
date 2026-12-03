@@ -4,7 +4,8 @@ Dans ce chapitre, votre programme parle à un serveur de base de données : Post
 même que dans [SQLite](sqlite.md) : les mêmes appels, les mêmes lignes, transactions et erreurs ; seule l'URL donnée à
 [sql.Open] change. Vous allez ouvrir un serveur, lire et écrire des lignes, relancer une transaction qu'un conflit a
 arrêtée, charger beaucoup de lignes d'un coup, lire un grand résultat au fil de l'eau, entendre les notifications du
-serveur, et voir ce qui protège la connexion.
+serveur, et voir ce qui protège la connexion. Ce qui est propre à chaque serveur, ses logins et ses types, est sur les
+pages [PostgreSQL](postgresql.md) et [MySQL et MariaDB](mysql.md).
 
 ![Un programme, une API : sql.Open lit l'URL ; sqlite: va à SQLite dans le processus, postgres:// au driver de PostgreSQL, mysql:// à celui de MySQL et MariaDB, chacun par son propre protocole, avec un pool de connexions entre les fibres et le serveur.](../../book/images/sql-backends-fr.svg)
 
@@ -170,6 +171,7 @@ Une liste d'instructions, avec une liste de leurs paramètres, une pour chacune,
 en un aller-retour. [sql.Exec] donne le `{Changed, LastId}` de chacune, [sql.Query] les lignes de chacune :
 
 ```cesia norun
+use std/value
 rows = [["note $k"] for k in 1..1000]
 add = "insert into notes (title) values (?)"
 done = sql.Exec([add for r in rows], rows, db)!
@@ -217,6 +219,8 @@ valeurs : `missing` est NULL, une liste un tableau, un dictionnaire son JSON, un
 comme un fichier ou une réponse HTTP les prend :
 
 ```cesia norun
+use std/date
+use std/sys
 sql.Exec("copy notes (title) from stdin", "pack\ngo\n", db) --> result.Ok({Changed: 2, LastId: missing})
 sql.Exec("copy notes (title, due) from stdin", [["pay rent", date.Date(2026, 12, 5)], ["call Bo", missing]], db) --> result.Ok({Changed: 2, LastId: missing})
 sql.Each(r -> sys.Append("notes.csv", r.Data), "copy (select title from notes) to stdout (format csv)", [], db)
@@ -290,10 +294,6 @@ partout, sans base de données : un serveur qui refuse TLS, un qui envoie des oc
 peu de tours, un *nonce* (un nombre à usage unique) qui n'est pas celui du client, un message de 2 Go, MySQL sans TLS, et
 MySQL qui demande le mot de passe en clair.
 
-## La vitesse
-
-<!-- NUMBERS -->
-
 ## Comment c'est fait
 
 Les deux protocoles sont écrits dans l'OCaml de Cesia, dans un *plugin* (un module chargé à la demande),
@@ -301,10 +301,27 @@ Les deux protocoles sont écrits dans l'OCaml de Cesia, dans un *plugin* (un mod
 programme qui n'en utilise pas n'en paie jamais rien, pas même à son démarrage. [std/sql] exécute le même code Cesia sur
 chaque base et n'a aucun appel à lui pour les serveurs : les fonctions natives de [std/sqlite3] qu'il appelle passent à
 ce plugin le pool, la connexion ou le curseur d'un serveur, ou une liste d'instructions, aux endroits où elles
-distinguent déjà un handle ou un texte de SQLite d'une mauvaise valeur. Il ne demande
-aucune bibliothèque cliente : TLS passe par l'OpenSSL que Cesia utilise déjà. Deux autres façons ont d'abord été
+distinguent déjà un handle ou un texte de SQLite d'une mauvaise valeur. Un programme de SQLite ne charge aucune ligne
+du code d'un serveur, et exécute les mêmes instructions qu'avant l'arrivée des serveurs. Il ne demande aucune
+bibliothèque cliente : TLS passe par l'OpenSSL que Cesia utilise déjà. Deux autres façons ont d'abord été
 construites et mesurées sur les trois mêmes chemins, une ligne par sa clé, 1 000 lignes, et 1 000 inserts : libpq, la
-bibliothèque C de PostgreSQL, appelée depuis OCaml, et le protocole écrit en Cesia par-dessus [std/net]. <!-- PROTO -->
+bibliothèque C de PostgreSQL, appelée depuis OCaml, et le protocole écrit en Cesia par-dessus [std/net]. La vitesse de
+chacune, médianes de 11 mesures chacune, alternées, sur PostgreSQL 18 sur la même machine, le client épinglé sur quatre
+cœurs et le serveur sur quatre autres :
+
+| | libpq depuis OCaml | le protocole en Cesia | le protocole en OCaml, gardé |
+|---|---|---|---|
+| une ligne par sa clé | 56,8 µs | 77,2 µs | 50,7 µs |
+| 1 000 lignes | 1 850 µs | 3 721 µs | 1 101 µs |
+| 1 000 inserts, en pipeline | 16,4 ms | 28,0 ms | 17,4 ms |
+| mémoire du processus | 16 Mo | 21 à 27 Mo | 12 Mo |
+
+Le protocole en OCaml lit 1 000 lignes 40 % plus vite que libpq (p < 0,001), car il décode le format binaire directement
+en valeurs de Cesia, là où libpq donne des textes à convertir à nouveau ; une ligne par sa clé et les inserts vont aussi
+vite (les écarts, 11 % et 6 %, sont dans le bruit : p = 0,10 et 0,60). Il ne demande aucune bibliothèque qu'un système
+pourrait ne pas avoir, ne lit ni fichier de mots de passe ni variable d'environnement en dehors des permissions du
+programme, et attend dans la fibre sur la socket elle-même : libpq, attendue de la même façon, s'est bloquée dans 2 de
+ses 11 mesures de 1 000 lignes, à attendre des données qu'elle avait déjà lues d'avance.
 
 ## Pour aller plus loin
 

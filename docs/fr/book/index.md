@@ -103,6 +103,8 @@ Annexes, pour chercher quelque chose :
 - [Messages d'erreur](messages.md) : chaque message que Cesia peut afficher, d'où il vient, et quoi faire.
 - [Modules pour les outils](tools.md) : std/cesia, std/syntax, std/columns, std/sqlite3, std/vips et std/debug, avec lesquels les
   propres outils de Cesia sont écrits.
+- [PostgreSQL](postgresql.md) et [MySQL et MariaDB](mysql.md) : ce que std/sql fait sur chaque serveur, son URL, ses
+  logins, ses types et ce que lui seul a.
 - [Mots](glossary.md) : les noms des idées de ce livre, tels que les programmeurs les disent, chacun avec son chapitre.
 - [Références](references.md) : les articles, les standards et les livres que Cesia suit, chacun avec ce qu'il en a pris.
 

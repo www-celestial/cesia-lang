@@ -164,6 +164,7 @@ A list of statements, with a list of their parameters, one for each, runs all or
 trip. [sql.Exec] gives the `{Changed, LastId}` of each, [sql.Query] the rows of each:
 
 ```cesia norun
+use std/value
 rows = [["note $k"] for k in 1..1000]
 add = "insert into notes (title) values (?)"
 done = sql.Exec([add for r in rows], rows, db)!
@@ -207,6 +208,8 @@ after the other, then `missing`. A row is a list of values: `missing` is NULL, a
 whole lines, as a file or an HTTP response takes them:
 
 ```cesia norun
+use std/date
+use std/sys
 sql.Exec("copy notes (title) from stdin", "pack\ngo\n", db) --> result.Ok({Changed: 2, LastId: missing})
 sql.Exec("copy notes (title, due) from stdin", [["pay rent", date.Date(2026, 12, 5)], ["call Bo", missing]], db) --> result.Ok({Changed: 2, LastId: missing})
 sql.Each(r -> sys.Append("notes.csv", r.Data), "copy (select title from notes) to stdout (format csv)", [], db)
