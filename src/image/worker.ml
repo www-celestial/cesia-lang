@@ -42,7 +42,7 @@ let put_at at p n =
   let need = at + n in
   if need > Libc.size_of !memfd then begin
     let size = (need + 0xFFFFF) land lnot 0xFFFFF in
-    if not (Libc.ftruncate !memfd size) then raise (Vips.Error ("memory", "the answer doesn't fit in the memory allowed"))
+    if not (Libc.grow !memfd size) then raise (Vips.Error ("memory", "the answer doesn't fit in the memory allowed"))
   end;
   map need;
   ignore (c3 !memcpy (!region + at) p n)
@@ -109,9 +109,25 @@ let loader = function
 
 let can_animate = function "gif" | "webp" | "avif" | "heic" | "tiff" -> true | _ -> false
 let loaders = List.map (fun f -> snd (loader f)) [ "jpeg"; "png"; "webp"; "avif"; "jxl"; "gif"; "tiff"; "svg" ]
-let savers = [ "VipsForeignSaveJpegBuffer"; "VipsForeignSavePngBuffer"; "VipsForeignSaveWebpBuffer";
-               "VipsForeignSaveHeifBuffer"; "VipsForeignSaveJxlBuffer"; "VipsForeignSaveCgifBuffer";
-               "VipsForeignSaveTiffBuffer" ]
+(* The savers, by the format asked: only these, the rest of libvips' are blocked. *)
+let saver = function
+  | "jpeg" -> Some "VipsForeignSaveJpegBuffer" | "png" -> Some "VipsForeignSavePngBuffer"
+  | "webp" -> Some "VipsForeignSaveWebpBuffer" | "avif" -> Some "VipsForeignSaveHeifBuffer"
+  | "jxl" -> Some "VipsForeignSaveJxlBuffer" | "gif" -> Some "VipsForeignSaveCgifBuffer" | "tiff" -> Some "VipsForeignSaveTiffBuffer"
+  | _ -> None
+
+let savers = List.filter_map saver [ "jpeg"; "png"; "webp"; "avif"; "jxl"; "gif"; "tiff" ]
+
+(* A codec this libvips was built without: Arch's and Homebrew's have them all; the one a release holds, sharp's, has no
+   JPEG XL. Said by name, as an Err of Code "format", before anything is read or made. *)
+let format_name = function
+  | "jpeg" -> "JPEG" | "png" -> "PNG" | "webp" -> "WebP" | "avif" -> "AVIF" | "heic" -> "HEIC" | "jxl" -> "JPEG XL"
+  | "gif" -> "GIF" | "tiff" -> "TIFF" | "svg" -> "SVG" | f -> f
+
+let built cls = t1 (Vips.fn "g_type_from_name") cls <> 0
+
+let without verb format =
+  raise (Vips.Error ("format", Printf.sprintf "libvips %s %s no %s: it was built without it" (Vips.version ()) verb (format_name format)))
 
 (* The sources of the request: their place in the shared memory. *)
 let sources : (int * int) array ref = ref [||]
@@ -124,6 +140,7 @@ let source k =
 (* [open_source] gives the image of a source as its loader reads it, lazily: the header only, for now. *)
 let open_source buf len format ~animated ~dpi ~access =
   let fname, nick = loader format in
+  if not (built nick) then without "reads" format;
   (* libvips must read the same format in these bytes: a file whose first bytes say JPEG and that a loader of libvips
      takes for something else is refused. *)
   let found = Vips.find_loader buf len in
@@ -562,6 +579,7 @@ let encode c p =
   let bg = colour c in
   (match quality with Some q when q < 1 || q > 100 -> bad "a quality from 1 to 100" | _ -> ());
   (match effort with Some e when e < 1 || e > 10 -> bad "an effort from 1 to 10" | _ -> ());
+  (match saver format with Some cls when not (built cls) -> without "writes" format | _ -> ());
   let animates = format = "gif" || format = "webp" in
   let img = joined p animates in
   let img = if format = "jpeg" && Vips.has_alpha img then
@@ -879,7 +897,8 @@ let modules () =
          let path = Filename.concat dir m in
          (* G_MODULE_BIND_LAZY; GModule runs the module's g_module_check_init, which registers its classes. *)
          if Sys.file_exists path then ignore (t2 (Vips.fn "g_module_open") path 1))
-      [ "vips-heif.so"; "vips-jxl.so" ]
+      (* GModule's modules end with .so on every system, macOS's included; Meson may have made them .dylib there. *)
+      [ "vips-heif.so"; "vips-jxl.so"; "vips-heif.dylib"; "vips-jxl.dylib" ]
   end
 
 (* What loads at its first use, loaded now, before the walls close the files: fontconfig's configuration and caches,
@@ -889,6 +908,10 @@ let warm () =
   (try ignore (Vips.op "vips_text" ~fixed:2 [ `Out; `A (S "Warm"); `A (name "font"); `A (S "sans 12") ]) with Vips.Error _ -> ());
   Vips.release ();
   ignore (Vips.last_error ())
+
+(* The oldest libvips std/image runs on: 8.13 blocks loaders by name (vips_operation_block_set), 8.15 writes metadata by
+   kind (the option keep of the savers). An older one is refused at the start, by name, never midway in an image. *)
+let oldest = 8, 15
 
 let start fd threads memory =
   memfd := fd;
@@ -903,6 +926,10 @@ let start fd threads memory =
   if not (load_ffi ()) then fail "no libffi";
   (match Vips.open_library () with Ok () -> () | Error m -> fail ("libvips: " ^ m));
   (try
+     let v k = c1 (Vips.fn "vips_version") k in
+     if (v 0, v 1) < oldest then
+       fail (Printf.sprintf "libvips %d.%d.%d is too old: std/image needs %d.%d or later, which a release of Cesia holds in its lib/"
+               (v 0) (v 1) (v 2) (fst oldest) (snd oldest));
      if vcall (Vips.fn "vips_init") ~fixed:1 [ S "cesia" ] <> 0 then fail ("libvips: " ^ Vips.last_error ());
      modules ();
      ignore (c1 (Vips.fn "vips_cache_set_max") 0);
@@ -915,6 +942,12 @@ let start fd threads memory =
      List.iter (fun n -> block n false) (loaders @ savers);
      block "VipsSystem" true
    with Missing_symbol s -> fail ("libvips lacks " ^ s));
+  (* macOS: the shared memory, of a size set once, mapped whole now, before the walls: Seatbelt may refuse to map it
+     later. *)
+  if !Libc.macos then begin
+    Libc.adopt fd memory;
+    (try map memory with Vips.Error (_, m) -> fail m)
+  end;
   warm ();
   (match Sandbox.enter ~memfd:fd ~memory with Ok () -> () | Error m -> fail ("sandbox: " ^ m));
   answer [ Wire.Bool true; Text "ready"; Text (Vips.version ()); Text !Sandbox.level ];

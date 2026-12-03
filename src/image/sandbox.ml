@@ -1,6 +1,7 @@
 (* The worker's walls, raised once libvips is loaded and warm, before the first byte of an image is read. A decoder with a
-   flaw that a hostile file exploits runs code in this process; the walls leave that code nothing to reach:
+   flaw that a hostile file exploits runs code in this process; the walls leave that code nothing to reach.
 
+   On Linux:
    - limits (setrlimit): its address space (the memory allowed), the size of the shared memory it may grow (the same),
      no core dump (a dump would hold the pixels of someone's photo), a few descriptors;
    - no new privileges, and not dumpable: no setuid program gives it more, no process of the same user reads its memory;
@@ -8,6 +9,13 @@
    - seccomp: a list of the system calls libvips makes once warm; a thread but no process, memory but never executable,
      writes only to its answers and to /dev/null, no socket, no program, no signal to another process. A call outside
      the list fails with EPERM; a call that only an attack makes (execve, ptrace, socket, ...) kills the worker at once.
+
+   On macOS, the Seatbelt of the system, which its own services run in (sandbox_init): a profile that denies every
+   operation but reading the fonts and the system's settings (sysctl), and a signal to itself (abort): no other file, no
+   network, no program, no process, no signal out, no service of the system (Mach). Its limits: its address space grows
+   by the memory allowed at most, no core dump, a few descriptors. The shared memory can't change size at all (see
+   libc.ml), and a process of the same user can't read its memory (task_for_pid needs a right macOS gives only to
+   debuggers).
 
    The kernel checks each wall; this code only states them. Numbers: Linux's uapi headers, x86-64 and arm64. *)
 
@@ -138,7 +146,64 @@ let level = ref "none"
 
 let pr_set_no_new_privs = 38 and pr_set_dumpable = 4 and pr_set_seccomp = 22 and seccomp_mode_filter = 2
 
+(* macOS: the folders of fonts that fontconfig reads (its default configuration on macOS, and Homebrew's), and the caches
+   and settings of the user's; then their parents, whose metadata only is read when a path is made canonical. A HOME with
+   a quote, a backslash or a control character is left out rather than written into the profile. *)
+let mac_font_dirs () =
+  let plain h = h <> "" && h.[0] = '/' && String.for_all (fun c -> c >= ' ' && c <> '"' && c <> '\\' && c <> '\127') h in
+  let home = match Sys.getenv_opt "HOME" with
+    | Some h when plain h -> [ h ^ "/Library/Fonts"; h ^ "/.cache/fontconfig"; h ^ "/.config/fontconfig"; h ^ "/.fontconfig"; h ^ "/.local/share/fonts"; h ^ "/.fonts" ]
+    | _ -> [] in
+  [ "/System/Library/Fonts"; "/Library/Fonts"; "/usr/local/etc/fonts"; "/usr/local/share/fontconfig"; "/usr/local/share/fonts";
+    "/usr/local/var/cache/fontconfig"; "/opt/homebrew/etc/fonts"; "/opt/homebrew/share/fontconfig"; "/opt/homebrew/share/fonts";
+    "/opt/homebrew/var/cache/fontconfig" ] @ home
+
+let parents dirs =
+  let rec up d acc = let p = Filename.dirname d in if p = d then acc else up p (if List.mem p acc then acc else p :: acc) in
+  List.fold_left (fun acc d -> up d acc) [] dirs
+
+(* The profile, in the Scheme of Seatbelt (SBPL): what isn't allowed is denied. *)
+let seatbelt dirs =
+  let quoted f d = Printf.sprintf "(%s \"%s\")" f d in
+  String.concat "\n"
+    [ "(version 1)"; "(deny default)"; "(allow sysctl-read)"; "(allow signal (target self))";
+      "(allow file-read* " ^ String.concat " " (List.map (quoted "subpath") dirs) ^ ")";
+      "(allow file-read-metadata " ^ String.concat " " (List.map (quoted "literal") (parents dirs)) ^ ")" ]
+
+(* proc_pidinfo(pid, PROC_PIDTASKINFO, 0, buffer, sizeof (struct proc_taskinfo)): its first word, the size of the address
+   space, which RLIMIT_AS bounds on macOS (the kernel's vm_map size). *)
+let address_space () =
+  let info = cells 12 in
+  let n = int32 (Int64.of_int (c5 (Libc.fn "proc_pidinfo") (Libc.getpid ()) 4 0 info 96)) in
+  let size = cell info 0 in
+  free info;
+  if n = 96 && size > 0 then Some size else None
+
+let enter_macos ~memory =
+  let limit which v = if not (Libc.set_limit which v v) then failwith (Printf.sprintf "setrlimit %d: errno %d" which (Libc.errno ())) in
+  try
+    (* What is mapped already, libvips and the shared memory included, then the memory allowed: macOS counts every
+       mapping, those of the system's shared libraries too, so a limit of the memory alone could not even be set. *)
+    (match address_space () with
+     | Some size -> limit (Libc.rlimit_as ()) (size + memory)
+     | None -> failwith "proc_pidinfo gave no size of the address space");
+    limit Libc.rlimit_core 0;
+    limit (Libc.rlimit_nofile ()) 64;
+    let profile = strdup (seatbelt (mac_font_dirs ())) in
+    let error = cells 1 in
+    let r = int32 (Int64.of_int (c3 (Libc.fn "sandbox_init") profile 0 error)) in
+    free profile;
+    let message = if cell error 0 <> 0 then cstring (cell error 0) else "" in
+    if cell error 0 <> 0 then ignore (c1 (Libc.fn "sandbox_free_error") (cell error 0));
+    free error;
+    if r <> 0 then failwith ("Seatbelt refused its profile: " ^ message);
+    level := "seatbelt";
+    Ok ()
+  with Failure m -> Error m
+
 let enter ~memfd ~memory =
+  if !Libc.macos then enter_macos ~memory
+  else
   (* The machine, from uname(2): its fifth field of 65 bytes, "x86_64" or "aarch64". *)
   let arm =
     let buf = cells 50 in
@@ -148,14 +213,14 @@ let enter ~memfd ~memory =
     if m = "aarch64" then Some true else if m = "x86_64" then Some false else None
   in
   match arm with
-  | None -> Error "no sandbox for this processor: std/image runs on x86-64 and arm64 Linux"
+  | None -> Error "no sandbox for this processor: std/image runs on x86-64 and arm64 Linux, and on macOS"
   | Some arm ->
     let limit which v = if not (Libc.set_limit which v v) then failwith "setrlimit" in
     (try
-       limit Libc.rlimit_as memory;
+       limit (Libc.rlimit_as ()) memory;
        limit Libc.rlimit_fsize memory;
        limit Libc.rlimit_core 0;
-       limit Libc.rlimit_nofile 64;
+       limit (Libc.rlimit_nofile ()) 64;
        if Libc.prctl pr_set_no_new_privs 1 0 <> 0 then failwith "no_new_privs";
        ignore (Libc.prctl pr_set_dumpable 0 0);
        let landlock = landlock (font_dirs ()) in

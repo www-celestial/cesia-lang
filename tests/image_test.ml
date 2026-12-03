@@ -1,7 +1,7 @@
 (* The walls of std/image's worker, each tried: a process forked here enters the same sandbox as cesia image-worker, then
    makes one call that a decoder taken over by a hostile file would make. Each call must fail, or kill the process with
-   SIGSYS; the calls libvips needs must still work. Linux on x86-64 or arm64 only; elsewhere, or without libffi, it says
-   why and passes. *)
+   SIGSYS; the calls libvips needs must still work. Linux on x86-64 or arm64 (seccomp, Landlock) and macOS (Seatbelt);
+   elsewhere, or without libffi, it says why and passes. *)
 open Cesia_image
 
 let memory = 1 lsl 31
@@ -14,8 +14,8 @@ let show = function Killed -> "killed" | Refused -> "refused" | Allowed -> "allo
 let attempt call =
   match Unix.fork () with
   | 0 ->
-    let fd = match Libc.memfd "image-test" with Ok fd -> fd | Error _ -> Unix._exit 9 in
-    (match Sandbox.enter ~memfd:fd ~memory with Ok () -> () | Error _ -> Unix._exit 8);
+    let fd = match Libc.shared "image-test" ~most:65536 with Ok fd -> fd | Error _ -> Unix._exit 9 in
+    (match Sandbox.enter ~memfd:fd ~memory with Ok () -> () | Error m -> prerr_endline ("image_test: " ^ m); Unix._exit 8);
     Unix._exit (if call fd then 0 else 1)
   | pid ->
     (match snd (Unix.waitpid [] pid) with
@@ -70,11 +70,39 @@ let cases =
     "grow the shared memory", Allowed, (fun fd -> Libc.ftruncate fd 65536);
     "a font", Allowed, (fun _ -> match !font with Some p -> ok (vcall (fn "open") ~fixed:2 [ S p; I 0 ]) | None -> true) ]
 
+(* macOS: Seatbelt refuses with EPERM, never kills; the same threats, in macOS's numbers (O_CREAT 0x200, MAP_ANON 0x1000,
+   SIGCONT 19). A listening socket of this process is what the child tries to reach. *)
+let listener =
+  lazy
+    (let s = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+     Unix.bind s (Unix.ADDR_INET (Unix.inet_addr_loopback, 0));
+     Unix.listen s 1;
+     Unix.getsockname s)
+
+let mac_cases =
+  let open Ffi in
+  let refused f = try f () with Unix.Unix_error _ -> false in
+  [ "connect to a socket", Refused,
+    (fun _ -> refused (fun () -> let s = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in Unix.connect s (Lazy.force listener); true));
+    "execve /bin/sh", Refused, (fun _ -> refused (fun () -> Unix.execv "/bin/sh" [| "/bin/sh"; "-c"; "exit 0" |]));
+    "fork", Refused, (fun _ -> let pid = c0 (fn "fork") in if pid = 0 then Unix._exit 0 else ok (int32 (Int64.of_int pid)));
+    "a signal to its parent", Refused, (fun _ -> ok (c2 (fn "kill") (Unix.getppid ()) 19));
+    "open /etc/passwd", Refused, (fun _ -> ok (vcall (fn "open") ~fixed:2 [ S "/etc/passwd"; I 0 ]));
+    "open of a new file", Refused, (fun _ -> ok (vcall (fn "open") ~fixed:2 [ S "/tmp/cesia-image-test"; I 0x201; I 0o600 ]));
+    "stat of /etc/passwd", Refused, (fun _ -> ok (vcall (fn "stat") ~fixed:(-1) [ S "/etc/passwd"; L (cells 32) ]));
+    "ftruncate of the shared memory", Refused, (fun fd -> ok (c2 (fn "ftruncate") fd 4096));
+    (* What libvips needs. *)
+    "memory", Allowed, (fun _ -> let a = c6 (fn "mmap") 0 (1 lsl 20) 3 0x1002 (-1) 0 in a <> -1 && a <> 0);
+    "write to the answers", Allowed, (fun _ -> ok (c3 (fn "write") 1 (cells 1) 0));
+    "a font", Allowed, (fun _ -> match !font with Some p -> ok (vcall (fn "open") ~fixed:2 [ S p; I 0 ]) | None -> true) ]
+
 let () =
-  if Sys.os_type <> "Unix" || not (Sys.file_exists "/proc/self") then print_endline "image_test: Linux only, skipped"
+  if Sys.os_type <> "Unix" then print_endline "image_test: Linux and macOS only, skipped"
   else if not (Libc.load () && Ffi.load_ffi ()) then print_endline "image_test: no libffi, skipped"
+  else if not (!Libc.macos || Sys.file_exists "/proc/self") then print_endline "image_test: Linux and macOS only, skipped"
   else begin
-    font := first_font "/usr/share/fonts";
+    let cases = if !Libc.macos then (ignore (Lazy.force listener); mac_cases) else cases in
+    font := first_font (if !Libc.macos then "/System/Library/Fonts" else "/usr/share/fonts");
     let failed = ref 0 in
     List.iter
       (fun (name, want, call) ->

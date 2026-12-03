@@ -132,15 +132,22 @@ let environment () =
   let pass name = match Sys.getenv_opt name with Some v when v <> "" -> [ name ^ "=" ^ v ] | _ -> [] in
   Array.of_list
     ([ "LC_ALL=C"; "MALLOC_ARENA_MAX=2"; "VIPSHOME=/nonexistent/cesia-image"; Printf.sprintf "VIPS_DISC_THRESHOLD=%d" (!memory * 2); "VIPS_WARNING=0" ]
+     (* macOS: Pango's fonts from fontconfig, files the walls let it read, as on Linux, rather than CoreText's, which asks
+        a service of the system that the walls close. *)
+     @ (if !Libc.macos then [ "PANGOCAIRO_BACKEND=fontconfig" ] else [])
      (* HOME for the fonts of the user, which fontconfig reads; CESIA_SANDBOX_LOG=1 logs each call the sandbox refuses. *)
      @ pass "HOME" @ pass "CESIA_SANDBOX_LOG")
 
+(* Windows has neither walls the worker could raise: std/image says so at its first image, as an Err. *)
+let no_sandbox = "std/image decodes in a worker walled in by the sandbox of Linux (seccomp, Landlock) or of macOS (Seatbelt): Windows has none of them yet"
+
 let spawn poll ctx =
+  if Sys.win32 then raise (Failed ("library", no_sandbox));
   if not (Libc.load ()) then raise (Failed ("library", "no C library"));
   if not (Ffi.load_ffi ()) then raise (Failed ("library", "no libffi, which std/image calls libvips through"));
-  let fd = match Libc.memfd "cesia-image" with Ok fd -> fd | Error m -> raise (Failed ("library", m)) in
+  let fd = match Libc.shared "cesia-image" ~most:!memory with Ok fd -> fd | Error m -> raise (Failed ("library", m)) in
   let size = 4 * mib in
-  if not (Libc.ftruncate fd size) then (Libc.close fd; raise (Failed ("memory", "no shared memory")));
+  if not (Libc.grow fd size) then (Libc.close fd; raise (Failed ("memory", "no shared memory")));
   let map = match Libc.mmap fd size with Some a -> a | None -> Libc.close fd; raise (Failed ("memory", "no shared memory")) in
   let in_r, in_w = Unix.pipe ~cloexec:true () and out_r, out_w = Unix.pipe ~cloexec:true () in
   let null = Unix.openfile "/dev/null" [ Unix.O_WRONLY; Unix.O_CLOEXEC ] 0 in
@@ -185,7 +192,7 @@ let give poll w =
 let ensure w need =
   if need > w.size then begin
     let size = (need + mib - 1) land lnot (mib - 1) in
-    if not (Libc.ftruncate w.memfd size) then raise (Failed ("memory", "the shared memory can't grow"));
+    if not (Libc.grow w.memfd size) then raise (Failed ("memory", "the shared memory can't grow"));
     w.size <- size
   end;
   if need > w.map_size then begin
@@ -202,7 +209,9 @@ let take_bytes w at n =
   if at < 0 || n < 0 || at > !memory * 4 || n > !memory * 4 then raise (Wire.Bad "bytes outside the shared memory");
   let real = Libc.size_of w.memfd in
   if at + n > real then raise (Wire.Bad "bytes outside the shared memory");
-  w.size <- max w.size real;
+  (* What the worker grew it to: its real size, on Linux; on macOS, where it is as large as it may be from the start, the
+     end of the answer. *)
+  w.size <- max w.size (if !Libc.macos then at + n else real);
   if at + n > w.map_size then ensure w (at + n);
   Ffi.bytes_at (w.map + at) n
 
@@ -269,6 +278,7 @@ let run poll ctx (a : t array) : t =
   if Array.length sources > 64 then Runtime.fail ctx Type (Messages.plain "vips.Run takes at most 64 sources.");
   match take poll ctx with
   | exception Failed (code, m) -> fault ctx.w code m
+  | exception Ffi.Missing_symbol name -> fault ctx.w "library" ("the C library lacks " ^ name)
   | w ->
     let timed_out = ref false in
     let cancel = Cesia_sys.Poll.timer poll seconds (fun () -> timed_out := true; kill w) in
