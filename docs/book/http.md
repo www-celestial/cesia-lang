@@ -615,10 +615,10 @@ this one: the median of 11 processes each, run in turn, load 2.0 to 2.5, with th
 | A page of 4 KB with 24 slots in every kind of place, at its first use | 21.4 µs | 16.6 µs | -22.4 % [-28.9, -20.0] |
 
 A page rendered again only escapes its values, as its source's pieces are kept. Once in a process, the first template
-loads the plugin, 567,000 instructions: a program that renders one template takes 0.2 to 0.45 ms more (3.71 ms instead
+loads the plugin, 554,000 instructions: a program that renders one template takes 0.2 to 0.45 ms more (3.71 ms instead
 of 3.49, then 3.98 instead of 3.54: two series of 21 processes each, load 2.2 to 2.8). A program that uses `std/http`
-without a template loads none of it and starts as before (3.45 ms against 3.41, within the noise, p 0.48; 3.914 million
-instructions against 3.916). Memory: the peak of such a program is as before, 12.2 MB, with one
+without a template loads none of it and starts as before (3.45 ms against 3.41, within the noise, p 0.48; 3.726 million
+instructions against 3.728). Memory: the peak of such a program is as before, 12.2 MB, with one
 template too; 2,000 renders of the page of 4 KB peak at 17.6 MB instead of 31.0 MB. So build a source once, a text of
 the program or a file read at start, and put what changes in `{{name}}`: a source made anew at each request is read
 each time and never kept, and what it holds isn't escaped.

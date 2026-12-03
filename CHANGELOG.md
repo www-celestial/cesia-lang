@@ -285,7 +285,7 @@
 - What it costs: the page of 20 rows of `bench/template.ce` takes 15.1 µs instead of 169.0 (-91 %, n=11, load 2.0 to
   2.5), as a source's pieces are kept from its second use; a row's source at its first use 2.7 µs instead of 7.7, a
   page of 4 KB 16.6 µs instead of 21.4. Once in a process, the first template loads the plugin `cesia_template.cmxs`:
-  567,000 instructions, 0.2 to 0.45 ms (a program that renders one template, two series of n=21). A program that uses `std/http`
+  554,000 instructions, 0.2 to 0.45 ms (a program that renders one template, two series of n=21). A program that uses `std/http`
   without a template loads none of it: its start and its memory as before.
 - The book: [Escaping](docs/book/http.md#escaping), with what each place does, the attacks it is tested against (OWASP's
   XSS Filter Evasion Cheat Sheet, Go's `escape_test.go`), and Go and Jinja2 beside it.
