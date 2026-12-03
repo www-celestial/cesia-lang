@@ -554,8 +554,8 @@ defn encoder()
       (a method, a route, a status, a database), each block of attributes, and the name of each engine's span; its size
       bounds it. *)
   b = {Small: [text.FromBytes([k]) for k in 0..127]}
-  {Small: b.Small, Made: fiber.Table(4096), K1: key(b, 1, 2), K2: key(b, 2, 2), K5: key(b, 5, 2), K6: key(b, 6, 0), K7: key(b, 7, 1),
-    K8: key(b, 8, 1), N16: varint(b, 16), N8: varint(b, 8), Scope: bytesOf(b, 1, bytesOf(b, 1, "cesia"))}
+  {Small: b.Small, Made: fiber.Table(4096), TraceKey: "$(key(b, 1, 2))$(varint(b, 16))", SpanKey: "$(key(b, 2, 2))$(varint(b, 8))",
+    K2: key(b, 2, 2), K5: key(b, 5, 2), K6: key(b, 6, 0), K7: key(b, 7, 1), K8: key(b, 8, 1), Scope: bytesOf(b, 1, bytesOf(b, 1, "cesia"))}
 end
 
 defn varint(enc, n)
@@ -571,8 +571,15 @@ defn varint(enc, n)
   text.FromBytes(list.Append(n, out))
 end
 
-key(enc, number, wire) = varint(enc, number * 8 + wire)                 (* The key of a field: its number and its wire type. *)
-bytesOf(enc, number, s) = "$(key(enc, number, 2))$(varint(enc, text.ByteLength(s)))$s"   (* A field of bytes, a text or a message. *)
+(* The key of a field: its number and its wire type, read in place below field 16, one call fewer than through varint. *)
+key(enc, number, wire) = if number < 16 enc.Small[number * 8 + wire + 1] else varint(enc, number * 8 + wire) end
+
+defn bytesOf(enc, number, s)
+  (** A field of bytes, a text or a message: its key and its length read in place when they take one byte, two calls
+      fewer than through key and varint. *)
+  n = text.ByteLength(s)
+  "$(if number < 16 enc.Small[number * 8 + 3] else varint(enc, number * 8 + 2) end)$(if n < 128 enc.Small[n + 1] else varint(enc, n) end)$s"
+end
 fixed64(enc, number, seconds) = "$(key(enc, number, 1))$(nanos(seconds))"            (* A time as OTLP's fixed64 nanoseconds. *)
 
 defn nanos(seconds)
@@ -640,14 +647,15 @@ unhex(h) = bin(h)                                             (* The bytes of an
 
 defn pbSpan(enc, s)
   (** A Span of OTLP. *)
-  parts = [enc.K1, enc.N16, unhex(s.TraceId), enc.K2, enc.N8, unhex(s.SpanId)]
+  parts = [enc.TraceKey, unhex(s.TraceId), enc.SpanKey, unhex(s.SpanId)]
   if s.State != ""
     parts = list.Append(bytesOf(enc, 3, s.State), parts)
   end
   if s.Parent != ""
     parts = list.Append(bytesOf(enc, 4, unhex(s.Parent)), parts)
   end
-  parts = list.Concat(parts, [enc.K5, varint(enc, text.ByteLength(s.Name)), s.Name, enc.K6, varint(enc, s.Kind), enc.K7, nanos(s.Start), enc.K8, nanos(s.End), pbAttributes(enc, 9, s.Attributes)])
+  n = text.ByteLength(s.Name)
+  parts = list.Concat(parts, [enc.K5, if n < 128 enc.Small[n + 1] else varint(enc, n) end, s.Name, enc.K6, if s.Kind < 128 enc.Small[s.Kind + 1] else varint(enc, s.Kind) end, enc.K7, nanos(s.Start), enc.K8, nanos(s.End), pbAttributes(enc, 9, s.Attributes)])
   for e in s.Events
     parts = list.Append(bytesOf(enc, 11, "$(fixed64(enc, 1, e.At))$(bytesOf(enc, 2, e.Name))$(pbAttributes(enc, 3, e.Attributes))"), parts)
   end
@@ -667,7 +675,8 @@ severities = {info: 9, warn: 13, error: 17}
 
 defn pbLog(enc, r)
   (** A LogRecord of OTLP: its time, its severity, its message as body, its fields as attributes, its trace. *)
-  parts = [fixed64(enc, 1, r.At), fixed64(enc, 11, r.At), "$(key(enc, 2, 0))$(varint(enc, dict.GetOr(r.Level, 9, severities)))", bytesOf(enc, 3, r.Level), bytesOf(enc, 5, pbValue(enc, r.Message))]
+  at = nanos(r.At)
+  parts = ["$(key(enc, 1, 1))$at", "$(key(enc, 11, 1))$at", "$(key(enc, 2, 0))$(varint(enc, dict.GetOr(r.Level, 9, severities)))", bytesOf(enc, 3, r.Level), bytesOf(enc, 5, pbValue(enc, r.Message))]
   if value.IsDict(r.Fields)
     parts = list.Append(pbAttributes(enc, 6, r.Fields), parts)
   end
@@ -720,8 +729,9 @@ defn jsValue(v)
 end
 
 defn jsAttributes(enc, attrs)
-  (** The attributes of OTLP/JSON, from the table when the same map came before. *)
-  id = "j\t$(json.Text(attrs))"
+  (** The attributes of OTLP/JSON, from the table when the same map came before: under its JSON text, which holds no
+      tab, so never the key of a protobuf encoder, which holds one. *)
+  id = json.Text(attrs)
   got = fiber.Recall(id, 0, enc.Made)
   if value.IsSome(got)
     return got
@@ -759,7 +769,8 @@ jsTraces(t, spans) = "{\"resourceSpans\":[{\"resource\":$(json.Text(t.Js)),\"sco
 
 defn jsLog(enc, r)
   (** A LogRecord of OTLP/JSON. *)
-  out = {timeUnixNano: nanoText(r.At), observedTimeUnixNano: nanoText(r.At), severityNumber: dict.GetOr(r.Level, 9, severities), severityText: r.Level,
+  at = nanoText(r.At)
+  out = {timeUnixNano: at, observedTimeUnixNano: at, severityNumber: dict.GetOr(r.Level, 9, severities), severityText: r.Level,
     body: jsValue(r.Message), attributes: if value.IsDict(r.Fields) jsAttributes(enc, r.Fields) else [] end}
   if value.IsSome(r.Ids)
     out.traceId = r.Ids.TraceId
