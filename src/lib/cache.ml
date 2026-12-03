@@ -535,7 +535,7 @@ module In = struct
       let maybe_undef = arr bool d in
       let body = Lazy.from_val (block d) in
       { fname; params; ret; body; nnodes; fpos; nvars; var_names; captures; maybe_undef; has_return; has_self_tail; kept;
-        cell_of; export_of; no_number }
+        cell_of; export_of; no_number; named = false }
     | 1 ->
       let at = uint d in
       let len = uint d in
@@ -543,7 +543,7 @@ module In = struct
       let later = { d with s = ""; p = 0 } in
       let rec f =
         { fname; params; ret; body = lazy (fetch later f at len sum); nnodes; fpos; nvars; var_names = [||]; captures;
-          maybe_undef = [||]; has_return; has_self_tail; kept; cell_of; export_of; no_number }
+          maybe_undef = [||]; has_return; has_self_tail; kept; cell_of; export_of; no_number; named = false }
       in
       f
     | _ -> raise Bad

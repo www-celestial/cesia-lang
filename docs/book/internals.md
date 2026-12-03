@@ -1886,7 +1886,8 @@ first called, a few hundred microseconds for a package of a thousand lines, then
 is compiled whole at its first call, whatever branch runs: a function that names a package in a branch it rarely takes
 loads it at its first call, which is why `printed` holds the call above, and not the top of the file. No code compiled
 before a package loads is ever compiled again: every call of a waiting package's function is compiled once its package is
-there, as fast as before.
+there, as fast as before. Finding the packages a function names walks its code once, the first time it is compiled, and
+only while one of the packages its file uses waits: a program with nothing waiting skips it.
 
 **What may wait.** A top level waits only when running it later, or never, changes nothing a program can see, and when
 it can't fail. Each of its statements is a `use`; the definition of a function, a struct, an interface or a method; or a

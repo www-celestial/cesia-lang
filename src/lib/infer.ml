@@ -104,17 +104,21 @@ let divide a b =
   | TFA, (TFA | TF | TI) | (TF | TI), TFA -> TFA
   | _ -> TA
 
-(* A package placed at its use, whose modules wait in [w.waiting], loads at the first code compiled that names it. *)
-let load w m = match Hashtbl.find_opt w.waiting m with Some l -> l.force () | None -> ()
+(* A package placed at its use, whose modules wait in [w.waiting], loads at the first code compiled that names it. Only
+   a module without cells may wait: one loaded asks nothing of the table. *)
+let later w m =
+  if m >= 0 && m < Array.length w.modules && Array.length w.modules.(m).cells = 0 then Hashtbl.find_opt w.waiting m else None
+let load w m = match later w m with Some l -> l.force () | None -> ()
 
 (* A native that says nothing of its result: what a caller's inference sees of a cell that waits and gives no number. *)
 let quiet = Native.nat "" 0 max_int (fun _ _ -> Missing)
 
 (* What cell [k] of module [m] holds, as the entry of its package says while it waits (Types.later), or -1 once loaded. *)
-let waits w m k = match Hashtbl.find_opt w.waiting m with Some l when k < Array.length l.kinds -> l.kinds.(k) | Some _ -> 0 | None -> -1
+let waits w m k = match later w m with Some l when k < Array.length l.kinds -> l.kinds.(k) | Some _ -> 0 | None -> -1
 
 let needs w (f : func) pm =
-  if Hashtbl.length w.waiting > 0 && pm >= 0 && pm < Array.length w.modules && List.exists (Hashtbl.mem w.waiting) w.modules.(pm).uses
+  if (not f.named) && Hashtbl.length w.waiting > 0 && pm >= 0 && pm < Array.length w.modules
+     && List.exists (fun m -> Option.is_some (later w m)) w.modules.(pm).uses
   then begin
     let name (n : name) = match n.b with Cell { m; _ } -> load w m | _ -> () in
     let ptype (t : ptype) = name { text = ""; b = t.tb } in
@@ -134,7 +138,8 @@ let needs w (f : func) pm =
     in
     Array.iter (fun (p : param) -> Option.iter ptype p.ptype; Option.iter expr p.default) f.params;
     Option.iter ptype f.ret;
-    Array.iter expr (Lazy.force f.body)
+    Array.iter expr (Lazy.force f.body);
+    f.named <- true
   end
 
 (* A function none of whose values given back can be a number, as [Resolve] found, but for the calls of stable cells it
@@ -151,7 +156,9 @@ let gives_no_number ?(load = true) w (f : func) =
     | Some cells -> List.memq f seen || Array.for_all (cell (f :: seen)) cells
   and cell seen = function
     (* A struct, an interface or a function that gives no number, as its package's entry says while it waits. *)
-    | Cell { m; k; _ } when Hashtbl.mem w.waiting m -> waits w m k >= 2 || (wait && ((Hashtbl.find w.waiting m).force (); cell seen (Cell { m; k; stable = true })))
+    | Cell { m; k; _ } when Option.is_some (later w m) ->
+      waits w m k >= 2
+      || (wait && (Option.iter (fun l -> l.force ()) (later w m); cell seen (Cell { m; k; stable = true })))
     | Cell { m; k; _ } when m >= 0 && m < Array.length w.modules && k >= 0 && k < Array.length w.modules.(m).cells ->
       (match w.modules.(m).cells.(k) with
        | Native n -> n.ret_ty == Native.any
