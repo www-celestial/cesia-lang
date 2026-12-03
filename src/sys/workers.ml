@@ -63,9 +63,8 @@ let private_dir () =
 let supervise ~count ~argv ~listener ~host ~port : 'a =
   let dir = private_dir () in
   let path = Filename.concat dir "control" in
-  (* the counts of the connections that the workers hold, a slot each, -1 when free, for twice their number: a reload
-     runs the new ones beside the old; the slot is also a worker's column of the memory that they may share, which the
-     first that shares a table, a ring or a metric makes in the same folder (the plugin cesia_shared.cmxs) *)
+  (* the counts of the connections that the workers hold, a slot each, -1 when free, twice their number for a reload;
+     the slot is also a worker's column of the memory that they may share (the plugin cesia_shared.cmxs) *)
   let slots = 2 * count and files = List.map (Filename.concat dir) [ "connections"; "shared" ] in
   let fd = Unix.openfile (List.hd files) [ Unix.O_RDWR; Unix.O_CREAT; Unix.O_EXCL; Unix.O_CLOEXEC ] 0o600 in
   let counts = Bigarray.array1_of_genarray (Unix.map_file fd Bigarray.Int Bigarray.C_layout true [| slots |]) in

@@ -420,9 +420,8 @@ let channel ctx (a : Types.t array) =
       task = Some (Chan { items = Queue.create (); size; receivers = []; senders = Queue.create (); closed = false }) }
 
 (* The tables: what the fibers share without a message. Every fiber runs on the main domain, and a native runs to its end
-   before another fiber does: none sees a table half written, without a lock. One that the workers of a server share
-   first takes the keys that another worker forgot and the times it was emptied: the values each worker keeps are its
-   own, read from where they come from, but none outlives a Forget or an Empty made anywhere. *)
+   before another fiber does: none sees a table half written, without a lock. A worker keeps its own values of a table
+   that the workers of a server share, but none outlives a Forget or an Empty that any of them made. *)
 let table_arg ctx name (v : Types.t) =
   match v with
   | Handle { kind = "table"; task = Some (Cache ({ link = Some l; _ } as c)); _ } ->
@@ -469,9 +468,8 @@ let shared_arg ctx name (a : Types.t array) f =
 let table ctx (a : Types.t array) =
   let most = match a.(0) with Int n when n >= 1 -> n | v -> Runtime.fail ctx Type (Messages.table_most (Value.describe v)) in
   let link = shared_arg ctx "Table" a (fun name -> !Runtime.shared_table name most) in
-  let s = ctx.w.sched and room = min most 1024 in
+  let s = ctx.w.sched and room = min most 1024 and epoch = Option.fold ~none:0 ~some:(fun l -> l.emptied ()) link in
   s.next_id <- s.next_id + 1;
-  let epoch = match link with Some l -> l.emptied () | None -> 0 in
   Handle
     { kind = "table"; id = s.next_id - 1;
       task = Some (Cache { most; held = Hashtbl.create ~random:true room; epoch; seq = 0; now = neg_infinity; sweep = room; link }) }
@@ -499,28 +497,23 @@ let ring_arg ctx name (v : Types.t) =
 (* fiber.Ring(size, shared = name): a ring of the process, or the one every worker of a server shares by that name. *)
 let ring ctx (a : Types.t array) =
   let size = match a.(0) with Int n when n >= 1 && n <= 1_000_000 -> n | v -> Runtime.fail ctx Type (Messages.ring_size (Value.describe v)) in
-  let shared = shared_arg ctx "Ring" a (fun name -> !Runtime.shared_ring name size) in
+  let own () =
+    let items = Array.make size Missing and pushed = ref 0 in
+    { push = (fun _ v -> items.(!pushed mod size) <- Value.share v; incr pushed; !pushed);
+      since = (fun _ after -> let first = max (max after 0) (!pushed - size) in
+                !pushed, Array.init (!pushed - first) (fun k -> Value.share items.((first + k) mod size))) } in
+  let r = match shared_arg ctx "Ring" a (fun name -> !Runtime.shared_ring name size) with Some r -> r | None -> own () in
   let s = ctx.w.sched in
   s.next_id <- s.next_id + 1;
-  Handle { kind = "ring"; id = s.next_id - 1; task = Some (Ring { items = Array.make (if shared = None then size else 0) Missing; pushed = 0; shared }) }
+  Handle { kind = "ring"; id = s.next_id - 1; task = Some (Ring r) }
 
-let push ctx (a : Types.t array) =
-  let r = ring_arg ctx "Push" a.(1) in
-  match r.shared with
-  | Some l -> Int (l.push (Json.text ctx a.(0)))
-  | None -> r.items.(r.pushed mod Array.length r.items) <- Value.share a.(0); r.pushed <- r.pushed + 1; Int r.pushed
+let push ctx (a : Types.t array) = Int ((ring_arg ctx "Push" a.(1)).push ctx a.(0))
 
 let since_keys = Trie.names [| "Seq"; "Items" |]
 
 let since ctx (a : Types.t array) =
   let after = match a.(0) with Int n -> n | v -> Runtime.fail ctx Type (Messages.need_count "Since" (Value.describe v)) in
-  let r = ring_arg ctx "Since" a.(1) in
-  let seq, items = match r.shared with
-    | Some l -> let seq, texts = l.since after in seq, Array.of_list (List.map (Json.read ctx) texts)
-    | None ->
-      let size = Array.length r.items in
-      let first = max (max after 0) (r.pushed - size) in
-      r.pushed, Array.init (r.pushed - first) (fun k -> Value.share r.items.((first + k) mod size)) in
+  let seq, items = (ring_arg ctx "Since" a.(1)).since ctx after in
   Trie.record since_keys [| Int seq; Arrays.list items |]
 
 let admit_keys = Trie.names [| "Ok"; "Retry"; "Key" |]

@@ -24,7 +24,7 @@ val ram : unit -> int
 (** The memory that the workers of cesia run --workers share, by the path of its file, a worker's column and their number:
     tables and rings by name (see Types.link), the cells of the metrics. The plugin cesia_shared.cmxs gives it, which
     [shared_loader] loads at a worker's first shared table, ring or metric; [bin/main.ml] sets that. *)
-type shared = { table : string -> int -> link option; ring : string -> int -> ring_link option; cells : Observe.cells option }
+type shared = { table : string -> int -> link option; ring : string -> int -> ring option; cells : Observe.cells option }
 val shared : (string -> column:int -> columns:int -> shared option) ref
 val shared_loader : (unit -> (unit, string) result) ref
 

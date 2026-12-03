@@ -56,12 +56,9 @@ let log_natives =
 (* The buckets of a histogram, in seconds: those of Prometheus's own clients, from 5 ms to 10 s. *)
 let buckets = [| 0.005; 0.01; 0.025; 0.05; 0.1; 0.25; 0.5; 1.; 2.5; 5.; 10. |]
 
-(* A series, and its first cell in the memory that the workers of a server share (-1 outside them). *)
-type series =
-  | Count of float ref * int
-  | Spread of { counts : int array; mutable sum : float; mutable n : int; cell : int }
+type series = Count of float ref * int | Spread of { counts : int array; mutable sum : float; mutable n : int; cell : int }
 
-type cells = { series : int -> string -> int; bump : int -> float -> unit; scrape : unit -> (string * string * int * float array) list }
+type cells = { series : int -> string -> int; bump : int -> float -> unit; scrape : unit -> (string * string * (string * series) list) list }
 
 type family = { kind : string; series : (string, series) Hashtbl.t; mutable order : string list; mutable most : int }
 
@@ -93,8 +90,7 @@ let labels ctx (v : t) =
 
 let natives ?(shared = lazy None) () =
   let families : (string, family) Hashtbl.t = Hashtbl.create 16 and order = ref [] and limits = Hashtbl.create 4 in
-  (* in a worker of cesia run --workers, each count is also added in the workers' shared memory, and a scrape gives
-     the sums of every worker *)
+  (* in a worker of cesia run --workers, each count is also added in the workers' shared memory *)
   let cell kind name key = match Lazy.force shared with Some (m : cells) -> m.series (if kind = "counter" then 1 else 2) (name ^ "\000" ^ key) | None -> -1 in
   let bump c x = if c >= 0 then Option.iter (fun m -> m.bump c x) (Lazy.force shared) in
   (* The series of the last calls, by their kind and name (the same texts) and labels (the same keys, the same plain values):
@@ -158,8 +154,7 @@ let natives ?(shared = lazy None) () =
        Array.iteri (fun k bound -> if x <= bound then (s.counts.(k) <- s.counts.(k) + 1; bump (s.cell + k) 1.)) buckets;
        s.sum <- s.sum +. x;
        s.n <- s.n + 1;
-       bump (s.cell + 11) x;
-       bump (s.cell + 12) 1.
+       bump (s.cell + 11) x; bump (s.cell + 12) 1.
      | Count _ -> ());
     Missing
   in
@@ -183,23 +178,10 @@ let natives ?(shared = lazy None) () =
         Printf.bprintf b "%s_bucket%s %d\n" name (braces key "le=\"+Inf\"") s.n;
         Printf.bprintf b "%s_sum%s %s\n%s_count%s %d\n" name (braces key "") (number s.sum) name (braces key "") s.n
     in
-    (match Lazy.force shared with
-     | Some m ->
-       (* the sums of every worker, each family once, in the order its first series was made *)
-       let all = m.scrape () in
-       List.iter (fun name ->
-           let mine = List.filter (fun (n, _, _, _) -> n = name) all and int x = Float.to_int x in
-           Printf.bprintf b "# TYPE %s %s\n" name (match mine with (_, _, 2, _) :: _ -> "histogram" | _ -> "counter");
-           List.iter (fun (_, key, k, s) ->
-               write name key (if k = 1 then Count (ref s.(0), -1) else Spread { counts = Array.map int (Array.sub s 0 11); sum = s.(11); n = int s.(12); cell = -1 })) mine)
-         (List.rev (List.fold_left (fun acc (n, _, _, _) -> if List.mem n acc then acc else n :: acc) [] all))
-     | None ->
-       List.iter
-         (fun name ->
-            let f = Hashtbl.find families name in
-            Printf.bprintf b "# TYPE %s %s\n" name f.kind;
-            List.iter (fun key -> write name key (Hashtbl.find f.series key)) (List.rev f.order))
-         (List.rev !order));
+    (* in a worker that shares its metrics, the sums of every worker *)
+    let own () = List.rev_map (fun n -> let f = Hashtbl.find families n in n, f.kind, List.rev_map (fun k -> k, Hashtbl.find f.series k) f.order) !order in
+    List.iter (fun (name, kind, series) -> Printf.bprintf b "# TYPE %s %s\n" name kind; List.iter (fun (key, s) -> write name key s) series)
+      (match Lazy.force shared with Some m -> m.scrape () | None -> own ());
     Text (Buffer.contents b)
   in
   [ "Add", Native.nat ~params:[| "name"; "n"; "labels" |] "Add" 1 3 add;

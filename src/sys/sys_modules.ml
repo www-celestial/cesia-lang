@@ -13,7 +13,7 @@ let usage _ _ =
   let t = Unix.times () and m = rss () in
   Trie.record usage_keys [| Float (t.Unix.tms_utime +. t.Unix.tms_stime); (if m > 0 then Int m else Missing) |]
 
-type shared = { table : string -> int -> link option; ring : string -> int -> ring_link option; cells : Observe.cells option }
+type shared = { table : string -> int -> link option; ring : string -> int -> ring option; cells : Observe.cells option }
 
 let shared : (string -> column:int -> columns:int -> shared option) ref = ref (fun _ ~column:_ ~columns:_ -> None)
 let shared_loader = ref (fun () -> Error "no plugin in this program")

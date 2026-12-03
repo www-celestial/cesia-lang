@@ -277,13 +277,14 @@ let ring_entry = 128
 let ring_text = 8 * (ring_entry - 2)
 let too_long = {|{"Message":"a value too long for a ring that the workers share"}|}
 
-let ring_link s name size : Cesia.Types.ring_link option =
+let ring_link s name size : Cesia.Types.ring option =
   match region ~locked:false s ("ring " ^ name) (8 + (s.columns * size * ring_entry)) with
   | None -> None
   | Some (at, _) ->
     let mine = ref 0 in
     let entry col k = at + 8 + (((col * size) + (k mod size)) * ring_entry) in
-    let push text =
+    let push ctx v =
+      let text = Cesia.Json.text ctx v in
       let text = if String.length text <= ring_text then text else too_long in
       let seq = add s.w at 1 + 1 in
       if s.column >= 0 then begin
@@ -296,7 +297,7 @@ let ring_link s name size : Cesia.Types.ring_link option =
       end;
       seq
     in
-    let since after =
+    let since ctx after =
       let last = load s at and got = ref [] in
       for col = 0 to s.columns - 1 do
         for k = 0 to size - 1 do
@@ -311,7 +312,7 @@ let ring_link s name size : Cesia.Types.ring_link option =
       done;
       let sorted = List.sort compare !got in
       let extra = List.length sorted - size in
-      last, List.map snd (if extra > 0 then List.filteri (fun i _ -> i >= extra) sorted else sorted)
+      last, Array.of_list (List.map (fun (_, t) -> Cesia.Json.read ctx t) (if extra > 0 then List.filteri (fun i _ -> i >= extra) sorted else sorted))
     in
     Some { Cesia.Types.push; since }
 
@@ -370,18 +371,26 @@ let bump m cell x =
     m.ms.f.{at} <- m.ms.f.{at} +. x
   end
 
-(* Every series, in the order they were made: its name, its labels, its kind, and its cells summed over the workers. *)
+(* Every family, in the order its first series was made, its name and kind, with each of its series (its labels, its
+   cells summed over the workers) in the order they were made. *)
 let scrape m =
   let s = m.ms in
-  List.init (load s (m.mat + m_count)) (fun e ->
+  let all = List.init (load s (m.mat + m_count)) (fun e ->
       let at = m.mat + 8 + (4 * e) in
       let text = String.init s.w.{at + 2} (fun i -> Array1.unsafe_get s.b ((8 * m.texts) + s.w.{at + 1} + i)) in
-      let sums = Array.init m_cells (fun k ->
-          let total = ref 0. in
-          for col = 0 to s.columns - 1 do total := !total +. s.f.{m.cells + (col * m_most * m_cells) + (e * m_cells) + k} done;
-          !total) in
+      let sum k =
+        let total = ref 0. in
+        for col = 0 to s.columns - 1 do total := !total +. s.f.{m.cells + (col * m_most * m_cells) + (e * m_cells) + k} done;
+        !total in
       let i = Option.value (String.index_opt text '\000') ~default:0 in
-      String.sub text 0 i, String.sub text (i + 1) (String.length text - i - 1), s.w.{at}, sums)
+      let series : Cesia_sys.Observe.series =
+        if s.w.{at} = 1 then Count (ref (sum 0), -1)
+        else Spread { counts = Array.init 11 (fun k -> Float.to_int (sum k)); sum = sum 11; n = Float.to_int (sum 12); cell = -1 } in
+      String.sub text 0 i, (String.sub text (i + 1) (String.length text - i - 1), series)) in
+  let names = List.rev (List.fold_left (fun acc (n, _) -> if List.mem n acc then acc else n :: acc) [] all) in
+  List.map (fun name ->
+      let mine = List.filter_map (fun (n, x) -> if n = name then Some x else None) all in
+      name, (match mine with (_, Cesia_sys.Observe.Spread _) :: _ -> "histogram" | _ -> "counter"), mine) names
 
 (* A worker's, at its first shared table, ring or metric: the file mapped, made by the first worker that comes, whose
    header it writes while the others wait for it, at most a second; [column], the slot that its supervisor gave this

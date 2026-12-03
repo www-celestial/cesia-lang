@@ -6,8 +6,7 @@ open Types
    connections that the workers hold, which the supervisor made (see Workers). *)
 type inherited = { listener : Unix.file_descr; at : string * int; path : string; mutable taken : bool; slot : int; slots : int }
 
-(* The tables of the sockets, by their numbers: hashed and compared as numbers, not by OCaml's generic hash and
-   compare, which every read and write of a server paid in C. *)
+(* The tables of the sockets, hashed as numbers: OCaml's generic hash and compare cost every read and write a C call. *)
 module Ids = Hashtbl.Make (struct type t = int let equal = Int.equal let hash x = x land max_int end)
 
 type t = {
@@ -281,11 +280,9 @@ let listen n ctx (a : Types.t array) =
       opened fd
     | exception Unix.Unix_error (e, _, _) -> Fs.failed ctx "listen on" target e
 
-(* A worker of a server takes a connection only while it holds no more than the others, give or take two: the one that
-   woke first would else take every connection of a burst, and keep them, as kept connections are kept. Each writes how
-   many sockets it holds in its slot of the counts that the supervisor made, -1 for a slot free or a worker stopping.
-   Past that, it stops watching the listener for half a millisecond, and the others take it; four times at most, so
-   that a worker that the others leave alone never holds a connection back. *)
+(* A worker takes a connection only while it holds at most two more sockets than the least of the others (their counts,
+   -1 for a slot free), or the one that woke first would take, and keep, every connection of a burst. Past that, it
+   stops watching the listener for half a millisecond, four times at most, so that it never holds a connection back. *)
 let fair n mine =
   match n.counts with
   | None -> true
@@ -301,9 +298,7 @@ let accept n ctx (a : Types.t array) =
         if n.stopping then stopped ctx
         else if Ids.length n.sockets >= Backend.capacity then Fs.io_error ctx.w Messages.too_many_sockets.text
         else if declined < 4 && (match n.inherited with Some i -> i.listener == fd | None -> false) && not (fair n (Ids.length n.sockets)) then begin
-          Poll.unwatch n.poll fd;
-          Poll.sleep n.poll ctx 0.0005;
-          Poll.watch_listener ~level:true n.poll fd;
+          Poll.unwatch n.poll fd; Poll.sleep n.poll ctx 0.0005; Poll.watch_listener ~level:true n.poll fd;
           if Ids.mem n.sockets (socket_arg ctx "Accept" a.(0)) then go (declined + 1) else closed ctx
         end
         else

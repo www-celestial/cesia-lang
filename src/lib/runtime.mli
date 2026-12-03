@@ -124,7 +124,7 @@ val stray_panic : ctx -> exn -> exn option
 (** The share of a table (by its name and most keys) and of a ring (by its name and size) that the workers of cesia run
     --workers hold together: set by the system in a worker, [None] elsewhere, where they are the process's own. *)
 val shared_table : (string -> int -> link option) ref
-val shared_ring : (string -> int -> ring_link option) ref
+val shared_ring : (string -> int -> ring option) ref
 
 (** Is the permission granted, for this path if any? [name] and [at] as for {!check_perm}. *)
 val granted : ?name:bool -> ?at:string -> world -> perm -> string option -> bool
