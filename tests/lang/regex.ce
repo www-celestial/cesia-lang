@@ -43,3 +43,41 @@ isManyCounts() = fails(() -> regex.Test("(a{1000}){1000}", "a"), "type")
 isEmptyRepeatBomb() = fails(() -> regex.Test("(?:){1000}{1000}{1000}", "a"), "type") and fails(() -> regex.Test("a{0}{1000}{1000}{1000}", "a"), "type")
 isTooManyGroups() = fails(() -> regex.Test("$(text.Repeat(2000, "()"))x", "a"), "type")
 isClassTooLarge() = fails(() -> regex.Test("[$(text.Repeat(100000, "a"))]", "a"), "type")
+(** regex.Error says why a pattern is wrong where a call stops, and nothing of a right one, which a call then finds compiled. *)
+isErrorOfBad() = list.All([value.IsText(regex.Error(p)) and text.StartsWith("Bad pattern: ", regex.Error(p)) for p in ["(", ")", "[a", "a{2", "*", "\\", "a{3,2}"]])
+isErrorSameWords() = regex.Error("(a") == "Bad pattern: a parenthesis isn't closed."
+isErrorOfRight() = value.IsMissing(regex.Error("(a)")) and value.IsMissing(regex.Error("(a)")) and regex.Test("(a)", "xa")
+isErrorOfLimits() = value.IsText(regex.Error("(a{1000}){1000}")) and value.IsText(regex.Error("$(text.Repeat(2000, "()"))x"))
+isErrorOfZero() = value.IsText(regex.Error("a$(text.FromBytes([0]))"))
+(** regex.ByteFind finds by bytes from a byte, a from inside a character at the next one, an empty match with its Stop before its Start. *)
+isByteFind() = (m -> m.Start == 3 and m.Stop == 4 and m.Text == "12" and value.Equal(m.Groups, []))(regex.ByteFind("[0-9]+", 1, "ab12c34")) and
+  regex.ByteFind("[0-9]+", 5, "ab12c34").Start == 6 and regex.ByteFind("é+", 1, "aéé").Stop == 5 and regex.ByteFind("é", 3, "aéé").Start == 4
+isByteFindGroups() = value.Equal(regex.ByteFind("([a-z]+)=([0-9]+)?", 1, "  x=").Groups, ["x", missing])
+isByteFindEmpty() = (m -> m.Start == 2 and m.Stop == 1 and m.Text == "")(regex.ByteFind("x*", 2, "abc")) and regex.ByteFind("$", 1, "abc").Start == 4
+isByteFindEnds() = value.IsMissing(regex.ByteFind("a", 4, "abc")) and value.IsMissing(regex.ByteFind("a", 5, "abc")) and value.IsMissing(regex.ByteFind("a", 0, "abc"))
+(** Walking regex.ByteFind from the byte after each match gives the matches of regex.FindAll. *)
+defn walked(pattern, s)
+  found = []
+  at = 1
+  m = regex.ByteFind(pattern, at, s)
+  while value.IsSome(m)
+    found = list.Append(m.Text, found)
+    at = m.Stop + 1
+    m = regex.ByteFind(pattern, at, s)
+  end
+  found
+end
+isByteFindWalks() = value.Equal(walked("[0-9]+|é", "a1béé22c333"), [m.Text for m in regex.FindAll("[0-9]+|é", "a1béé22c333")])
+(** regex.ByteFindBefore gives the match that starts last before a byte, whole after it, across its windows of 4,096 bytes and more. *)
+isByteFindBefore() = regex.ByteFindBefore("[0-9]+", 8, "ab12c34").Text == "4" and regex.ByteFindBefore("[0-9]+", 6, "ab12c34").Text == "2" and
+  value.IsMissing(regex.ByteFindBefore("[0-9]+", 3, "ab12c34")) and value.IsMissing(regex.ByteFindBefore("a", 1, "abc"))
+isByteFindBeforeWhole() = (m -> m.Start == 2 and m.Text == "aaa")(regex.ByteFindBefore("a+", 3, "aaaa"))
+isByteFindBeforeFar() = (s -> regex.ByteFindBefore("XY", text.ByteLength(s) + 1, s).Start == 10001 and
+  value.IsMissing(regex.ByteFindBefore("XZ", text.ByteLength(s) + 1, s)))("$(text.Repeat(10000, "a"))XY$(text.Repeat(10000, "b"))")
+isByteFindBeforeEnd() = regex.ByteFindBefore("$", 5, "abc").Start == 4 and regex.ByteFindBefore("é", 6, "aéé").Start == 4
+(** regex.Expand fills a template from a match as regex.Replace does, and stops at what is no match. *)
+isExpand() = regex.Expand("$2-$1", regex.Find("([a-z]+)=([0-9]+)", "x=42")) == "42-x" and
+  regex.Expand("[$0] costs $$$$1", regex.ByteFind("[0-9]+", 1, "a 12")) == "[12] costs $$1" and regex.Expand("<$1$3>", regex.Find("(a)?b", "b")) == "<>"
+isExpandAsReplace() = regex.Expand("$2$1", regex.Find("(a)(b)", "xab")) == text.Slice(2, 3, regex.Replace("(a)(b)", "$2$1", "xab"))
+isExpandLong() = text.ByteLength(regex.Expand(text.Repeat(1000, "$0"), regex.Find("a+", text.Repeat(1000, "a")))) == 1000000
+isExpandBad() = fails(() -> regex.Expand("$1", 3), "type") and fails(() -> regex.Expand("$1", {Text: 1, Groups: []}), "type")

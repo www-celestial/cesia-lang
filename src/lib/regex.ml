@@ -275,8 +275,9 @@ let is_word_byte s pos = pos >= 0 && pos < String.length s && in_ranges (Char.co
 
 type threads = { pcs : int array; caps : int array array; mutable count : int }
 
-(* The leftmost match from [from]: the positions of its groups, or None. *)
-let exec ctx re s from =
+(* The leftmost match from [from]: the positions of its groups, or None. With [limit], a match starts only before byte
+   [limit], and the run ends once no thread is left: the text after is read only by the matches that started before. *)
+let exec ?(limit = max_int) ctx re s from =
   let size = Array.length re.prog and n = String.length s in
   let marks = Array.make size (-1) and generation = ref 0 in
   let current = ref { pcs = Array.make size 0; caps = Array.make size [||]; count = 0 } in
@@ -310,7 +311,7 @@ let exec ctx re s from =
       Runtime.pay ctx (!unpaid * re.cost);
       unpaid := 0
     end;
-    if Option.is_none !found then add !current 0 start !pos;
+    if Option.is_none !found && !pos < limit then add !current 0 start !pos;
     let c, width = if !pos < n then decode s !pos else -1, 1 in
     incr generation;
     let cur = !current and up = !upcoming in
@@ -330,7 +331,8 @@ let exec ctx re s from =
     current := up;
     upcoming := cur;
     unpaid := !unpaid + width;
-    if !pos >= n || (up.count = 0 && Option.is_some !found) then running := false else pos := !pos + width
+    if !pos >= n || (up.count = 0 && (Option.is_some !found || !pos + width >= limit)) then running := false
+    else pos := !pos + width
   done;
   Runtime.pay ctx (!unpaid * re.cost);
   !found
@@ -365,7 +367,37 @@ let all_matches ctx re s =
   in
   go 0 []
 
-let template s by caps groups =
+(* A match by bytes: Start, the byte of its start from 1, and Stop, its last byte, Start - 1 for an empty one. *)
+let byte_result s re caps =
+  let groups = Arrays.list (Array.init re.groups (fun k -> group s caps (k + 1))) in
+  Trie.record match_keys [| group s caps 0; Int (caps.(0) + 1); Int caps.(1); groups |]
+
+(* The byte that starts the character of byte [i]: [boundary] the first at or after it, [boundary_back] the last before. *)
+let continues s i = Char.code s.[i] land 0xC0 = 0x80
+let rec boundary s i = if i < String.length s && continues s i then boundary s (i + 1) else i
+let rec boundary_back s i = if i > 0 && i < String.length s && continues s i then boundary_back s (i - 1) else i
+
+(* The match that starts last before byte [limit] (from 0), on the whole text: windows from there back, each twice as
+   wide as the one after it, in each the leftmost match, then the next from the byte after its start, up to [limit]. *)
+let exec_before ctx re s limit =
+  let n = String.length s in
+  let rec scan q hi last =
+    if q >= hi then last
+    else match exec ~limit:hi ctx re s q with
+      | None -> last
+      | Some caps -> scan (if caps.(0) >= n then hi else caps.(0) + snd (decode s caps.(0))) hi (Some caps)
+  in
+  let rec back hi width =
+    if hi <= 0 then None
+    else
+      let lo = boundary_back s (max 0 (hi - width)) in
+      match scan lo hi None with Some caps -> Some caps | None -> back lo (2 * width)
+  in
+  back limit 4096
+
+(* A template filled from a match: $0 to $9 the text of its groups, from [get], $$ a dollar, the rest as it is. Each group
+   copied is reserved first, so that a short template as $0$0$0... can't make a text past the memory of --limit. *)
+let expand ctx by groups get =
   let b = Buffer.create 32 and i = ref 0 and n = String.length by in
   while !i < n do
     let c = by.[!i] in
@@ -374,11 +406,7 @@ let template s by caps groups =
       i := !i + 2
     end else if c = '$' && !i + 1 < n && by.[!i + 1] >= '0' && by.[!i + 1] <= '9' then begin
       let k = Char.code by.[!i + 1] - 48 in
-      if k <= groups then begin
-        match group s caps k with
-        | Text t -> Buffer.add_string b t
-        | _ -> ()
-      end;
+      if k <= groups then (match get k with Text t -> Runtime.reserve ctx ((String.length t / 8) + 1); Buffer.add_string b t | _ -> ());
       i := !i + 2
     end else begin
       Buffer.add_char b c;
@@ -389,26 +417,56 @@ let template s by caps groups =
 
 let natives () =
   let cache = Hashtbl.create 16 in
+  (* A pattern compiled once, then kept, or why it is wrong. *)
+  let checked pattern =
+    match Hashtbl.find_opt cache pattern with
+    | Some re -> Ok re
+    | None when String.contains pattern '\000' -> Error "it holds a zero byte"
+    | None -> (
+      match let tree, groups, icase, lines, dotall = parse pattern in compile tree groups icase lines dotall with
+      | exception Bad text -> Error text
+      | re ->
+        if Hashtbl.length cache >= 1000 then Hashtbl.reset cache;
+        Hashtbl.replace cache pattern re;
+        Ok re)
+  in
   let compiled ctx pattern =
     match Hashtbl.find_opt cache pattern with
     | Some re -> re
-    | None ->
-      if String.contains pattern '\000' then Runtime.fail ctx Type (Messages.regex_bad "it holds a zero byte");
-      let re =
-        try
-          let tree, groups, icase, lines, dotall = parse pattern in
-          compile tree groups icase lines dotall
-        with Bad text -> Runtime.fail ctx Type (Messages.regex_bad text)
-      in
-      if Hashtbl.length cache >= 1000 then Hashtbl.reset cache;
-      Hashtbl.replace cache pattern re;
-      re
+    | None -> ( match checked pattern with Ok re -> re | Error text -> Runtime.fail ctx Type (Messages.regex_bad text))
   in
   let args ctx name (a : t array) k =
     let re = compiled ctx (Native.text_arg ctx name a.(0)) and s = Native.text_arg ctx name a.(k) in
     re, s
   in
-  [ "Test", Native.nat "Test" 2 2 (fun ctx a ->
+  [ "Error", Native.nat "Error" 1 1 (fun ctx a ->
+        (* Why a pattern is wrong, as a call with it says when it stops, or missing: a right one is compiled for the calls after. *)
+        match checked (Native.text_arg ctx "Error" a.(0)) with Ok _ -> Missing | Error text -> Text (Messages.regex_bad text).text);
+    "ByteFind", Native.nat ~params:[| "pattern"; "from"; "s" |] "ByteFind" 3 3 (fun ctx a ->
+        (* The first match that starts at byte [from] or after, from 1, or at the next character when [from] is inside one. *)
+        let re = compiled ctx (Native.text_arg ctx "ByteFind" a.(0)) and from = Arrays.whole_index ctx a.(1) in
+        let s = Native.text_arg ctx "ByteFind" a.(2) in
+        if from < 1 || from > String.length s + 1 then Missing
+        else match exec ctx re s (boundary s (from - 1)) with Some caps -> byte_result s re caps | None -> Missing);
+    "ByteFindBefore", Native.nat ~params:[| "pattern"; "before"; "s" |] "ByteFindBefore" 3 3 (fun ctx a ->
+        (* The match that starts last before byte [before], from 1, as Vim's ? finds one: it may end after it. *)
+        let re = compiled ctx (Native.text_arg ctx "ByteFindBefore" a.(0)) and before = Arrays.whole_index ctx a.(1) in
+        let s = Native.text_arg ctx "ByteFindBefore" a.(2) in
+        let limit = min (before - 1) (String.length s + 1) in
+        if limit <= 0 then Missing
+        else match exec_before ctx re s limit with Some caps -> byte_result s re caps | None -> Missing);
+    "Expand", Native.nat ~params:[| "by"; "found" |] "Expand" 2 2 (fun ctx a ->
+        (* The text that replaces a match, as regex.Replace makes it: $1 to $9 its groups, $0 the match, $$ a dollar. *)
+        let by = Native.text_arg ctx "Expand" a.(0) and found = a.(1) in
+        let field name = match found with Dict _ -> Trie.find found (Trie.hash (Text name)) (Text name) | _ -> Undef in
+        let bad () = Runtime.fail ctx Type (Messages.expected "a match of regex.Find or regex.ByteFind" (Value.describe found)) in
+        match field "Text", field "Groups" with
+        | Text whole, Array g ->
+          let count = g.rows * g.cols in
+          Runtime.pay_bytes ctx (String.length by);
+          Text (expand ctx by count (fun k -> if k = 0 then Text whole else Value.elt g (k - 1)))
+        | _ -> bad ());
+    "Test", Native.nat "Test" 2 2 (fun ctx a ->
         let re, s = args ctx "Test" a 1 in
         Value.of_bool (Option.is_some (exec ctx re s 0)));
     "Find", Native.nat "Find" 2 2 (fun ctx a ->
@@ -431,7 +489,7 @@ let natives () =
         let b = Buffer.create (String.length s) and last = ref 0 in
         List.iter
           (fun (caps : int array) ->
-             let piece = template s by caps re.groups in
+             let piece = expand ctx by re.groups (group s caps) in
              Runtime.reserve ctx (((caps.(0) - !last + String.length piece) / 8) + 1);
              Buffer.add_string b (String.sub s !last (caps.(0) - !last));
              Buffer.add_string b piece;
