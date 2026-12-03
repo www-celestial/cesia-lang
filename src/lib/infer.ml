@@ -123,11 +123,8 @@ let needs w (f : func) pm =
     let name (n : name) = match n.b with Cell { m; _ } -> load w m | _ -> () in
     let ptype (t : ptype) = name { text = ""; b = t.tb } in
     let rec pat = function
-      | Pname n -> name n
-      | Parray ps | Pcons { cargs = ps; _ } -> Array.iter pat ps
-      | Pstruct fs -> Array.iter (fun (_, p) -> pat p) fs
-      | Pwild | Plit _ -> ()
-    in
+      | Pname n -> name n | Parray ps | Pcons { cargs = ps; _ } -> Array.iter pat ps
+      | Pstruct fs -> Array.iter (fun (_, p) -> pat p) fs | Pwild | Plit _ -> () in
     let rec expr (e : expr) =
       (match e.e with
        | Var n | Assign (n, _) | Set { root = n; _ } | For { var = n; _ } | Comp { cvar = n; _ } -> name n
@@ -149,16 +146,14 @@ let needs w (f : func) pm =
    package it calls, changed since: when it says no number, the caller takes any value, which is never wrong; when it
    doesn't, the package loads ([load]) or the function counts as giving numbers, and the caller infers it as it is. *)
 let gives_no_number ?(load = true) w (f : func) =
-  let wait = load in
   let rec none seen (f : func) =
     match f.no_number with
     | None -> false
     | Some cells -> List.memq f seen || Array.for_all (cell (f :: seen)) cells
   and cell seen = function
     (* A struct, an interface or a function that gives no number, as its package's entry says while it waits. *)
-    | Cell { m; k; _ } when Option.is_some (later w m) ->
-      waits w m k >= 2
-      || (wait && (Option.iter (fun l -> l.force ()) (later w m); cell seen (Cell { m; k; stable = true })))
+    | Cell { m; k; _ } when Option.is_some (later w m) -> waits w m k >= 2
+      || (load && (Option.iter (fun l -> l.force ()) (later w m); cell seen (Cell { m; k; stable = true })))
     | Cell { m; k; _ } when m >= 0 && m < Array.length w.modules && k >= 0 && k < Array.length w.modules.(m).cells ->
       (match w.modules.(m).cells.(k) with
        | Native n -> n.ret_ty == Native.any

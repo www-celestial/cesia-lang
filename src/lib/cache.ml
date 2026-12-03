@@ -703,11 +703,8 @@ let kinds quiet (l : layout) =
 (* The literals of a sum, difference or product of numbers, each Int under 2^20: three or fewer can't pass 63 bits. *)
 let rec leaves (e : expr) =
   match e.e with
-  | Lint n when n < 1 lsl 20 -> 1
-  | Lfloat _ -> 1
-  | Neg a -> leaves a
-  | Bin ((Add | Sub | Mul), a, b) -> leaves a + leaves b
-  | _ -> 4
+  | Lint n when n < 1 lsl 20 -> 1 | Lfloat _ -> 1 | Neg a -> leaves a
+  | Bin ((Add | Sub | Mul), a, b) -> leaves a + leaves b | _ -> 4
 
 (* Can the top level of a file run later than its use, at the first code that names its package, or never, with nothing a
    program sees changed: it uses packages, defines functions, structs and interfaces, and gives its variables values that

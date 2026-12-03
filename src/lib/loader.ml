@@ -458,10 +458,7 @@ let made w ~first ~host ~package parsed layouts =
        let names = List.mapi (fun k n -> n, k) (Array.to_list layout.cell_names) in
        if m < Array.length w.modules then begin
          let md = w.modules.(m) in
-         md.cells <- cells;
-         md.stable <- stable;
-         md.mnames <- names;
-         md.uses <- uses
+         md.cells <- cells; md.stable <- stable; md.mnames <- names; md.uses <- uses
        end
        else ignore (add_module w { mname = path; path; cells; mnames = names; stable; host; package; uses });
        add_methods w ~host m layout;
@@ -565,8 +562,7 @@ let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?out
        (* Once, its modules out of [w.waiting] first; its top level in a frame of its own, whatever code was compiling. *)
        let force () =
          if Hashtbl.mem w.waiting first then begin
-           for i = 0 to count - 1 do Hashtbl.remove w.waiting (first + i) done;
-           said " loads";
+           for i = 0 to count - 1 do Hashtbl.remove w.waiting (first + i) done; said " loads";
            let own = Runtime.create_ctx ~stack:64 w in
            List.iter (fun (file, m, fn, _) -> ignore (Compile.run_main own ~file ~m fn)) (build (trees index))
          end
