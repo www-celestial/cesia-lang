@@ -543,6 +543,12 @@
   addresses read-only once loaded, as the binary's; the release's plugins bound each function at its first call, that
   table writable all along. The binary keeps PIE and ASLR, and the release still runs on glibc 2.35 ([How Cesia
   works](docs/book/internals.md#what-the-loader-does)).
+- A plugin, as it loads (the documentation's, SQLite's, a native package's engine), is checked against the units of the
+  program read where the link left them in the binary, their names and digests only: the whole table, with the
+  symbols of each unit, was unmarshalled into the heap at each load. About 146,000 fewer instructions for each
+  plugin loaded: `cesia doc list.Map` runs 3.62 million instead of 3.77 (-3.9 %), a program's first SQLite call 4.82
+  million instead of 4.96 (-3.0 %) (medians of 21 rounds alternated, p < 0.001). A table of another layout is
+  unmarshalled as before.
 - `cesia doc` and the natives `cesia.Doc`, `DocNames` and `DocEntry` are a plugin, `lib/cesia_docs.cmxs`, loaded at
   their first use: a program no longer carries their code. The reader of the documentation in the sources, which
   `cesia test` and `cesia.Definitions` need, stays in the binary and reads faster: a line that is all code or all
