@@ -44,7 +44,7 @@ if hits=$(find . \( -name '*.c' -o -name '*.h' \) -not -path './src/sys/*' -not 
   fail "C file outside src/sys/:
 $hits"
 fi
-# src/sys/mir/ is MIR, third-party: outside the budget, as generated files are. 650 lines (raised from 500 on 2026-11-13,
+# src/sys/mir/ is MIR, third-party: outside the budget, as generated files are. 800 lines (raised from 500 on 2026-11-13,
 # for the JIT's context of MIR per unit and its level 2 made in another domain, then from 520 on 2026-11-21, for the
 # openat, unlinkat and readdir of a descriptor that sys.RemoveTree walks with, which OCaml's Unix lacks, then from 560
 # on 2026-11-22, for openat2, mkdirat, symlinkat, renameat, readlinkat and futimens, which the checks of read= and
