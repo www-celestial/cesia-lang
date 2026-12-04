@@ -38,7 +38,9 @@ if hits=$(grep -nE '\bObj\b|Marshal' src/sys/*.ml src/sys/*.mli src/sys/*.ml.in 
   fail "forbidden word in src/sys/:
 $hits"
 fi
-if hits=$(find . \( -name '*.c' -o -name '*.h' \) -not -path './src/sys/*' -not -path './_build/*' -not -path './.git/*' 2>/dev/null | grep .); then
+# bench/ is outside: its .c files are the baselines of a benchmark, as its .go, .java, .js and .py ones are (the bare
+# OpenSSL clients of bench/http3/openssl/), which no build of Cesia compiles.
+if hits=$(find . \( -name '*.c' -o -name '*.h' \) -not -path './src/sys/*' -not -path './bench/*' -not -path './_build/*' -not -path './.git/*' 2>/dev/null | grep .); then
   fail "C file outside src/sys/:
 $hits"
 fi
