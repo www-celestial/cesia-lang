@@ -62,7 +62,7 @@ let sqlite_natives =
       "Version", [||], 0, 0 ]
 
 let template = ref None   (* http.Template's filled: its code in the plugin cesia_template.cmxs (src/template), at its first call *)
-let filled ctx a = let why = match !template with Some _ -> "" | None -> Result.fold ~ok:(fun () -> "it gave nothing") ~error:Fun.id (Plugin.beside "template" "cesia_template.cmxs") in
+let filled ctx a = let why = match !template with Some _ -> "" | None -> (match Plugin.beside "template" "cesia_template.cmxs" with Ok () -> "it gave nothing" | Error m -> m) in
   match !template with Some f -> f ctx a | None -> Runtime.fail ctx Type (Messages.plain ("http.Template's plugin, cesia_template.cmxs, didn't load: " ^ why ^ "."))
 (* vips: std/image's natives, their code in the plugin cesia_image.cmxs, loaded at the first call of one of them; the same
    plugin is the worker that decodes, which bin/main.ml starts by image_worker. *)
