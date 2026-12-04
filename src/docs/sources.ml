@@ -4,6 +4,11 @@ open Types
    reads, cesia fmt whether two sources make the same tree. In the plugin of the documentation, as they read sources as it
    does: a program pays for their code only at its first call of one of them (src/lib/tooling.ml). *)
 
+(* The values they give, made as src/lib/tooling.ml makes those of cesia.Toml, whose interface keeps them to itself. *)
+let texts items = Arrays.list (Array.of_list (List.map (fun s -> Text s) items))
+let records names rows = Arrays.list (Array.of_list (List.map (Trie.record (Trie.names names)) rows))
+let refused w line message = Value.err w (Trie.record (Trie.names [| "Line"; "Message" |]) [| Int line; Text message |])
+
 (* The paths of the uses of a source, as the loader reads them: nothing of it runs. *)
 let uses ctx a =
   let w = ctx.w in
@@ -11,8 +16,8 @@ let uses ctx a =
   match Parser.program ~file:"" ~nesting:w.limits.nesting (Lexer.tokens ~file:"" ~nesting:w.limits.nesting src) with
   | fn ->
     let path (e : Ast.expr) = match e.e with Use { upath; _ } -> Some upath | _ -> None in
-    Value.ok w (Tooling.texts (List.filter_map path (Array.to_list (Lazy.force fn.body))))
-  | exception Pos.Load_error { pos; text; _ } -> Tooling.refused w (Pos.line pos) text
+    Value.ok w (texts (List.filter_map path (Array.to_list (Lazy.force fn.body))))
+  | exception Pos.Load_error { pos; text; _ } -> refused w (Pos.line pos) text
 
 (* The names a source reads and doesn't define, as the resolver finds them: each once, at its first place. The source is
    resolved as a file alone, with a lookup that takes every name it is asked for, which marks it free. Its own uses are
@@ -24,7 +29,7 @@ let reads ctx a =
     let toks = Lexer.tokens ~file:"" ~nesting:w.limits.nesting src in
     toks, Parser.program ~file:"" ~nesting:w.limits.nesting toks
   with
-  | exception Pos.Load_error { pos; text; _ } -> Tooling.refused w (Pos.line pos) text
+  | exception Pos.Load_error { pos; text; _ } -> refused w (Pos.line pos) text
   | toks, fn ->
     let free = Ast.Cell { m = -1; k = 0; stable = false } in
     let first = Hashtbl.create 16 in
@@ -81,7 +86,7 @@ let reads ctx a =
       looked;
     let found = List.sort (fun (_, p) (_, q) -> compare p q) (Hashtbl.fold (fun name pos acc -> (name, pos) :: acc) first []) in
     let row (name, pos) = [| Text name; Int (Pos.line pos); Int (Pos.col pos) |] in
-    Value.ok w (Tooling.records w [| "Name"; "Line"; "Column" |] (List.map row found))
+    Value.ok w (records [| "Name"; "Line"; "Column" |] (List.map row found))
 
 (* The tree of a source with every position the same, so that two sources that differ only by their spaces, line ends and
    comments give equal trees: what cesia fmt checks before it writes a file. An imported name is in the tree as its
@@ -102,4 +107,4 @@ let same_tree ctx a =
   let src k = Native.text_arg ctx "cesia.SameTree" a.(k) in
   match tree w (src 0) = tree w (src 1) with
   | same -> Value.ok w (Value.of_bool same)
-  | exception Pos.Load_error { pos; text; _ } -> Tooling.refused w (Pos.line pos) text
+  | exception Pos.Load_error { pos; text; _ } -> refused w (Pos.line pos) text
