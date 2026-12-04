@@ -1,0 +1,96 @@
+== add: the engine and its plugin come from the release; the lock names every system's, macOS and Windows too
+deps/bob/db: v1.0.0, cesia/db, its engine, its plugin db-search.
+deps/bob/db/cesia.toml
+deps/bob/db/cesia/db/db.ce
+deps/bob/db/native/db-TAG.cmxs
+deps/bob/db/native/db-search-TAG.cmxs
+db-search v1.0.0 for TAG
+engines = [
+  "deps/bob/db/native/db-TAG.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-1-ocaml5.5.0-macos-arm64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-1-ocaml5.5.0-windows-x86_64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-TAG.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-1-ocaml5.5.0-macos-arm64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-1-ocaml5.5.0-windows-x86_64.cmxs blake2:PRINT",
+]
+deps/bob/db  v1.0.0  as installed
+== install again: the plugin stays; changed or taken away by hand, it comes back from the cache, the release gone
+deps/bob/db/cesia.toml
+deps/bob/db/cesia/db/db.ce
+deps/bob/db/native/db-TAG.cmxs
+deps/bob/db/native/db-search-TAG.cmxs
+deps/bob/db  v1.0.0  changed by hand
+deps/bob/db: v1.0.0, cesia/db, its engine, its plugin db-search.
+db-search v1.0.0 for TAG
+deps/bob/db  v1.0.0  not installed
+deps/bob/db: v1.0.0, cesia/db, its engine, its plugin db-search.
+db-search v1.0.0 for TAG
+deps/bob/db  v1.0.0  as installed
+== a plugin that isn't the one its list names: nothing is installed
+db: v1.0.0 to v1.1.0
+The plugin db-search at file://TOP/releases/v1.1.0/db-search-TAG.cmxs isn't the one its list names: blake2:PRINT, not blake2:PRINT. Nothing was installed.
+(** A database. *)
+Name = "db v1.0.0"
+== a plugin that its list names and the release lacks: nothing is installed
+db: v1.0.0 to v1.1.0
+Can't fetch the plugin db-search of file://TOP/repos/bob/db v1.1.0, file://TOP/releases/v1.1.0/db-search-TAG.cmxs: Can't read TOP/releases/v1.1.0/db-search-TAG.cmxs: no such file or directory.
+(** A database. *)
+Name = "db v1.0.0"
+== a release without the list of its plugin: nothing is installed
+db: v1.0.0 to v1.1.0
+Can't read the list of the plugin db-search of file://TOP/repos/bob/db v1.1.0, file://TOP/releases/v1.1.0/db-search-engines.txt: Can't read TOP/releases/v1.1.0/db-search-engines.txt: no such file or directory.
+(** A database. *)
+Name = "db v1.0.0"
+engines = [
+  "deps/bob/db/native/db-TAG.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-1-ocaml5.5.0-macos-arm64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-1-ocaml5.5.0-windows-x86_64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-TAG.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-1-ocaml5.5.0-macos-arm64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-1-ocaml5.5.0-windows-x86_64.cmxs blake2:PRINT",
+]
+== a release whose plugin has no file for this Cesia, where its engine has one: the engine alone, nothing said
+db: v1.0.0 to v2.0.0
+deps/bob/db: v2.0.0, cesia/db, its engine.
+deps/bob/db/cesia.toml
+deps/bob/db/cesia/db/db.ce
+deps/bob/db/native/db-TAG.cmxs
+engines = [
+  "deps/bob/db/native/db-TAG.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-1-ocaml5.5.0-macos-arm64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-1-ocaml5.5.0-windows-x86_64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-1-ocaml5.5.0-macos-arm64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-1-ocaml5.5.0-windows-x86_64.cmxs blake2:PRINT",
+]
+deps/bob/db  v2.0.0  as installed
+== a plugin built here, put in deps/, is kept and locked
+deps/bob/db  v2.0.0  changed by hand
+deps/bob/db: the plugin db-search built here, deps/bob/db/native/db-search-TAG.cmxs, is locked as it is.
+engines = [
+  "deps/bob/db/native/db-TAG.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-1-ocaml5.5.0-macos-arm64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-1-ocaml5.5.0-windows-x86_64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-1-ocaml5.5.0-macos-arm64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-1-ocaml5.5.0-windows-x86_64.cmxs blake2:PRINT",
+  "deps/bob/db/native/db-search-TAG.cmxs blake2:PRINT",
+]
+deps/bob/db  v2.0.0  as installed
+== a release with neither for this Cesia: each says the systems it has
+db: v2.0.0 to v2.1.0
+deps/bob/db: v2.1.0, cesia/db.
+file://TOP/repos/bob/db v2.1.0 has no engine for TAG (it has 1-ocaml5.5.0-macos-arm64): its package cesia/db needs one to run. Build it from the sources of file://TOP/repos/bob/db at v2.1.0 against this Cesia, as its documentation says, put it at deps/bob/db/native/db-TAG.cmxs, and run cesia pkg install: the engine kept there is locked as it is.
+file://TOP/repos/bob/db v2.1.0 has no plugin db-search for TAG (it has 1-ocaml5.5.0-windows-x86_64). Build it from the sources of file://TOP/repos/bob/db at v2.1.0 against this Cesia, as its documentation says, put it at deps/bob/db/native/db-search-TAG.cmxs, and run cesia pkg install: the plugin db-search kept there is locked as it is.
+deps/bob/db/cesia.toml
+deps/bob/db/cesia/db/db.ce
+== [native] plugins that aren't names, given twice, the engine's or no array are refused
+db: v2.1.0 to v3.0.0
+file://TOP/repos/bob/db v3.0.0 has [native] plugins that aren't the names of its plugins: an array of names, letters, digits, . _ and -, each once and none its engine's, "db".
+db: v2.1.0 to v3.1.0
+file://TOP/repos/bob/db v3.1.0 has [native] plugins that aren't the names of its plugins: an array of names, letters, digits, . _ and -, each once and none its engine's, "db".
+db: v2.1.0 to v3.2.0
+file://TOP/repos/bob/db v3.2.0 has [native] plugins that aren't the names of its plugins: an array of names, letters, digits, . _ and -, each once and none its engine's, "db".
+db: v2.1.0 to v3.3.0
+file://TOP/repos/bob/db v3.3.0 has [native] plugins that aren't the names of its plugins: an array of names, letters, digits, . _ and -, each once and none its engine's, "db".
+(** A database. *)
+Name = "db v2.1.0"
+exit 0

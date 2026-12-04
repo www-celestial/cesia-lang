@@ -184,8 +184,8 @@ permissions :
 | `cesia upgrade` | `read,write,net,exec,env=HOME,env=CESIA_RELEASES,ffi=ssl,ffi=crypto,debug` |
 | `cesia test` | pour chaque test, comme ci-dessous |
 
-`cesia pkg` n'utilise lui-même le réseau que pour une chose : le moteur d'un [package natif](native.md#en-utiliser-un), en
-https seulement, redirections comprises, et vérifié par l'empreinte que sa release donne ; `git` récupère les sources.
+`cesia pkg` n'utilise lui-même le réseau que pour une chose : le moteur d'un [package natif](native.md#en-utiliser-un) et
+ses plugins, en https seulement, redirections comprises, et vérifié par l'empreinte que sa release donne ; `git` récupère les sources.
 
 Un test de `cesia test` a le droit de lire le projet, d'écrire dans son propre dossier temporaire, et d'utiliser
 `net=own` ; le `allow` de `[test]` dans `cesia.toml` et `--allow` s'y ajoutent, comme le montre [Tests](tests.md).

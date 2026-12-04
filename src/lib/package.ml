@@ -53,7 +53,7 @@ let wrong_at file line (m : Messages.t) =
   raise (Pos.Load_error { file = shown file; pos = Pos.make line 1; kind = "name"; text = m.text; hint = m.hint })
 
 (* [native] of a cesia.toml: the package whose files see the natives of the engine, and their names, all private; engines,
-   where its releases keep their engines, is for cesia pkg alone. *)
+   where its releases keep their engines, and plugins, the names of those they keep beside them, are for cesia pkg alone. *)
 let read_native root file (tables : Toml.table list) project =
   let wrong line m = wrong_at file line m in
   match List.find_opt (fun (t : Toml.table) -> t.path = [ "native" ]) tables with
@@ -68,8 +68,8 @@ let read_native root file (tables : Toml.table list) project =
       | "natives", Texts names ->
         List.iter (fun n -> if Lexer.is_public n || not (Lexer.is_plain_name n) then wrong e.line (Messages.native_public n)) names;
         package, names
-      | "engines", Text _ -> package, natives
-      | ("package" | "natives" | "engines"), _ -> wrong e.line Messages.native_table
+      | "engines", Text _ | "plugins", Texts _ -> package, natives
+      | ("package" | "natives" | "engines" | "plugins"), _ -> wrong e.line Messages.native_table
       | key, _ -> wrong e.line (Messages.plain (Messages.project_field "[native]" key))
     in
     match List.fold_left read ("", []) t.entries, List.find_opt (fun (e : Toml.entry) -> e.key = "name") project with

@@ -49,8 +49,9 @@ deps/someone/echo has no engine for 1-ocaml5.5.0-linux-x86_64 (it has 1-ocaml5.4
 `cesia pkg add` et `cesia pkg install` apportent le moteur avec le package quand le package dit où ses releases (ses
 versions publiées) gardent leurs moteurs ([Publier les moteurs](#publier-les-moteurs)) : celui dont le tag est celui de
 ce Cesia, vérifié contre le fingerprint que la release donne, et gardé dans `cesia.lock` avec les fingerprints des moteurs
-des autres systèmes, pour que le lock installe les mêmes moteurs partout. Un Cesia construit depuis ses sources a un OCaml
-à lui, dont aucune release n'a le moteur : `cesia pkg` installe le reste et le dit. Construisez le moteur comme le dit
+des autres systèmes, pour que le lock installe les mêmes moteurs partout ; les plugins que le moteur charge à côté de lui
+viennent avec lui, de la même façon ([Des plugins à côté du moteur](#des-plugins-à-côté-du-moteur)). Un Cesia construit
+depuis ses sources a un OCaml à lui, dont aucune release n'a le moteur : `cesia pkg` installe le reste et le dit. Construisez le moteur comme le dit
 [Le construire](#le-construire), mettez-le dans `deps/OWNER/REPO/native/`, et lancez `cesia pkg install`, qui le verrouille
 tel qu'il est.
 
@@ -192,6 +193,30 @@ mettrait un fichier hors de `native/`, et une adresse sans chiffrement. Un workf
 chaque moteur à chaque tag, contre le `lib/native/` d'un Cesia publié et avec l'OCaml que nomme son tag, puis publier les
 moteurs et leur liste : le
 [workflow de release](https://github.com/www-celestial/cepheus/blob/main/.github/workflows/release.yml) de Cepheus le fait.
+
+### Des plugins à côté du moteur
+
+Un moteur peut charger des plugins à lui, des fichiers qu'il ouvre à côté de lui dans `native/` quand il en a besoin, comme
+le moteur de Cepheus charge sa recherche plein texte, `cepheus_search-TAG.cmxs`. `plugins`, dans `[native]`, les nomme, et
+chaque release garde chaque plugin comme elle garde le moteur : `NOM-TAG.cmxs` pour chaque système, et leur liste,
+`NOM-engines.txt`, de la même forme.
+
+```toml
+[native]
+package = "cesia/echo"
+natives = ["echo4", "reverse", "later"]
+engines = "https://github.com/someone/echo/releases/download/{version}/"
+plugins = ["echo_more"]
+```
+
+`cesia pkg add` et `cesia pkg install` les apportent avec le moteur dans `native/`, chacun vérifié contre sa ligne et gardé
+dans `cesia.lock` avec les lignes de chaque système, et chaque installation les garde comme elle garde le moteur : le lock
+les nomme, et un plugin changé ou enlevé à la main revient du cache. Un plugin dont la release n'a pas la liste ou le
+fichier, ou dont le fingerprint n'est pas celui de sa ligne, arrête l'installation, et rien n'est installé. Une release
+qui a le moteur pour ce Cesia et pas un plugin installe le moteur seul, sans un mot : ce plugin n'est pas pour ce système,
+dont le moteur peut tenir le code ; une release qui n'a ni l'un ni l'autre dit comment construire chacun, et un plugin
+construit ici, mis dans `native/`, est verrouillé tel qu'il est. Les noms sont des noms, lettres, chiffres, `.`, `_` et
+`-`, chacun une fois et aucun celui du moteur. Le chargeur de Cesia les laisse : le moteur charge ses plugins lui-même.
 
 ## Les règles d'un moteur
 

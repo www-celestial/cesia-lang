@@ -45,8 +45,9 @@ deps/someone/echo has no engine for 1-ocaml5.5.0-linux-x86_64 (it has 1-ocaml5.4
 `cesia pkg add` and `cesia pkg install` bring the engine with the package when the package says where its releases keep
 their engines ([Publishing the engines](#publishing-the-engines)): the one whose tag is this Cesia's, checked against the
 fingerprint that the release lists, and kept in `cesia.lock` with the fingerprints of the other systems' engines, so that
-the lock installs the same engines everywhere. A Cesia built from its sources has an OCaml of its own, whose engine no
-release holds: `cesia pkg` installs the rest and says so. Build the engine as [Building it](#building-it) says, put it in
+the lock installs the same engines everywhere; the plugins that the engine loads beside it come with it, in the same way
+([Plugins beside the engine](#plugins-beside-the-engine)). A Cesia built from its sources has an OCaml of its own, whose
+engine no release holds: `cesia pkg` installs the rest and says so. Build the engine as [Building it](#building-it) says, put it in
 `deps/OWNER/REPO/native/`, and run `cesia pkg install`, which locks it as it is.
 
 The engine stays loaded until the process ends. `cesia run --watch` keeps it from one run to the next, and says so if its
@@ -181,6 +182,29 @@ file outside `native/`, and an address without encryption. A workflow of the pac
 each tag, against the `lib/native/` of a released Cesia and with the OCaml that its tag names, then publish the engines
 and their list: Cepheus's
 [release workflow](https://github.com/www-celestial/cepheus/blob/main/.github/workflows/release.yml) does so.
+
+### Plugins beside the engine
+
+An engine may load plugins of its own, files that it opens beside it in `native/` when it needs them, as Cepheus's engine
+loads its full-text search, `cepheus_search-TAG.cmxs`. `plugins`, in `[native]`, names them, and each release keeps each
+plugin as it keeps the engine: `NAME-TAG.cmxs` for each system, and their list, `NAME-engines.txt`, in the same form.
+
+```toml
+[native]
+package = "cesia/echo"
+natives = ["echo4", "reverse", "later"]
+engines = "https://github.com/someone/echo/releases/download/{version}/"
+plugins = ["echo_more"]
+```
+
+`cesia pkg add` and `cesia pkg install` bring them with the engine into `native/`, each checked against its line and kept
+in `cesia.lock` with the lines of every system, and each install keeps them as it keeps the engine: the lock names them,
+and a plugin changed or taken away by hand comes back from the cache. A plugin whose list or file the release lacks, or
+whose fingerprint isn't the one of its line, stops the install, and nothing is installed. A release that has the engine
+for this Cesia and not a plugin installs the engine alone, without a word: that plugin isn't for this system, whose engine
+may hold its code; a release with neither says how to build each, and a plugin built here, put in `native/`, is locked
+as it is. The names are names, letters, digits, `.`, `_` and `-`, each once and none the engine's. Cesia's loader leaves
+them: the engine loads its plugins itself.
 
 ## The rules of an engine
 
