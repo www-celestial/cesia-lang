@@ -275,8 +275,7 @@ let is_word_byte s pos = pos >= 0 && pos < String.length s && in_ranges (Char.co
 
 type threads = { pcs : int array; caps : int array array; mutable count : int }
 
-(* The leftmost match from [from]: the positions of its groups, or None; with [limit], one that starts before byte [limit].
-   Threads start while [pos < !seed]: [seed] is [limit] until a match, then -1, still one test a byte. *)
+(* The leftmost match from [from] that starts before [limit]: its groups' positions, or None. [seed]: -1 once found. *)
 let exec ?(limit = max_int) ctx re s from =
   let size = Array.length re.prog and n = String.length s in
   let marks = Array.make size (-1) and generation = ref 0 in
@@ -378,10 +377,9 @@ let rec boundary_back s i = if i > 0 && i < String.length s && Char.code s.[i] l
 (* The match that starts last before byte [limit] (from 0), on the whole text: windows from there back, each twice as
    wide as the one after it, in each the leftmost match, then the next from the byte after its start, up to [limit]. *)
 let exec_before ctx re s limit =
-  let n = String.length s in
   let rec scan q hi last =
     if q >= hi then last
-    else match exec ~limit:hi ctx re s q with None -> last | Some c -> scan (if c.(0) >= n then hi else c.(0) + snd (decode s c.(0))) hi (Some c)
+    else match exec ~limit:hi ctx re s q with None -> last | Some c -> scan (if c.(0) >= String.length s then hi else c.(0) + snd (decode s c.(0))) hi (Some c)
   in
   let rec back hi width =
     if hi <= 0 then None
@@ -440,16 +438,14 @@ let natives () =
     "ByteFindBefore", Native.nat ~params:[| "pattern"; "before"; "s" |] "ByteFindBefore" 3 3 (fun ctx a ->
         (* The match that starts last before byte [before], from 1, as Vim's ? finds one: it may end after it. *)
         let (re, s), before = args ctx "ByteFindBefore" a 2, Arrays.whole_index ctx a.(1) in
-        let limit = min (before - 1) (String.length s + 1) in
-        if limit <= 0 then Missing else match exec_before ctx re s limit with Some caps -> byte_result s re caps | None -> Missing);
+        if before <= 1 then Missing else match exec_before ctx re s (min (before - 1) (String.length s + 1)) with Some caps -> byte_result s re caps | None -> Missing);
     "Expand", Native.nat ~params:[| "by"; "found" |] "Expand" 2 2 (fun ctx a ->
-        let by = Native.text_arg ctx "Expand" a.(0) and found = a.(1) in
-        let field name = match found with Dict _ -> Trie.find found (Trie.hash (Text name)) (Text name) | _ -> Undef in
+        let by = Native.text_arg ctx "Expand" a.(0) and field name = match a.(1) with Dict _ -> Trie.find a.(1) (Trie.hash (Text name)) (Text name) | _ -> Undef in
         match field "Text", field "Groups" with
         | Text whole, Array g ->
           Runtime.pay_bytes ctx (String.length by);
           Text (expand ctx by (g.rows * g.cols) (fun k -> if k = 0 then Text whole else Value.elt g (k - 1)))
-        | _ -> Runtime.fail ctx Type (Messages.expected "a match of regex.Find or regex.ByteFind" (Value.describe found)));
+        | _ -> Runtime.fail ctx Type (Messages.expected "a match of regex.Find or regex.ByteFind" (Value.describe a.(1))));
     "Test", Native.nat "Test" 2 2 (fun ctx a ->
         let re, s = args ctx "Test" a 1 in
         Value.of_bool (Option.is_some (exec ctx re s 0)));
