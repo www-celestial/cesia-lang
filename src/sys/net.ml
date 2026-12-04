@@ -59,14 +59,40 @@ let worker_slot n = Option.map (fun i -> Filename.dirname i.path, i.slot, i.slot
 
 let stopping n = n.stopping
 
-(* The exit code of a program that a signal ends, as a shell gives it: 128 and the number of the signal. *)
-let signal_code s = 128 + if s = Sys.sigterm then 15 else if s = Sys.sighup then 1 else 2
+(* The number of a stop signal for the system, the same everywhere for TERM, INT and HUP; and the exit code of a program
+   that one ends, as a shell gives it: 128 and that number. *)
+let number s = if s = Sys.sigterm then 15 else if s = Sys.sighup then 1 else 2
+let signal_code s = 128 + number s
 
-(* A handler of C that a library put on a signal before Cesia's, as SDL's on TERM and INT: kept by keep_foreign, which
-   says whether there is one, and called by call_foreign, which says whether it was; see stubs.c. *)
-external keep_foreign : int -> bool = "cesia_keep_foreign"
-external forget_foreign : int -> unit = "cesia_forget_foreign"
-external call_foreign : int -> bool = "cesia_call_foreign"
+(* The handler of C that a library put on a signal before Cesia's, as SDL's on TERM and INT, or 0: the first word of the
+   struct sigaction that the C library's sigaction fills, on Linux and macOS alike, where 0 and 1 are SIG_DFL and SIG_IGN.
+   A handler runs as (signal, info, context), with an info that gives the signal first: one that takes the signal alone
+   reads only that. Both are called through C.call_ints, as a program's calls of C are: Cesia has no C of its own here. *)
+type words = (char, Bigarray.int8_unsigned_elt, Bigarray.c_layout) Bigarray.Array1.t
+external dlopen : string -> int = "cesia_dlopen"
+external dlsym : int -> string -> int = "cesia_dlsym"
+external address : words -> int = "cesia_block_address"
+external get64 : words -> int -> int64 = "%caml_bigstring_get64"
+external set32 : words -> int -> int32 -> unit = "%caml_bigstring_set32"
+let words : words Lazy.t = lazy (Bigarray.Array1.create Bigarray.char Bigarray.c_layout 256)
+let sigaction =
+  lazy
+    (let opened name = match dlopen name with 0 -> None | h -> Some h in
+     match List.find_map opened [ "libc.so.6"; "libc.so"; "/usr/lib/libSystem.B.dylib" ] with
+     | Some lib -> dlsym lib "sigaction"
+     | None -> 0)
+
+let foreign_of s =
+  let w = Lazy.force words and f = Lazy.force sigaction in
+  Bigarray.Array1.fill w '\000';
+  let h = if f = 0 || C.call_ints f [| number s; 0; address w |] <> 0 then 0 else Int64.to_int (get64 w 0) in
+  if h = 0 || h = 1 then 0 else h
+
+let call_foreign s h =
+  let w = Lazy.force words in
+  Bigarray.Array1.fill w '\000';
+  set32 w 0 (Int32.of_int (number s));
+  ignore (C.call_ints h [| number s; address w; 0 |])
 
 (* The stop signals are TERM, INT and HUP. In a program that serves, the first one asks accept to end, and the requests
    in progress end by their deadlines; the second one doesn't wait. With a window open, no signal cuts the program short:
@@ -79,22 +105,24 @@ let catch n ~serving =
   if serving then n.serving <- true;
   if not n.handlers then begin
     n.handlers <- true;
-    let stop =
+    let foreign = Hashtbl.create 3 in
+    let rec stop =
       Sys.Signal_handle
         (fun s ->
            if not n.stopping then Proc.pass_on s;
-           if not ((not n.serving) && call_foreign s) then begin
+           match Hashtbl.find_opt foreign s with
+           | Some h when not n.serving -> call_foreign s h; Sys.set_signal s stop
+           | _ ->
              if (not n.serving) || (n.stopping && n.windows = 0) then exit (signal_code s);
              n.stopping <- true;
              Option.iter (fun (c, k) -> c.{k} <- -1) n.counts;
              n.unheard <- true;
-             Poll.interrupt n.poll
-           end)
+             Poll.interrupt n.poll)
     in
     List.iter
       (fun s ->
-         let kept = keep_foreign s in
-         match Sys.signal s stop with Sys.Signal_handle _ when kept -> forget_foreign s | _ -> ())
+         let h = foreign_of s in
+         match Sys.signal s stop with Sys.Signal_handle _ -> () | _ -> if h <> 0 then Hashtbl.replace foreign s h)
       [ Sys.sigint; Sys.sigterm; Sys.sighup ]
   end
 
