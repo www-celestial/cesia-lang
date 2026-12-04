@@ -19,7 +19,53 @@ external ndl_open : string -> bool -> handle * header = "caml_natdynlink_open"
 external ndl_register : handle -> string array -> unit = "caml_natdynlink_register"
 external ndl_run : handle -> string -> unit = "caml_natdynlink_run"
 external ndl_getmap : unit -> global list = "caml_natdynlink_getmap"
-external program_units : unit -> global list = "cesia_program_units"
+external globals_map : unit -> (int, Bigarray.int8_unsigned_elt, Bigarray.c_layout) Bigarray.Array1.t = "cesia_globals_map"
+
+(* The program's units as OCaml unmarshals them from the globals map of the link, read where it lies (stubs.c) by the
+   codes of intext.h that such a list holds, their symbols skipped, as no check reads them: caml_natdynlink_getmap
+   unmarshals it whole, symbols too. Not_found for a map of another layout, which [ndl_getmap] reads. *)
+let program_units () =
+  let m = globals_map () in
+  let len = Bigarray.Array1.dim m in
+  let byte i = if i < len then Bigarray.Array1.unsafe_get m i else raise Not_found in
+  let count = if len = 0 then raise Not_found else (byte 8 lsl 24) lor (byte 9 lsl 16) lor (byte 10 lsl 8) lor byte 11 in
+  (* each object's place by its number (a byte at least each), for the strings shared later; [n] of them; [p]: next byte *)
+  let count = min count len in
+  let places = Bytes.create (4 * count) and n = ref 0 and p = ref 20 and at = ref 0 and size = ref 0 in
+  let next () = let c = byte !p in incr p; c in
+  let obj i = if !n >= count then raise Not_found; Bytes.set_int32_le places (4 * !n) (Int32.of_int i); incr n in
+  let block size = if next () <> 0x80 + (size lsl 4) then raise Not_found; obj (!p - 1) in
+  (* a string, new or shared: its bytes from [!at], [!size] of them *)
+  let span () =
+    let c = next () in
+    let shared = c = 0x04 || c = 0x05 in
+    if shared then begin
+      let d = next () in
+      let d = if c = 0x05 then (d lsl 8) lor next () else d in
+      if d = 0 || d > !n then raise Not_found;
+      at := Int32.to_int (Bytes.get_int32_le places (4 * (!n - d)))
+    end
+    else (at := !p - 1; obj !at);
+    let c = byte !at in
+    if c >= 0x20 && c < 0x40 then (size := c land 31; incr at)
+    else if c = 0x09 then (size := byte (!at + 1); at := !at + 2)
+    else raise Not_found;
+    if !at + !size > len then raise Not_found;
+    if not shared then p := !at + !size
+  in
+  let text () = span (); Bytes.unsafe_to_string (Bytes.init !size (fun i -> Char.unsafe_chr (byte (!at + i)))) in
+  let digest () = if byte !p = 0x40 then (incr p; None) else (block 1; Some (text ())) in
+  let rec skip () = if byte !p = 0x40 then incr p else (block 2; span (); skip ()) in
+  let rec units acc =
+    if byte !p = 0x40 then if !p + 1 = len then List.rev acc else raise Not_found
+    else begin
+      block 2; block 4;
+      let gname = text () in let crc_intf = digest () in let crc_impl = digest () in
+      skip ();
+      units ({ gname; crc_intf; crc_impl; syms = [] } :: acc)
+    end
+  in
+  units []
 
 (* Config.cmxs_magic_number of OCaml 5.5: another OCaml writes other headers, which this reading would get wrong. *)
 let magic = "Caml1999D037"
@@ -36,8 +82,7 @@ let frozen name = name = "Cesia_v1" || String.starts_with ~prefix:"Cesia_v1_" na
    is named as Cesia's, it sees no interface of Cesia's but the frozen ones, and every implementation it calls is there. *)
 let consistent ~strict units =
   let program = Hashtbl.create 256 in
-  (* Read where the link left them (stubs.c), or unmarshalled whole from a map of another layout. *)
-  let map = match program_units () with l -> List.rev l | exception Not_found -> ndl_getmap () in
+  let map = try program_units () with Not_found -> ndl_getmap () in
   List.iter (fun g -> Hashtbl.replace program g.gname g) map;
   Hashtbl.iter (fun name (g, _) -> Hashtbl.replace program name g) loaded;
   let ours = Hashtbl.create 16 in

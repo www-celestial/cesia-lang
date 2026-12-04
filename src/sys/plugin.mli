@@ -9,3 +9,10 @@ val load : ?global:bool -> ?strict:bool -> string -> (unit, string) result
     release (with its licenses/Cesia.txt, as the C libraries), or in src/[dir]/ of a build. [Error] says why it didn't
     load. *)
 val beside : ?global:bool -> string -> string -> (unit, string) result
+
+(** A unit of the program or of a plugin: its name, the digests of its interface and of its implementation, its symbols. *)
+type global = { gname : string; crc_intf : string option; crc_impl : string option; syms : string list }
+
+(** The program's units, read where the link left them in the binary, without their symbols; [Not_found] for a map of
+    another layout. *)
+val program_units : unit -> global list
