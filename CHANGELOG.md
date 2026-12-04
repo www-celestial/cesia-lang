@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Tools
+
+- `cesia.Uses`, `cesia.Reads` and `cesia.SameTree`, the readings of a source that tools ask for (`cesia pkg`, `cesia fmt`,
+  `std/cells`, an editor), are in the plugin of the documentation, `lib/cesia_docs.cmxs`, loaded at the first call of one
+  of them as for `cesia.Doc`: a program that never asks no longer carries their code, 99 lines of the core. The first
+  call pays the plugin's load, about 0.1 ms ([How Cesia works](docs/book/internals.md#what-the-loader-does)), once.
+
 ## 1.3.0 (2026-12-03)
 
 ### Images
