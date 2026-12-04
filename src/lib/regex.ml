@@ -275,7 +275,8 @@ let is_word_byte s pos = pos >= 0 && pos < String.length s && in_ranges (Char.co
 
 type threads = { pcs : int array; caps : int array array; mutable count : int }
 
-(* The leftmost match from [from]: the positions of its groups, or None; with [limit], one that starts before byte [limit]. *)
+(* The leftmost match from [from]: the positions of its groups, or None; with [limit], one that starts before byte [limit].
+   Threads start while [pos < !seed]: [seed] is [limit] until a match, then -1, still one test a byte. *)
 let exec ?(limit = max_int) ctx re s from =
   let size = Array.length re.prog and n = String.length s in
   let marks = Array.make size (-1) and generation = ref 0 in
@@ -304,13 +305,13 @@ let exec ?(limit = max_int) ctx re s from =
     end
   in
   let start = Array.make (2 * (re.groups + 1)) (-1) in
-  let found = ref None and pos = ref from and running = ref true and unpaid = ref 0 in
+  let found = ref None and seed = ref limit and pos = ref from and running = ref true and unpaid = ref 0 in
   while !running do
     if !unpaid >= 256 then begin
       Runtime.pay ctx (!unpaid * re.cost);
       unpaid := 0
     end;
-    if Option.is_none !found && !pos < limit then add !current 0 start !pos;
+    if !pos < !seed then add !current 0 start !pos;
     let c, width = if !pos < n then decode s !pos else -1, 1 in
     incr generation;
     let cur = !current and up = !upcoming in
@@ -323,6 +324,7 @@ let exec ?(limit = max_int) ctx re s from =
        | Dot -> if c >= 0 && (re.dotall || c <> 10) then add up (pc + 1) caps (!pos + width)
        | Match ->
          found := Some caps;
+         seed := -1;
          k := cur.count
        | _ -> ());
       incr k
@@ -330,7 +332,7 @@ let exec ?(limit = max_int) ctx re s from =
     current := up;
     upcoming := cur;
     unpaid := !unpaid + width;
-    if !pos >= n || (up.count = 0 && (Option.is_some !found || !pos + width >= limit)) then running := false else pos := !pos + width
+    if !pos >= n || (up.count = 0 && !pos + width >= !seed) then running := false else pos := !pos + width
   done;
   Runtime.pay ctx (!unpaid * re.cost);
   !found
