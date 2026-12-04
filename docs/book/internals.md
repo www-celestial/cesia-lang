@@ -1660,8 +1660,9 @@ or zeroes the first time the program touches it, about 2 µs each on this machin
   `bench/RESULTS.md` measured on 2026-11-07, at its first run, and less once it comes from the
   [cache of loaded packages](#the-cache-of-loaded-packages); the parts in OCaml cost nothing until called.
 - The JIT, SQLite, std/sql's drivers of servers, the runner of `cesia test`, the engine of the debugger and the
-  documentation's browser (`cesia doc` and the natives `cesia.Doc`, `DocNames` and `DocEntry`) are plugins beside the
-  binary, loaded at their first use. None of them costs a program that doesn't use it.
+  documentation's browser (`cesia doc` and the natives `cesia.Doc`, `DocNames` and `DocEntry`, with the readings of a
+  source that tools ask for, `cesia.Uses`, `Reads` and `SameTree`) are plugins beside the binary, loaded at their first
+  use. None of them costs a program that doesn't use it.
 
 The young heap grows to 16 MB only at a program's first checkpoint, or once it has loaded 32 KB of source
 ([Memory](#memory-and-the-garbage-collector)): growing it at start cost every program 0.2 ms, about 260,000 instructions
