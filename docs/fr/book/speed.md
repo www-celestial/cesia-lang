@@ -202,6 +202,13 @@ BLAKE2b : un premier [plot.Svg] d'une ligne, du début du programme à sa fin, p
 cells qui en dessine une 7,74 contre 11,54, et `use std/plot` 4,08 contre 4,38, 21 runs de chacun, alternés, médianes
 ([Comment Cesia fonctionne](internals.md#le-cache-des-packages-chargés)).
 
+Avant la première instruction de Cesia, le loader du système relocalise le binaire, qui est *position-independent* pour
+arriver à une adresse tirée au hasard à chaque démarrage, une défense contre les exploits que Cesia garde : 0,99 des
+2,23 millions d'instructions de `io.Print(1)`, mesuré le 2026-12-03. Les plugins, chargés à leur première utilisation,
+sont liés pour que leur chargement ne cherche aucun de leurs propres noms : 2,4 à 5,5 fois moins d'instructions pour
+chaque chargement. [Comment Cesia fonctionne](internals.md#ce-que-fait-le-loader) donne les nombres et les commandes qui
+les mesurent.
+
 ### Le calcul
 
 En millisecondes, la médiane et l'intervalle à 95 % de 101 runs ; la ligne `dyn` mesurée de nouveau, de la même façon,
