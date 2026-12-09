@@ -54,7 +54,8 @@ interface Sized { Area() }
 (p Point) Area() = p.X * p.Y   (** Its area. *)'
 form fields 'Origin = {X: 0}.X   (** A field read: it can fail. *)'
 form borrowed 'Seen = literals.Number   (** A variable of another package, which its top level gave once. *)'
-sed -i 's|^use std/io$|use src/literals\nuse std/io|' "$p/src/borrowed/borrowed.ce"
+sed -i.bak 's|^use std/io$|use src/literals\
+use std/io|' "$p/src/borrowed/borrowed.ce" && rm "$p/src/borrowed/borrowed.ce.bak"
 names=(functions literals lists records lambdas names sums big calls holes loops branches structs fields borrowed)
 {
   for n in "${names[@]}"; do echo "use src/$n"; done

@@ -142,7 +142,7 @@ XDG_CACHE_HOME=/proc/none run
 mv "$top/loud" "$p/src/loud"
 echo "== a name it reads gone: the start stops, as without a cache"
 cp "$p/src/loud/loud.ce" "$top/loud.ce"
-sed -i 's/^Value() = 1/Other() = 1/' "$p/src/loud/loud.ce"
+sed -i.bak 's/^Value() = 1/Other() = 1/' "$p/src/loud/loud.ce" && rm "$p/src/loud/loud.ce.bak"
 run
 XDG_CACHE_HOME=/proc/none run
 cp "$top/loud.ce" "$p/src/loud/loud.ce"
