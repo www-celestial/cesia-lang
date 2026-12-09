@@ -19,7 +19,7 @@ release() { # version, engines of the cesia.toml: the package, its natives, and 
 }
 release v1.0.0 "file://$top/releases/{version}/"
 printf 'the engine of db v1.0.0 for this Cesia' > "$top/releases/v1.0.0/db-$tag.cmxs"
-printf 'the engine of db v1.0.0 for another system' > "$top/releases/v1.0.0/db-1-ocaml5.5.0-linux-riscv64.cmxs"
+printf 'the engine of db v1.0.0 for another system' > "$top/releases/v1.0.0/db-1-ocaml9.0.0-linux-riscv64.cmxs"
 for f in "$top"/releases/v1.0.0/db-*.cmxs; do t=${f##*/db-}; echo "${t%.cmxs} $(print "$f")"; done > "$top/releases/v1.0.0/db-engines.txt"
 mkdir -p "$top/proj" && cd "$top/proj"
 printf '[project]\nname = "proj"\n' > cesia.toml
@@ -45,8 +45,8 @@ printf 'one two three\n' > "$top/releases/v1.1.0/db-engines.txt"
 cesia pkg update db --to v1.1.0 2>&1 | clean
 echo "== a release with no engine for this Cesia: the rest is installed, and what to do is said"
 release v2.0.0 "file://$top/releases/{version}/"
-printf 'the engine of db v2.0.0 for another system' > "$top/releases/v2.0.0/db-1-ocaml5.5.0-linux-riscv64.cmxs"
-echo "1-ocaml5.5.0-linux-riscv64 $(print "$top/releases/v2.0.0/db-1-ocaml5.5.0-linux-riscv64.cmxs")" > "$top/releases/v2.0.0/db-engines.txt"
+printf 'the engine of db v2.0.0 for another system' > "$top/releases/v2.0.0/db-1-ocaml9.0.0-linux-riscv64.cmxs"
+echo "1-ocaml9.0.0-linux-riscv64 $(print "$top/releases/v2.0.0/db-1-ocaml9.0.0-linux-riscv64.cmxs")" > "$top/releases/v2.0.0/db-engines.txt"
 cesia pkg update db --to v2.0.0 2>&1 | clean
 find deps -type f | sort | clean
 cesia pkg | clean
