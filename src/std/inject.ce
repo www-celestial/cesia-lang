@@ -77,8 +77,18 @@ end
 (* The name of the service of a label of Service or Maker: its Name, or the definition's. *)
 nameOf(e, maker) = if value.IsMissing(e.Value.Name) small(e.Name, maker) else e.Value.Name end
 
-(* A dictionary from a record {Tell: x} or a dictionary {"tell": x}, its names made small. *)
-named(given) = dict.Dict([{Key: lowered(p.Key), Value: p.Value} for p in dict.Pairs(if value.IsStruct(given) dict.Fields(given) else given end)])
+(* The providers a given or a replace holds: a record {Tell: x}, a dictionary {"tell": x}, or a list of {At, Services},
+   each from its place. A function under New and a capital, as NewMailer, is the maker of mailer. *)
+defn provided(x, at)
+  out = []
+  for g in if value.IsArray(x) x else [{At: at, Services: x}] end
+    for p in dict.Pairs(if value.IsStruct(g.Services) dict.Fields(g.Services) else g.Services end)
+      out = list.Append(if value.IsFunction(p.Value) and small(p.Key, true) != lowered(p.Key)
+        {Name: small(p.Key, true), At: g.At, Make: p.Value, Asks: Asks(p.Value, 0)} else {Name: lowered(p.Key), At: g.At, Value: p.Value} end, out)
+    end
+  end
+  out
+end
 
 (* The edit distance of two names (Wagner and Fischer, « The String-to-String Correction Problem », 1974), a row at a time. *)
 defn distance(a, b)
@@ -151,33 +161,36 @@ defn Asks(f, fixed = 1)
   out
 end
 
-defn Of(from = missing, given = {}, replace = {}, asked = missing)
+defn Of(from = missing, given = {}, replace = {}, asked = missing, choose = "replace")
   (** The container of the program's services: every @Service and @Maker of the packages loaded (or of those whose paths
-      from lists, as program.Packages names them), with given beside them (a record {Tell: x} or a dictionary {"tell": x}),
-      and replace winning over all. Each maker runs once, after the services it asks (Kahn's order, 1962); with asked, a
-      list of names, only those and what their makers ask are made. An Ok of a Container, or an Err of a text with every
-      problem, one a line: a name a maker asks that nothing gives, with a near one; two providers of one name; a cycle of
-      makers; a maker's Err.
+      from lists, as program.Packages names them), with given beside them, and replace winning over all. given and
+      replace are a record {Tell: x}, a dictionary {"tell": x}, or a list of {At, Services}, each from its place, the
+      last of a name winning in replace; a function under New and a capital, as NewMailer, is the maker of mailer. Each
+      maker runs once, after the services it asks (Kahn's order, 1962); with asked, a list of names, only those and what
+      their makers ask are made. An Ok of a Container, or an Err of a text with every problem, one a line: a name a maker
+      asks that nothing gives, with a near one; two providers of one name (choose names the word that settles it); a
+      cycle of makers; a maker's Err.
 
         Of(replace = {Clock: () -> 1})!.Services["clock"]() --> 1
         Of(given = {Rate: 2})!.From["rate"] --> "given"
+        Of(given = [{At: "module tax", Services: {Rate: 2, NewDouble: rate -> rate * 2}}])!.Services["double"] --> 4
         text.EndsWith("and by given: choose one with replace = {clock: ...}.", Of(given = {Clock: 1}).Error) --> true *)
   wanted(e) = value.IsMissing(from) or e.Package in from
-  g = named(given)
-  r = named(replace)
   all = list.Concat(list.Concat(
     [{Name: nameOf(e, false), At: "$(e.Package).$(e.Name)", Value: e.Of} for e in program.Collected(Service) if wanted(e)],
     [{Name: nameOf(e, true), At: "$(e.Package).$(e.Name)", Make: e.Of, Asks: Asks(e.Of, 0)} for e in program.Collected(Maker) if wanted(e)]),
-    [{Name: k, At: "given", Value: g[k]} for k in dict.Keys(g)])
+    provided(given, "given"))
+  (* replace: the last of a name wins *)
+  r = dict.Dict([{Key: p.Name, Value: p} for p in provided(replace, "replace")])
   problems = []
   seen = {}
   for p in all
     if dict.Has(p.Name, seen) and not dict.Has(p.Name, r)
-      problems = list.Append("$(p.Name) is provided by $(seen[p.Name]) and by $(p.At): choose one with replace = {$(p.Name): ...}.", problems)
+      problems = list.Append("$(p.Name) is provided by $(seen[p.Name]) and by $(p.At): choose one with $(choose) = {$(p.Name): ...}.", problems)
     end
     seen = dict.Put(p.Name, p.At, seen)
   end
-  providers = list.Concat([p for p in all if not dict.Has(p.Name, r)], [{Name: k, At: "replace", Value: r[k]} for k in dict.Keys(r)])
+  providers = list.Concat([p for p in all if not dict.Has(p.Name, r)], dict.Values(r))
   given = dict.Dict([{Key: p.Name, Value: p.At} for p in providers])
   (* What is asked, and what its makers ask in turn. *)
   makers = dict.Dict([{Key: p.Name, Value: p.Asks} for p in providers if dict.Has("Make", p)])

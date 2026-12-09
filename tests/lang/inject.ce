@@ -39,3 +39,8 @@ isEveryProblemAtOnce() = value.Equal(text.Split("\n", inject.Of(from = ["tests/l
   "tests/lang/mods/broken.NewKey: The setting Key is missing.",
   "a needs b needs a: a cycle."])
 isTwoOfOneNameChosenByReplace() = not value.IsMissing(inject.Of(from = ["tests/lang/mods/services", "tests/lang/mods/broken"], replace = {Clock: () -> 1}, asked = ["clock"]).Value)
+isAMakerByItsName() = inject.Of(from = [], given = {Rate: 2, NewDouble: rate -> rate * 2})!.Services["double"] == 4
+isGroupsNamedInTheProblem() = inject.Of(from = [], given = [{At: "module a", Services: {tell: 1}}, {At: "module b", Services: {tell: 2}}],
+  choose = "provide").Error == "tell is provided by module a and by module b: choose one with provide = {tell: ...}."
+isTheLastReplaceWins() = (c -> c.Services["tell"] == 2 and c.From["tell"] == "test")(inject.Of(from = [], given = {tell: 0},
+  replace = [{At: "app", Services: {tell: 1}}, {At: "test", Services: {tell: 2}}])!)
