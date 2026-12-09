@@ -1,2 +1,2 @@
-Permission "write" denied for shop.db.
+Permission "write" denied for shop.db. [E0701]
 exit 0
