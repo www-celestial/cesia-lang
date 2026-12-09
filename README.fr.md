@@ -1,13 +1,28 @@
 # Cesia
 
-Un petit langage pour résoudre directement de vrais problèmes : un script qui nettoie un CSV, un serveur web sur une base de
-données, un programme qui pilote d'autres programmes. Il démarre tout de suite, il est sûr par défaut, et quand quelque chose
-ne va pas, il dit quoi écrire.
+Cesia est un petit langage pour résoudre directement de vrais problèmes : un script qui nettoie un CSV, un serveur web sur
+une base de données, un programme qui pilote d'autres programmes. Il démarre tout de suite, il est sûr par défaut, et quand
+quelque chose ne va pas, il dit quoi écrire.
 
 **Documentation : https://www-celestial.github.io/cesia-lang/fr/** (en anglais : https://www-celestial.github.io/cesia-lang/)
 
-La famille : [Cesia](https://www-celestial.github.io/cesia-lang/) (le langage) · [Cemacs](https://www-celestial.github.io/cemacs/) (l'éditeur) ·
-[Cepheus](https://www-celestial.github.io/cepheus/) (la base de données) · [Ceti](https://www-celestial.github.io/ceti/) (le pilote de navigateur).
+## Installer
+
+Sous Linux et macOS :
+
+```bash
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/www-celestial/cesia-lang/main/install.sh | sh
+```
+
+Sous Windows, dans PowerShell : `irm https://raw.githubusercontent.com/www-celestial/cesia-lang/main/install.ps1 | iex`.
+
+Une release apporte toutes les bibliothèques C dont elle se sert : rien d'autre ne s'installe à la main, et
+`cesia upgrade` prend plus tard la suivante. [Installer et lancer un premier programme](docs/fr/book/install.md) donne les
+détails, et comment construire Cesia à partir de ses sources.
+
+## Un premier programme
+
+Un serveur web qui dit bonjour. Écrivez-le dans `hello.ce` :
 
 ```cesia
 use std/http
@@ -16,70 +31,35 @@ app = http.App() then http.Get("/hello/:name", r -> http.Plain("Hello, $(r.Param
 http.Serve(app, port = 8080)
 ```
 
-## Installer
+Lancez-le, avec le droit d'écouter sur le port 8080 et rien de plus :
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/www-celestial/cesia-lang/main/install.sh | sh    # Linux and macOS
-irm https://raw.githubusercontent.com/www-celestial/cesia-lang/main/install.ps1 | iex                                    # Windows, in PowerShell
-cesia upgrade              # later: the newest release, after its notes and a question
-cesia upgrade --nightly    # a build of main between releases, made by hand
+cesia run --allow net=:8080 hello.ce
 ```
 
-Une release (une version publiée) contient le binaire et toutes les bibliothèques C dont ses bibliothèques ont besoin, dans
-`~/.cesia/lib/` : OpenBLAS pour BLAS et LAPACK (macOS a les siennes), libsodium, SQLite, OpenSSL 3.5, sa version à long
-terme, et sur Linux et macOS ngtcp2, le QUIC de HTTP/3. Rien d'autre ne s'installe à la main. Depuis la 1.0, le
-premier nombre d'une version monte quand un changement peut casser un programme, celui du milieu quand quelque chose est
-ajouté, et le dernier pour une correction. [`CHANGELOG.md`](https://github.com/www-celestial/cesia-lang/blob/main/CHANGELOG.md) dit ce qu'apporte chaque version, et les notes
-d'une release viennent des messages de ses commits.
+Puis, depuis un autre terminal, `curl http://localhost:8080/hello/Ana` répond `Hello, Ana!`. Sans `--allow`, un
+programme ne peut toucher ni au réseau, ni à vos fichiers, ni à d'autres programmes : Cesia l'arrête à cette ligne et dit
+quoi ajouter.
 
-Depuis les sources, avec OCaml 5.5 et dune :
+## Comment il s'insère
 
-```bash
-dune build --profile release
-ln -s "$PWD/_build/default/src/bin/main.exe" ~/.local/bin/cesia
-ln -s "$PWD/_build/default/src/bin/main.exe" ~/.local/bin/ce      # optional: the short name of the same binary
-```
+Cesia est le langage d'une petite famille d'outils qui travaillent ensemble, chacun écrit en Cesia.
+[Cepheus](https://www-celestial.github.io/cepheus/) est la base de données,
+[Centauri](https://www-celestial.github.io/centauri/) le framework web posé dessus, et
+[Ceres](https://www-celestial.github.io/ceres/) dessine l'interface, dans un navigateur ou dans une fenêtre.
+[Cemacs](https://www-celestial.github.io/cemacs/) est un éditeur fait pour Cesia, et
+[Ceti](https://www-celestial.github.io/ceti/) teste les apps web dans Firefox. D'autres éditeurs marchent aussi :
+[Éditeurs](docs/fr/book/editors.md) dit comment régler Neovim, Helix ou Emacs avec `cesia lsp`.
 
-Un tel binaire affiche `cesia 1.3.0+dev` : ce sont `git pull` et `dune build` qui le mettent à jour, pas `cesia upgrade`.
-`ce` et `cesia` sont un seul programme, comme `vi` et `vim` : `ce run file.ce` est `cesia run file.ce`.
+## Pour aller plus loin
 
-## Lire le livre
+- [Le livre](docs/fr/book/index.md) enseigne Cesia depuis le début, un court chapitre à la fois, et sa référence a une
+  page pour chaque nom, chacune avec des exemples qui ont tourné quand le site a été construit. `cesia doc list.Sort`
+  affiche une page dans le terminal.
+- [Un vrai programme](docs/fr/book/project.md) : un service web de notes sur SQLite, avec ses tests, de `cesia new`
+  jusqu'à un serveur.
+- [`CHANGELOG.md`](https://github.com/www-celestial/cesia-lang/blob/main/CHANGELOG.md) dit ce qu'apporte chaque version.
 
-Le livre enseigne Cesia depuis le début, en 33 chapitres courts, et la référence a une page pour chaque nom, chacune avec
-des exemples qui ont tourné quand le site a été construit : **https://www-celestial.github.io/cesia-lang/**. Il suit
-`main`, et chaque push le publie à nouveau.
-
-Les chapitres sont du Markdown simple, dans [`docs/fr/book/`](docs/fr/book/index.md). Depuis un clone, `cesia doc --site --open`
-construit le même site dans `site/` et l'ouvre, et `cesia doc list.Sort` ou `cesia doc num.Solve` affiche une page dans le
-terminal.
-
-## Vérifier sans exécuter
-
-`cesia check` lit les dossiers de sources d'un projet et dit ce qui ne va pas, sans en exécuter une ligne : des noms qui
-n'existent pas, des appels avec les mauvais arguments, des valeurs qui ne peuvent pas tenir dans un type, et des résultats
-dont l'`Err` passerait inaperçu. Il n'a besoin que de la permission de lecture. `cesia check --json --stdin file.ce` prend
-sur l'entrée un buffer (le texte ouvert dans l'éditeur) pas encore enregistré, et écrit un objet par ligne, pour qu'un
-éditeur montre chaque erreur sur sa ligne.
-
-## Éditeurs
-
-`cesia lsp` est un language server (un programme qui donne à un éditeur ce qu'il sait du code) : un éditeur qui parle le
-Language Server Protocol montre les erreurs de `cesia check` pendant la frappe, la documentation sous le curseur, la
-définition d'un nom et les noms qui suivent le point d'un package.
-
-Neovim et Vim : copiez `tools/editors/nvim/` dans `~/.config/nvim/` ; depuis Neovim 0.11, `vim.lsp.enable('cesia')` dans
-`init.lua` démarre le serveur.
-
-Emacs : ajoutez `(load "/path/to/cesia/tools/editors/cesia-mode.el")` à votre `init.el` ; `M-x eglot` démarre le serveur.
-
-Helix, et pourquoi pas encore Zed et VS Code : [Éditeurs](docs/fr/book/editors.md).
-
-## Limites
-
-- Les arrays ont deux dimensions au plus.
-- Linux sur x86-64 est la plateforme vérifiée. Une release, et la nightly refaite à chaque push sur `main`, lance les
-  tests sur Linux et macOS avant de construire ; Windows est construit, pas testé.
-
-## Licence
-
-Cesia est sous licence MIT : voir `LICENSE`.
+Linux sur x86-64 est là où Cesia est le plus essayé ; chaque release fait tourner ses tests sous Linux et macOS, et Windows
+est construit mais pas encore testé. Cesia est sous licence MIT : voir
+[`LICENSE`](https://github.com/www-celestial/cesia-lang/blob/main/LICENSE).
