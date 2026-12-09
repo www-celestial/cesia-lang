@@ -75,7 +75,8 @@ let reads ctx a =
       end
     in
     let space alias = if List.mem alias own then fun _ -> Some Ast.Unresolved else fun _ -> note alias (Hashtbl.find dotted alias); Some Ast.Unresolved in
-    let spaces = Hashtbl.fold (fun alias _ acc -> (alias, space alias) :: acc) dotted [] in
+    (* A use is a package even with no dot after its alias in the source: use x {B} then B reads as x.B. *)
+    let spaces = Hashtbl.fold (fun alias _ acc -> (alias, space alias) :: acc) dotted (List.filter_map (fun a -> if Hashtbl.mem dotted a then None else Some (a, space a)) own) in
     ignore (Resolve.file ~report:ignore ~file:"" ~m:(-1) ~lookup ~spaces fn);
     let rec walk (e : Ast.expr) =
       (match e.e with
