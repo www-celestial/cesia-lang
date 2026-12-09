@@ -137,13 +137,13 @@ The `cesia.toml` of a new project:
 ```toml
 [project]
 name = "hello"
-cesia = "1.2"
+cesia = "1.3"
 
 [tasks.run]
 file = "src/main.ce"
 ```
 
-`cesia = "1.2"` is the oldest Cesia the project needs: `cesia new` writes the first two numbers of its own version. An
+`cesia = "1.3"` is the oldest Cesia the project needs: `cesia new` writes the first two numbers of its own version. An
 older one stops at once, and says to run `cesia upgrade`.
 
 ## Tasks

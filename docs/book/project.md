@@ -34,7 +34,7 @@ permissions the server needs: the folder of the database, and the port.
 ```toml
 [project]
 name = "notes"
-cesia = "1.2"
+cesia = "1.3"
 
 [tasks.serve]
 file = "src/main.ce"

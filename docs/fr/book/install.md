@@ -140,13 +140,13 @@ Le `cesia.toml` d'un nouveau projet :
 ```toml
 [project]
 name = "hello"
-cesia = "1.2"
+cesia = "1.3"
 
 [tasks.run]
 file = "src/main.ce"
 ```
 
-`cesia = "1.2"` est la plus ancienne version de Cesia dont le projet a besoin : `cesia new` écrit les deux premiers
+`cesia = "1.3"` est la plus ancienne version de Cesia dont le projet a besoin : `cesia new` écrit les deux premiers
 nombres de sa propre version. Une version plus ancienne s'arrête tout de suite, et dit de lancer `cesia upgrade`.
 
 ## Tâches

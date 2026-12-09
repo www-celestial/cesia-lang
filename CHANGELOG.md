@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 (2026-12-03)
+## 1.3.0 (unreleased)
 
 ### Images
 
@@ -1202,16 +1202,6 @@
   the call that made its frame, as Python names the frame being entered, in the interpreter and in machine code alike:
   for `f(x) = x + 1` on line 1 of `a.ce` and `run() = f(2)` on line 2, the trace says `in f (a.ce:1)` then `called from
   run (a.ce:2)`, where it said `in run (a.ce:2)` then `called from run (a.ce:2)`, the caller twice.
-- A parameter left to its default holds its default in machine code too: a function called with it left out, made
-  machine code as a whole, read whatever an earlier frame had left where the value goes, in the default mode once it was
-  hot as under `CESIA_JIT=always`: 5,000 calls `sum(20)` of `defn sum(n, step = 1)`, a loop, among calls of another
-  function, summed 239,999,960 where they sum 100,000. A self tail call that gives that argument is a call to the version for every argument, in a frame of its own, in
-  machine code as in the interpreter: `count(5)` of `defn count(n, acc = 0)` gave 11 under `CESIA_JIT=always`, and a
-  limit of depth counts that frame in every mode.
-- A loop whose machine code was dropped, at the 17th guess of it that failed, while the interpreter made the rest of
-  that turn, goes on with the code the JIT made again for it when a loop inside got hot there: the program ended with
-  `Internal error: Cesia.Tier.Handoff`, as two calls of `ode.Solve` under `--limit depth=4` in the default mode, where
-  a checkpoint comes at nearly every step; in any long run, the checkpoint of every million steps could fall there.
 - A C function bound with `slow = true`, as `crypto.HashPassword` and `crypto.CheckPassword` at each sign-in, no longer
   leaks memory at each call, nor `net.Connect` at each name it looks up. Each runs on a domain of its own, whose end
   empties the young heap of every domain, and OCaml 5.5 runs no slice of the major GC after that; the main domain asks
@@ -1222,6 +1212,23 @@
   its stack cache, which the OCaml after 5.5 frees. A slow call costs the same, 223 µs against 229 (medians of 21 runs,
   the start of its domain nearly all of it); a slice at every join kept the heap as small, but ran a major cycle every
   13 calls, each marking all that lives. `tests/c/slow-memory` checks the memory after 100,000 calls.
+
+## 1.2.1 (2026-11-23)
+
+Two fixes of machine code, and nothing else.
+
+### Fixes
+
+- A parameter left to its default holds its default in machine code too: a function called with it left out, made
+  machine code as a whole, read whatever an earlier frame had left where the value goes, in the default mode once it was
+  hot as under `CESIA_JIT=always`: 5,000 calls `sum(20)` of `defn sum(n, step = 1)`, a loop, among calls of another
+  function, summed 239,999,960 where they sum 100,000. A self tail call that gives that argument is a call to the
+  version for every argument, in a frame of its own, in machine code as in the interpreter: `count(5)` of
+  `defn count(n, acc = 0)` gave 11 under `CESIA_JIT=always`, and a limit of depth counts that frame in every mode.
+- A loop whose machine code was dropped, at the 17th guess of it that failed, while the interpreter made the rest of
+  that turn, goes on with the code the JIT made again for it when a loop inside got hot there: the program ended with
+  `Internal error: Cesia.Tier.Handoff`, as two calls of `ode.Solve` under `--limit depth=4` in the default mode, where
+  a checkpoint comes at nearly every step; in any long run, the checkpoint of every million steps could fall there.
 
 ## 1.2.0 (2026-11-20)
 

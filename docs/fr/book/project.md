@@ -36,7 +36,7 @@ permissions dont le serveur a besoin : le dossier de la base de données, et le 
 ```toml
 [project]
 name = "notes"
-cesia = "1.2"
+cesia = "1.3"
 
 [tasks.serve]
 file = "src/main.ce"
