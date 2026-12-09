@@ -1876,6 +1876,75 @@ Le chargement, le lexer, le parser et le resolver ensemble, lit environ 520 000 
 de `bench/load.sh` en 614 ms, la médiane de 11 runs, contre 648 ms avant que le chargement fasse moins de déchets, le
 2026-11-11. C'est le premier run d'un package : les suivants le lisent dans le cache ci-dessous.
 
+### Ce que fait le loader
+
+Avant la première instruction de Cesia, le loader du système, `ld.so`, mappe le binaire et les bibliothèques C dont il a
+besoin, lie les noms qu'il leur prend, `malloc` ou `memcpy`, et *relocalise* le binaire : le binaire est un *position-
+independent executable* (PIE), chargé à une adresse tirée au hasard à chaque démarrage (l'ASLR, qui rend un bug en C bien
+plus difficile à exploiter), donc chaque pointeur de ses données reçoit cette adresse en plus. Mesuré le 2026-12-03, le
+compteur du processeur des instructions exécutées dans le programme, lu une fois à la fin d'un run et une fois dans un
+run arrêté par une bibliothèque dont le constructeur termine le processus dès que le loader a fini (`LD_PRELOAD`) :
+`io.Print(1)` exécute 2,23 millions d'instructions, dont 0,99 million dans le loader et 1,24 million après lui. Le même
+binaire lié sans PIE en exécute 0,41 million dans le loader et les mêmes 1,24 million après : les relocations sont tout
+le coût du PIE, 0,58 million d'instructions pour 35 905 pointeurs, dont les deux tiers ceux des frame descriptors, plus
+155 page faults pour les pages de données où ils sont. Cesia garde le PIE et l'ASLR : aucun démarrage ne vaut un binaire
+moins sûr.
+
+Les relocations viennent sous l'une de deux formes. *RELA*, l'ancienne, écrit 24 octets par pointeur dans le binaire,
+869 KB pour Cesia ; *RELR*, les relocations relatives tassées, écrit un bitmap de 8 octets pour 63 places, 15 KB, que lit
+`ld.so` depuis la glibc 2.36. Lié de chaque façon et lancé en alternance, 21 runs de chaque sur 4 cœurs épinglés, charge
+2,9 : 2,45 ms avec RELR, 2,44 ms avec RELA (Mann-Whitney p 0,82, aucune différence). RELA exécute 150 000 instructions de
+moins, car la boucle RELR de la glibc teste chaque bit de ses bitmaps, mais lit ses 869 KB : 13 page faults de plus et
+868 KB de plus de mémoire résidente. Comme aucune forme n'est plus rapide, le binaire prend celle que choisit sa
+toolchain : RELR là où la toolchain tasse les relocations, comme celle d'Arch Linux, et RELA dans la release, construite
+sur Ubuntu 22.04 pour qu'elle tourne sur la glibc 2.35, où un binaire RELR ne démarrerait pas.
+
+Un plugin est lié avec une liste des symboles qu'il exporte (`src/sys/plugin.map`) : ceux que le loader d'OCaml demande
+par leur nom, l'en-tête du plugin et, pour chaque unité, sa frame table, ses racines, les bornes de son code et son
+entrée, et ceux de `Cesia_v1`, qu'appellent les moteurs des packages natifs. Tout autre nom est lié à l'intérieur du
+plugin quand il est lié, si bien que `ld.so` n'en cherche aucun à son chargement, là où il cherchait chacun d'abord dans
+le binaire, puis dans le plugin. Les seuls noms que définissent à la fois un plugin et le binaire sont les `caml_curryN`,
+`caml_applyN` et `caml_tuplifyN` que génère OCaml, le même code des deux côtés, et `caml_globals`, que rien ne lit dans
+un plugin : les lier à l'intérieur ne change rien d'autre que le temps. Et chaque plugin est lié avec `-z now` et
+`-z relro` sur toutes les toolchains : toutes ses relocations sont faites au chargement et ses tables d'adresses rendues
+ensuite en lecture seule (*full RELRO*), comme celles du binaire ; les plugins de la release les faisaient faire au
+premier appel de chaque fonction, leur table d'adresses en écriture tout du long. Le chargement de chaque plugin,
+`dlopen` seul, 11 runs en alternance sur 4 cœurs épinglés, les médianes (la charge au moment : 2,4) :
+
+| Plugin | Instructions avant | Maintenant | Temps avant | Maintenant | Symboles exportés avant | Maintenant |
+|---|---:|---:|---:|---:|---:|---:|
+| `cesia_docs.cmxs` | 222 000 | 81 300 | 122 µs | 105 µs | 252 | 118 |
+| `cesia_sqlite.cmxs` | 283 800 | 99 500 | 140 µs | 104 µs | 342 | 126 |
+| `cesia_testing.cmxs` | 454 000 | 164 300 | 201 µs | 146 µs | 517 | 227 |
+| `cesia_image.cmxs` | 1 207 700 | 220 100 | 389 µs | 216 µs | 1 348 | 215 |
+| `cesia_wasm.cmxs` | 2 243 400 | 937 700 | 1 122 µs | 862 µs | 1 671 | 262 |
+| `cesia_jit.cmxs` | 1 879 700 | 448 600 | 668 µs | 396 µs | 1 833 | 322 |
+
+```cesia allow=read,write
+use std/plot
+
+plugins = ["docs", "sqlite", "testing", "image", "wasm", "jit"]
+loads = plot.Bars(plugins, [[222.0, 283.8, 454.0, 1207.7, 2243.4, 1879.7], [81.3, 99.5, 164.3, 220.1, 937.7, 448.6]],
+  label = ["before", "now"], color = ["#999999", "#3a5ad9"])
+loading = plot.Of([loads], title = "The load of a plugin: thousands of instructions", x = "plugin",
+  y = "thousands of instructions", size = [640, 360])
+plot.Save(loading, "internals-plugins.svg") -->
+```
+
+Deux autres façons ont été mesurées et laissées. `-Bsymbolic` seul lie les noms propres du plugin comme le fait la
+liste, pour 3 à 9 % d'instructions de plus que la liste, et laisse chaque nom exporté. Un binaire qui n'exporte que les
+584 noms dont se servent ses plugins, au lieu de 11 170, gagne 0,1 % d'un démarrage et jusqu'à 1,6 % d'un chargement,
+et un package natif compilé contre Cesia peut se servir de n'importe quel nom du runtime d'OCaml et de sa bibliothèque
+standard : il reste tel qu'il est.
+
+Pour le voir sur votre machine (`perf` compte les instructions ; `LD_DEBUG=statistics` écrit ce qu'a fait le loader) :
+
+```bash
+perf stat -e instructions:u cesia run hello.ce
+LD_DEBUG=statistics cesia run hello.ce
+readelf -d -l --dyn-syms ~/.cesia/lib/cesia_wasm.cmxs | grep -E 'FLAGS|GNU_RELRO|Num:|GLOBAL' | head
+```
+
 ## Le cache des packages chargés
 
 Le lexer, le parser et le resolver coûtent environ 3 µs par ligne, à chaque run : un programme qui utilise [std/plot]
@@ -2025,28 +2094,30 @@ charge le package que pour inférer une de ses fonctions qui peut en rendre un, 
 ne fait jamais tourner un tel code ne charge jamais le package.
 
 ```cesia norun
-use src/report        (* son haut de fichier : des fonctions et des littéraux *)
+use std/cbor          (* its top level: functions and literals *)
 use std/io
 use std/sys
 use std/value
 
-defn printed()
-  (** La seule fonction qui nomme src/report : le package se charge à son premier appel. *)
-  report.Print()
+defn encoded()
+  (** The one function that names std/cbor: the package loads at its first call. *)
+  io.Print(value.Len(cbor.Encode({Name: "report", Pages: 3})))
 end
 
 io.Print("start")
-if value.Equal(sys.Args, ["report"])
-  printed()
+if value.Equal(sys.Args, ["cbor"])
+  encoded()
 end
 ```
 
-`cesia run main.ce` écrit `start` et ne charge jamais `src/report` ; `cesia run main.ce report` le charge au premier
-appel de `printed`, quelques centaines de microsecondes pour un package de mille lignes, puis tourne comme avant. Le code
+`cesia run main.ce` écrit `start` et ne charge jamais `std/cbor` ; `cesia run main.ce cbor` le charge au premier
+appel de `encoded`, quelques centaines de microsecondes pour un package de mille lignes, puis tourne comme avant. Le code
 d'une fonction est compilé en entier à son premier appel, quelle que soit la branche qui tourne : une fonction qui nomme
-un package dans une branche rarement prise le charge à son premier appel, c'est pourquoi `printed` porte l'appel
+un package dans une branche rarement prise le charge à son premier appel, c'est pourquoi `encoded` porte l'appel
 ci-dessus, et pas le haut du fichier. Aucun code compilé avant le chargement d'un package n'est compilé à nouveau : chaque
-appel d'une fonction d'un package qui attend est compilé une fois son package là, aussi vite qu'avant.
+appel d'une fonction d'un package qui attend est compilé une fois son package là, aussi vite qu'avant. Trouver les
+packages que nomme une fonction parcourt son code une fois, la première fois qu'elle est compilée, et seulement tant qu'un
+des packages qu'utilise son fichier attend : un programme où rien n'attend s'en passe.
 
 **Ce qui peut attendre.** Un haut de fichier n'attend que si le faire tourner plus tard, ou jamais, ne change rien de ce
 qu'un programme peut voir, et s'il ne peut pas échouer. Chacune de ses instructions est un `use` ; la définition d'une
@@ -2068,10 +2139,11 @@ debugger (le débogueur), `--repl` ou `--cells`, qui lisent les modules par leur
 charge d'abord son package. `CESIA_LOAD_SHOW=1` écrit sur les erreurs chaque package qui attend et chaque package qui se
 charge, dans l'ordre :
 
-```
+```text
 $ CESIA_LOAD_SHOW=1 cesia run main.ce
+load: std/result.ce waits
+load: std/cbor.ce waits
 start
-load: src/report/report.ce waits
 ```
 
 Ce qui peut encore changer, c'est le moment où un package se charge, plus tard ou jamais, donc le temps que prend un

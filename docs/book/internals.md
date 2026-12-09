@@ -1866,26 +1866,26 @@ gives no number, and loads the package only to infer a function of it that may g
 program that never runs such code never loads the package.
 
 ```cesia norun
-use src/report        (* its top level: functions and literals *)
+use std/cbor          (* its top level: functions and literals *)
 use std/io
 use std/sys
 use std/value
 
-defn printed()
-  (** The one function that names src/report: the package loads at its first call. *)
-  report.Print()
+defn encoded()
+  (** The one function that names std/cbor: the package loads at its first call. *)
+  io.Print(value.Len(cbor.Encode({Name: "report", Pages: 3})))
 end
 
 io.Print("start")
-if value.Equal(sys.Args, ["report"])
-  printed()
+if value.Equal(sys.Args, ["cbor"])
+  encoded()
 end
 ```
 
-`cesia run main.ce` prints `start` and never loads `src/report`; `cesia run main.ce report` loads it when `printed` is
-first called, a few hundred microseconds for a package of a thousand lines, then runs as before. The code of a function
+`cesia run main.ce` prints `start` and never loads `std/cbor`; `cesia run main.ce cbor` loads it when `encoded` is first
+called, a few hundred microseconds for a package of a thousand lines, then runs as before. The code of a function
 is compiled whole at its first call, whatever branch runs: a function that names a package in a branch it rarely takes
-loads it at its first call, which is why `printed` holds the call above, and not the top of the file. No code compiled
+loads it at its first call, which is why `encoded` holds the call above, and not the top of the file. No code compiled
 before a package loads is ever compiled again: every call of a waiting package's function is compiled once its package is
 there, as fast as before. Finding the packages a function names walks its code once, the first time it is compiled, and
 only while one of the packages its file uses waits: a program with nothing waiting skips it.
@@ -1907,10 +1907,11 @@ the entry that the next run reads. Nothing waits under `cesia check`, the debugg
 modules by their names; a file that `--watch` reloads first loads its package. `CESIA_LOAD_SHOW=1` writes on the errors
 each package that waits and each that loads, in order:
 
-```
+```text
 $ CESIA_LOAD_SHOW=1 cesia run main.ce
+load: std/result.ce waits
+load: std/cbor.ce waits
 start
-load: src/report/report.ce waits
 ```
 
 What may still differ is when a package loads, later or never, and so the time a start takes, its memory, and, for a

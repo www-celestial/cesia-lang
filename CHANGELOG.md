@@ -1,25 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Tools
-
-- A native package's engine may load plugins of its own beside it, and `cesia pkg` brings them as it brings the engine:
-  `plugins = ["NAME", ...]` in its `[native]` table names them, and each release keeps each plugin as it keeps the
-  engine, `NAME-TAG.cmxs` for each system and their list, `NAME-engines.txt`, at the address of `engines`. `cesia pkg
-  add` and `install` fetch the plugin of the Cesia that runs them, check it against its line, put it beside the engine
-  in `deps/OWNER/REPO/native/` and in the cache, and write the lines of every system in `cesia.lock` with the engine's
-  (`engines = [...]`): a lock written on Linux installs them on macOS and Windows, and each install keeps them, a plugin
-  changed or taken away by hand coming back from the cache. A plugin whose list or file the release lacks, or that
-  differs from its line, stops the install, and nothing is installed. A release that has the engine for this Cesia and
-  not a plugin installs the engine alone, without a word (the plugin isn't for that system, whose engine may hold its
-  code, as Cepheus's search is linked into its engine elsewhere than on Linux); one with neither says how to build each,
-  and a plugin built here is kept and locked as it is. Names that aren't names, given twice or the engine's, are
-  refused. The loader accepts `plugins` and leaves it, the engine loading its plugins itself:
-  Cepheus's full-text search, `cepheus_search-TAG.cmxs`, so that a program's searches run in its process. A Cesia before
-  this one refuses a `[native]` with `plugins`: a package that has some asks for this Cesia with the `cesia` of its
-  `[project]`.
-
 ## 1.3.0 (2026-12-03)
 
 ### Images
@@ -628,6 +608,21 @@
   rest and says how to build one; an engine built here, put in `deps/`, is kept and locked as it is.
   A tag or a project's name that would leave `native/` is refused. A package without `engines` and a lock without its
   lines work as they did.
+- A native package's engine may load plugins of its own beside it, and `cesia pkg` brings them as it brings the engine:
+  `plugins = ["NAME", ...]` in its `[native]` table names them, and each release keeps each plugin as it keeps the
+  engine, `NAME-TAG.cmxs` for each system and their list, `NAME-engines.txt`, at the address of `engines`. `cesia pkg
+  add` and `install` fetch the plugin of the Cesia that runs them, check it against its line, put it beside the engine
+  in `deps/OWNER/REPO/native/` and in the cache, and write the lines of every system in `cesia.lock` with the engine's
+  (`engines = [...]`): a lock written on Linux installs them on macOS and Windows, and each install keeps them, a plugin
+  changed or taken away by hand coming back from the cache. A plugin whose list or file the release lacks, or that
+  differs from its line, stops the install, and nothing is installed. A release that has the engine for this Cesia and
+  not a plugin installs the engine alone, without a word (the plugin isn't for that system, whose engine may hold its
+  code, as Cepheus's search is linked into its engine elsewhere than on Linux); one with neither says how to build each,
+  and a plugin built here is kept and locked as it is. Names that aren't names, given twice or the engine's, are
+  refused. The loader accepts `plugins` and leaves it, the engine loading its plugins itself:
+  Cepheus's full-text search, `cepheus_search-TAG.cmxs`, so that a program's searches run in its process. A Cesia before
+  1.3.0, or a nightly of 1.3.0 before this change, refuses a `[native]` with `plugins`: a package that has some asks
+  for 1.3 with the `cesia` of its `[project]`.
 - The archive of a release holds `lib/native/cesia_v1.cmi` and `cesia_v1.mli`, the interface an engine is compiled
   against: a package builds its engines against a released Cesia (`CESIA_NATIVE=~/.cesia/lib/native`), without its
   sources.
