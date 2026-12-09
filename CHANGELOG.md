@@ -2,30 +2,6 @@
 
 ## Unreleased
 
-### Annotations
-
-- `annotation Name on [defn, value, struct, field, param] many ... end` declares an annotation: a struct whose fields
-  hold what a label says, with `Collect(label, of)` inside it for what a program reads of each label, and `Wrap(label,
-  f)` for what replaces the function under it at load. `@Name(args)` is a label: above a function, a value of the top
-  of a file or a struct, above a field, or before a parameter of a function of the top of a file. An annotation is a
-  public name: `use std/inject {Service}` then `@Service`, or `@inject.Service` without the braces. Each label is
-  checked at load, and by `cesia check`, at its own line: a name that is no annotation, a place its declaration
-  doesn't list, the same label twice without `many`, `()` without arguments. The chapter Annotations of the book, in
-  English and French, makes a command-line tool with them, from Java's annotations, Spring's `@GetMapping` and its
-  scanning, Python's decorators (PEP 318) and Rust's attributes.
-- `std/program` reads the program that runs: `program.Collected(S)` (each label of `S`, as its `Collect` makes it, in
-  the order of load, made at the first question and kept, `Collect` offline and within 10,000,000 steps),
-  `program.Notes(f)`, `program.Params(f)` and `program.Packages()`. Labels cost a program nothing until it asks: the
-  natives are in the plugin of the docs, loaded at the first call, as `cesia.Definitions`, which moved there and gives
-  annotations too.
-- `std/inject`: services by name. `@Service` above a value or a function, `@Maker` above a function that makes one
-  (`NewMailer` makes `mailer`, as Go names its constructors), `@Named("smtp")` before a parameter. `inject.Of` makes a
-  container, a value, every problem at once (a name nothing gives with the near one, two providers, a cycle of makers,
-  a maker's `Err`); `inject.Bind` reads a function's services once, `inject.Call` calls it, `inject.Asks` lists what it
-  asks. From Go's uber-go/fx and google/wire, pytest's fixtures and FastAPI's `Depends`.
-- Nothing changes for a program without `@`: `annotation` stays a name everywhere but at the start of `annotation Name
-  on [`, and the tests of the language run unchanged.
-
 ### Tools
 
 - A native package's engine may load plugins of its own beside it, and `cesia pkg` brings them as it brings the engine:
@@ -205,6 +181,32 @@
   comes after the pipe, with `it` too, `x then f(it, a)?`. It called `f(a)` without the piped value, and failed with
   « f needs the argument b »; and `x then f(a, it)?` made the function `it -> f(a, it)?`, whose `?` left that hidden
   function and not the one that held it, so that its Err went on as a value.
+
+### Annotations
+
+- `annotation Name on [defn, value, struct, field, param] many ... end` declares an annotation: a struct whose fields
+  hold what a label says, with `Collect(label, of)` inside it for what a program reads of each label, and `Wrap(label,
+  f)` for what replaces the function under it at load. `@Name(args)` is a label: above a function, a value of the top
+  of a file or a struct, above a field, or before a parameter of a function of the top of a file. An annotation is a
+  public name: `use std/inject {Service}` then `@Service`, or `@inject.Service` without the braces. Each label is
+  checked at load, and by `cesia check`, at its own line: a name that is no annotation, a place its declaration
+  doesn't list, the same label twice without `many`, `()` without arguments. The chapter Annotations of the book, in
+  English and French, makes a command-line tool with them, from Java's annotations, Spring's `@GetMapping` and its
+  scanning, Python's decorators (PEP 318) and Rust's attributes.
+- `std/program` reads the program that runs: `program.Collected(S)` (each label of `S`, as its `Collect` makes it, in
+  the order of load, made at the first question and kept, `Collect` offline and within 10,000,000 steps),
+  `program.Notes(f)`, `program.Params(f)` and `program.Packages()`. A program without labels pays nothing for them: the
+  natives are in the plugin of the docs, loaded at the first call, as `cesia.Definitions`, which moved there and gives
+  annotations too. A file with labels loads the plugin at its load, which applies each `Wrap`; when the plugin doesn't
+  load, the load stops at a label with the plugin's reason, as does a label of an annotation with a `Wrap` that isn't
+  above a function: a wrapper left out (a check of rights or of input) would change what the program does.
+- `std/inject`: services by name. `@Service` above a value or a function, `@Maker` above a function that makes one
+  (`NewMailer` makes `mailer`, as Go names its constructors), `@Named("smtp")` before a parameter. `inject.Of` makes a
+  container, a value, every problem at once (a name nothing gives with the near one, two providers, a cycle of makers,
+  a maker's `Err`); `inject.Bind` reads a function's services once, `inject.Call` calls it, `inject.Asks` lists what it
+  asks. From Go's uber-go/fx and google/wire, pytest's fixtures and FastAPI's `Depends`.
+- Nothing changes for a program without `@`: `annotation` stays a name everywhere but at the start of `annotation Name
+  on [`, and the tests of the language run unchanged.
 
 ### Shapes
 
