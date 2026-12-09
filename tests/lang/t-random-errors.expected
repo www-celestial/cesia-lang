@@ -1,9 +1,11 @@
-range.ce:2:7: random.Int needs a low that is at most its high, and a range that fits in 63 bits: 3 to 1.
+range.ce:2:7: random.Int needs a low that is at most its high, and a range that fits in 63 bits: 3 to 1. [E0407]
   2 | random.Int(3, 1)
     |       ^
-empty.ce:2:7: random.Pick needs a list that isn't empty.
+  Give a value inside the range the message names.
+empty.ce:2:7: random.Pick needs a list that isn't empty. [E0320]
   2 | random.Pick([])
     |       ^
+  Check value.Len(xs) > 0 first, or give a default.
   in Pick (std/random.ce:N)
 -12
 cesia: invalid seed: twelve, a whole number

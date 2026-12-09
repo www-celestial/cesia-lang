@@ -1,7 +1,8 @@
 [496, 528, 561, 595, 630, 666, 703, 741, 780, 820, 861, 903]
-fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements.
+fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements. [E0309]
   16 | boom(n) = if n == 0 [1][3] else 1 + boom(n - 1) end
      |                        ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
@@ -13,9 +14,10 @@ fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements.
   called from boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
   ... and 18 more
-fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements.
+fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements. [E0309]
   16 | boom(n) = if n == 0 [1][3] else 1 + boom(n - 1) end
      |                        ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
@@ -27,9 +29,10 @@ fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements.
   called from boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
   ... and 19 more
-fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements.
+fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements. [E0309]
   16 | boom(n) = if n == 0 [1][3] else 1 + boom(n - 1) end
      |                        ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
@@ -41,9 +44,10 @@ fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements.
   called from boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
   ... and 20 more
-fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements.
+fiber-stacks.ce:16:24: Index 3 is outside this array of 1 elements. [E0309]
   16 | boom(n) = if n == 0 [1][3] else 1 + boom(n - 1) end
      |                        ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)
   called from boom (fiber-stacks.ce:16)

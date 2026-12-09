@@ -1,11 +1,13 @@
 off:
-while-test.ce:17:3: Limit "steps" reached.
+while-test.ce:17:3: Limit "steps" reached. [E0703]
   17 |   for i in 1..n
      |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in spin (while-test.ce:17)
-while-test.ce:19:7: Limit "steps" reached.
+while-test.ce:19:7: Limit "steps" reached. [E0703]
   19 |       for q in 1..4
      |       ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in spin (while-test.ce:19)
 4
 test of run 1
@@ -15,17 +17,20 @@ test of run 6249
 test of run 6250
 test of run 6251
 test of run 6252
-while-test.ce:64:1: Limit "steps" reached.
+while-test.ce:64:1: Limit "steps" reached. [E0703]
   64 | for i in 1..6260
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 always:
-while-test.ce:17:3: Limit "steps" reached.
+while-test.ce:17:3: Limit "steps" reached. [E0703]
   17 |   for i in 1..n
      |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in spin (while-test.ce:17)
-while-test.ce:19:7: Limit "steps" reached.
+while-test.ce:19:7: Limit "steps" reached. [E0703]
   19 |       for q in 1..4
      |       ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in spin (while-test.ce:19)
 4
 test of run 1
@@ -35,17 +40,20 @@ test of run 6249
 test of run 6250
 test of run 6251
 test of run 6252
-while-test.ce:64:1: Limit "steps" reached.
+while-test.ce:64:1: Limit "steps" reached. [E0703]
   64 | for i in 1..6260
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 hot:
-while-test.ce:17:3: Limit "steps" reached.
+while-test.ce:17:3: Limit "steps" reached. [E0703]
   17 |   for i in 1..n
      |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in spin (while-test.ce:17)
-while-test.ce:19:7: Limit "steps" reached.
+while-test.ce:19:7: Limit "steps" reached. [E0703]
   19 |       for q in 1..4
      |       ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in spin (while-test.ce:19)
 4
 test of run 1
@@ -55,7 +63,8 @@ test of run 6249
 test of run 6250
 test of run 6251
 test of run 6252
-while-test.ce:64:1: Limit "steps" reached.
+while-test.ce:64:1: Limit "steps" reached. [E0703]
   64 | for i in 1..6260
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

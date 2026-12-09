@@ -1,4 +1,4 @@
-stack.ce:2:5: Can't add the number 1 and the text "x".
+stack.ce:2:5: Can't add the number 1 and the text "x". [E0301]
   2 |   a + "x"
     |     ^
   To put a value in a text, write "...$x" or value.Text(x).

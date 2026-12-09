@@ -2879,7 +2879,8 @@ defn checked(job, chosen)
   out = []
   for m in cesia.Check([file])
     line = if m.Line <= value.Len(p.Uses) p.Uses[m.Line] else m.Line - value.Len(p.Uses) end
-    if m.Severity == "error" and dict.Has(line, norun)
+    (* A page of docs/errors/ shows the code of its name in its wrong code: there, that one is no mistake. *)
+    if m.Severity == "error" and dict.Has(line, norun) and m.Code != text.Replace(".md", "", list.Last(text.Split("/", job.Source)))
       out = list.Append(text.Str(job.Source, ":", line, ":", m.Column, ": ", m.Message, if value.IsMissing(m.Hint) "" else "\n$(m.Hint)" end), out)
     end
   end

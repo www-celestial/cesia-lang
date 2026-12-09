@@ -1,4 +1,5 @@
-huge-overflow.ce:3:7: Limit "memory" reached.
+huge-overflow.ce:3:7: Limit "memory" reached. [E0703]
   3 | matrix.Zeros(4611686018427387903, 4)
     |       ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

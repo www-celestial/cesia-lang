@@ -1,4 +1,4 @@
-scope.ce:3:11: Permission "ffi" denied for m.
+scope.ce:3:11: Permission "ffi" denied for m. [E0701]
   3 | io.Print(c.Open("m", version = 6))
     |           ^
   Run again with --allow ffi=m.

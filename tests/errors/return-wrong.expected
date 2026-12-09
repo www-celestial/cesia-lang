@@ -1,5 +1,6 @@
-return-wrong.ce:6:8: Half: the result must be a Float, found a Text.
+return-wrong.ce:6:8: Half: the result must be a Float, found a Text. [E0510]
   6 |   value.Text(x / 2)
     |        ^
+  Give a value of the type the parameter, the field or the result says, or change that type.
   in Half (return-wrong.ce:6)
 exit 1

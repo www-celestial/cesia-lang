@@ -2,87 +2,102 @@ off:
 1437060976 6773250.0
 2 45 9
 9000
-calls-defaults.ce:37:25: Div: division by zero.
+calls-defaults.ce:37:25: Div: division by zero. [E0303]
   37 | defn divided(i, x = math.Div(12, i))
      |                         ^
+  Check the divisor before dividing: if d != 0.
   in divided (calls-defaults.ce:37)
   called from shared (calls-defaults.ce:75)
-calls-defaults.ce:15:1: Limit "steps" reached.
+calls-defaults.ce:15:1: Limit "steps" reached. [E0703]
   15 | defn tally(n, lim = 3)
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tally (calls-defaults.ce:15)
   called from run (calls-defaults.ce:57)
-calls-defaults.ce:20:5: Limit "steps" reached.
+calls-defaults.ce:20:5: Limit "steps" reached. [E0703]
   20 |     for i in 1..n
      |     ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tally (calls-defaults.ce:20)
   called from run (calls-defaults.ce:57)
 9000
-calls-defaults.ce:74:3: Limit "steps" reached.
+calls-defaults.ce:74:3: Limit "steps" reached. [E0703]
   74 |   for i in 1..n
      |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in shared (calls-defaults.ce:74)
-calls-defaults.ce:6:1: Limit "depth" reached.
+calls-defaults.ce:6:1: Limit "depth" reached. [E0703]
   6 | defn step(x, by = 1)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in step (calls-defaults.ce:6)
   called from run (calls-defaults.ce:54)
 default:
 1437060976 6773250.0
 2 45 9
 9000
-calls-defaults.ce:37:25: Div: division by zero.
+calls-defaults.ce:37:25: Div: division by zero. [E0303]
   37 | defn divided(i, x = math.Div(12, i))
      |                         ^
+  Check the divisor before dividing: if d != 0.
   in divided (calls-defaults.ce:37)
   called from shared (calls-defaults.ce:75)
-calls-defaults.ce:15:1: Limit "steps" reached.
+calls-defaults.ce:15:1: Limit "steps" reached. [E0703]
   15 | defn tally(n, lim = 3)
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tally (calls-defaults.ce:15)
   called from run (calls-defaults.ce:57)
-calls-defaults.ce:20:5: Limit "steps" reached.
+calls-defaults.ce:20:5: Limit "steps" reached. [E0703]
   20 |     for i in 1..n
      |     ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tally (calls-defaults.ce:20)
   called from run (calls-defaults.ce:57)
 9000
-calls-defaults.ce:74:3: Limit "steps" reached.
+calls-defaults.ce:74:3: Limit "steps" reached. [E0703]
   74 |   for i in 1..n
      |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in shared (calls-defaults.ce:74)
-calls-defaults.ce:6:1: Limit "depth" reached.
+calls-defaults.ce:6:1: Limit "depth" reached. [E0703]
   6 | defn step(x, by = 1)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in step (calls-defaults.ce:6)
   called from run (calls-defaults.ce:54)
 always:
 1437060976 6773250.0
 2 45 9
 9000
-calls-defaults.ce:37:25: Div: division by zero.
+calls-defaults.ce:37:25: Div: division by zero. [E0303]
   37 | defn divided(i, x = math.Div(12, i))
      |                         ^
+  Check the divisor before dividing: if d != 0.
   in divided (calls-defaults.ce:37)
   called from shared (calls-defaults.ce:75)
-calls-defaults.ce:15:1: Limit "steps" reached.
+calls-defaults.ce:15:1: Limit "steps" reached. [E0703]
   15 | defn tally(n, lim = 3)
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tally (calls-defaults.ce:15)
   called from run (calls-defaults.ce:57)
-calls-defaults.ce:20:5: Limit "steps" reached.
+calls-defaults.ce:20:5: Limit "steps" reached. [E0703]
   20 |     for i in 1..n
      |     ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tally (calls-defaults.ce:20)
   called from run (calls-defaults.ce:57)
 9000
-calls-defaults.ce:74:3: Limit "steps" reached.
+calls-defaults.ce:74:3: Limit "steps" reached. [E0703]
   74 |   for i in 1..n
      |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in shared (calls-defaults.ce:74)
-calls-defaults.ce:6:1: Limit "depth" reached.
+calls-defaults.ce:6:1: Limit "depth" reached. [E0703]
   6 | defn step(x, by = 1)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in step (calls-defaults.ce:6)
   called from run (calls-defaults.ce:54)
 exit 0

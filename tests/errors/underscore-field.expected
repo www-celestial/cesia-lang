@@ -1,4 +1,4 @@
-underscore-field.ce:1:19: A name can't hold a _: "some_field".
+underscore-field.ce:1:19: A name can't hold a _: "some_field". [E0116]
   1 | io.Print(({A: 1}).some_field)
     |                   ^
   Join the words with capitals: someField, or SomeField when it is public.

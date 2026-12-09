@@ -1,4 +1,5 @@
-struct-field.ce:4:11: This dictionary has no key: the text "B".
+struct-field.ce:4:11: This dictionary has no key: the text "B". [E0318]
   4 | io.Print(s.B)
     |           ^
+  Check it first with dict.Has(k, d), or read it with dict.GetOr(k, default, d).
 exit 1

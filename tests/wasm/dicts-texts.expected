@@ -8,7 +8,8 @@ true true true false
 [a b] abc ABC ababab ["héllo", "world"] héLLo, worLd
 8 Hi
 {"A":1,"B":[true,null,"q\"x\n"],"C":2.5}
-dicts-texts.ce:28:14: Index 30 is outside this text of 12 characters.
+dicts-texts.ce:28:14: Index 30 is outside this text of 12 characters. [E0309]
   28 | io.Print(text.Slice(1, 30, s))
      |              ^
+  Indexes go from 1 to value.Len(xs): check the index first.
 exit 1

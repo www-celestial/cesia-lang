@@ -1,4 +1,4 @@
-import-private.ce:2:30: The field or method "hidden" is private to the package that declares it.
+import-private.ce:2:30: The field or method "hidden" is private to the package that declares it. [E0205]
   2 | use tests/lang/mods/figures {hidden}
     |                              ^
   A field or a method is public when its first letter is a capital.

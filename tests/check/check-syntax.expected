@@ -1,5 +1,6 @@
-syntax.ce:3:1: Expected "," or ")", found "Prnt".
+syntax.ce:3:1: Expected "," or ")", found "Prnt". [E0109]
   3 | Prnt(2)
     | ^^^^
-check: 1 error, 0 warnings, in 1 file.
+  Look just before the mark: an end, a ) or a , is often missing there.
+check: 1 error, 0 warnings, in 1 file. cesia explain E0109 tells more.
 exit 1

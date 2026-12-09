@@ -1,4 +1,5 @@
-block-leak.ce:5:4: Limit "memory" reached.
+block-leak.ce:5:4: Limit "memory" reached. [E0703]
   5 |   c.Alloc(100000)
     |    ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

@@ -70,7 +70,7 @@ let read_native root file (tables : Toml.table list) project =
         package, names
       | "engines", Text _ | "plugins", Texts _ -> package, natives
       | ("package" | "natives" | "engines" | "plugins"), _ -> wrong e.line Messages.native_table
-      | key, _ -> wrong e.line (Messages.plain (Messages.project_field "[native]" key))
+      | key, _ -> wrong e.line (Messages.plain (Messages.project_field "[native]" key (Messages.near key [ "package"; "natives"; "engines"; "plugins" ])))
     in
     match List.fold_left read ("", []) t.entries, List.find_opt (fun (e : Toml.entry) -> e.key = "name") project with
     | ("", _ | _, []), _ -> wrong t.start Messages.native_table

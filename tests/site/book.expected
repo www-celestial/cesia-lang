@@ -28,7 +28,8 @@ value.<span class="f">Len</span>(<span class="s">&quot;abc&quot;</span>) --&gt; 
 <span class="s">b&quot;</span></code></pre>
 <p>This one stops:</p>
 <pre><code class="cesia">math.<span class="f">Div</span>(x, <span class="m">0</span>)</code></pre>
-<pre class="output"><code>Div: division by zero.</code></pre>
+<pre class="output"><code>Div: division by zero. [E0303]
+Check the divisor before dividing: if d != 0.</code></pre>
 <p>Not run:</p>
 <pre><code class="cesia"><span class="k">use</span> std/http
 http.<span class="f">Fetch</span>(<span class="s">&quot;https://example.com&quot;</span>)</code></pre>
@@ -96,7 +97,7 @@ second line
 <p>A block that stops can repeat a use of the page:</p>
 <pre><code class="cesia"><span class="k">use</span> std/sys
 sys.<span class="f">Write</span>(<span class="s">&quot;notes.txt&quot;</span>, <span class="s">&quot;no&quot;</span>)</code></pre>
-<pre class="output"><code>Permission &quot;write&quot; denied for notes.txt.
+<pre class="output"><code>Permission &quot;write&quot; denied for notes.txt. [E0701]
 Run again with --allow write=notes.txt, or a folder that holds it.</code></pre>
 <p>A server and its client, on this machine only:</p>
 <pre><code class="cesia"><span class="k">use</span> std/http
@@ -239,7 +240,8 @@ une fin de ligne :</p>
 <span class="s">b&quot;</span></code></pre>
 <p>Celui-ci s’arrête :</p>
 <pre><code class="cesia">math.<span class="f">Div</span>(x, <span class="m">0</span>)</code></pre>
-<pre class="output"><code>Div: division by zero.</code></pre>
+<pre class="output"><code>Div: division by zero. [E0303]
+Check the divisor before dividing: if d != 0.</code></pre>
 <p>Pas exécuté :</p>
 <pre><code class="cesia"><span class="k">use</span> std/http
 http.<span class="f">Fetch</span>(<span class="s">&quot;https://example.com&quot;</span>)</code></pre>

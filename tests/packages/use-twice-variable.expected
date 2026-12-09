@@ -1,4 +1,5 @@
-twicevar/b.ce:2:7: "scale" is also defined at twicevar/a.ce:2.
+twicevar/b.ce:2:7: "scale" is also defined at twicevar/a.ce:2. [E0208]
   2 | scale = 2
     |       ^
+  Rename one of them, or take one out.
 exit 1

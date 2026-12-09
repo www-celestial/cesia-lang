@@ -2,8 +2,9 @@ Ok(3) Err("empty")
 Ok(1.5) Err("negative")
 Ok(2.0)
 Ok(4) Err("empty")
-bang.ce:12:17: Plain: the result must be an Ok of an Int, or an Err, found an Int.
+bang.ce:12:17: Plain: the result must be an Ok of an Int, or an Err, found an Int. [E0510]
   12 | Plain(x) Int! = x
      |                 ^
+  Give a value of the type the parameter, the field or the result says, or change that type.
   in Plain (bang.ce:12)
 exit 1

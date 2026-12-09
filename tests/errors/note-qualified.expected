@@ -1,4 +1,4 @@
-note-qualified.ce:4:2: notes.Command is imported by its use: write Command.
+note-qualified.ce:4:2: notes.Command is imported by its use: write Command. [E0224]
   4 | @notes.Command("x")
     |  ^
 exit 1

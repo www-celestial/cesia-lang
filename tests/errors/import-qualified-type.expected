@@ -1,4 +1,4 @@
-import-qualified-type.ce:4:5: figures.Point is imported by its use: write Point.
+import-qualified-type.ce:4:5: figures.Point is imported by its use: write Point. [E0224]
   4 | f(p figures.Point) = p.X
     |     ^
 exit 1

@@ -1,5 +1,6 @@
 (* Generates src/lib/embedded.ml: the files of src/std/ and of src/tools/, embedded in the binary. The tools' other files,
-   site.css and site.js, keep their extension.
+   site.css and site.js, keep their extension. The pages of docs/errors/, one for each code of an error or a check, are
+   the table [page], by their code: cesia explain shows them, and the docs plugin reads the messages each one covers.
 
    Each file is a string that only code names, through a match on its name: no block of the binary's data points to it,
    so the loader of the system has nothing to rewrite there at each start (a list of pairs put a pointer next to every
@@ -11,6 +12,9 @@
 
 let () =
   let paths = List.tl (Array.to_list Sys.argv) in
+  let is_page path = Filename.check_suffix path ".md" in
+  let paths = List.filter (fun p -> not (is_page p) || Filename.basename p <> "index.md") paths in
+  let pages = List.filter is_page paths and paths = List.filter (fun p -> not (is_page p)) paths in
   let in_tools path = Filename.basename (Filename.dirname path) = "tools" in
   let is_code path = Filename.check_suffix path ".ce" in
   let read path =
@@ -32,12 +36,14 @@ let () =
   table "file" (List.filter (fun p -> not (in_tools p)) paths);
   table "tool" (List.filter (fun p -> in_tools p && is_code p) paths);
   table ~name:Filename.basename ~listed:false "asset" (List.filter (fun p -> in_tools p && not (is_code p)) paths);
+  table "page" pages;
   print_string
     "let names = file_names\n\
      let file name = if file_size name < 0 then None else Some (file_source name)\n\
      let tools = tool_names\n\
      let tool name = if tool_size name < 0 then None else Some (tool_source name)\n\
-     let asset name = if asset_size name < 0 then None else Some (asset_source name)\n";
+     let asset name = if asset_size name < 0 then None else Some (asset_source name)\n\
+     let page name = if page_size name < 0 then None else Some (page_source name)\n";
   (* [length src] compares [src] with the address of each file, which the code holds: no data of the binary is read,
      the files nor a list of their names. The same literal is the same constant of the binary, shared by ocamlopt. *)
   print_string "let length src =\n";

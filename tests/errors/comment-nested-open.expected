@@ -1,4 +1,5 @@
-comment-nested-open.ce:1:1: This comment is not closed: a closing *) is missing.
+comment-nested-open.ce:1:1: This comment is not closed: a closing *) is missing. [E0105]
   1 | (* an outer one (* an inner one *)
     | ^
+  End the comment with *).
 exit 1

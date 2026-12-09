@@ -1,4 +1,5 @@
-out-of-bounds.ce:2:2: Index 3 is outside this array of 2 elements.
+out-of-bounds.ce:2:2: Index 3 is outside this array of 2 elements. [E0309]
   2 | x[3] = 1
     |  ^
+  Indexes go from 1 to value.Len(xs): check the index first.
 exit 1

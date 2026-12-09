@@ -1,4 +1,5 @@
-method-receiver-list.ce:2:13: Expected ")", found ,.
+method-receiver-list.ce:2:13: Expected ")", found ,. [E0109]
   2 | defn (r Rect, s) Area()
     |             ^
+  Look just before the mark: an end, a ) or a , is often missing there.
 exit 1

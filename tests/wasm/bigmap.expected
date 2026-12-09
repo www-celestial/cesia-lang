@@ -6,7 +6,8 @@ true false
 {A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, I: 9, J: 10} {A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8} 18
 matched 1 10
 1 21 20
-bigmap.ce:45:11: This dictionary has no key: the text "absent".
+bigmap.ce:45:11: This dictionary has no key: the text "absent". [E0318]
   45 | io.Print(m["absent"])
      |           ^
+  Check it first with dict.Has(k, d), or read it with dict.GetOr(k, default, d).
 exit 1

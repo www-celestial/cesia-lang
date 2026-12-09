@@ -1,5 +1,6 @@
 1048576
-src/wrong.ce:3:19: Module "websocket" has no name "NoSuch".
+src/wrong.ce:3:19: Module "websocket" has no name "NoSuch". [E0204]
   3 | io.Print(websocket.NoSuch)
     |                   ^
+  Check the spelling: cesia doc PACKAGE lists its names.
 exit 1

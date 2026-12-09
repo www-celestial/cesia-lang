@@ -1,4 +1,5 @@
-hides-parameter.ce:5:7: text is a package this file uses: choose another name here.
+hides-parameter.ce:5:7: text is a package this file uses: choose another name here. [E0203]
   5 | Shout(text) = text.Upper(text)
     |       ^
+  Rename the variable: the package keeps its name.
 exit 1

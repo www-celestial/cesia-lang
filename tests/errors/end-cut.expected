@@ -1,4 +1,5 @@
-end-cut.ce:3:4: Expected an expression, found the end of the file.
+end-cut.ce:3:4: Expected an expression, found the end of the file. [E0109]
   3 | x = 
     |    ^
+  Look just before the mark: an end, a ) or a , is often missing there.
 exit 1

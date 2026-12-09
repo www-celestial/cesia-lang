@@ -1,4 +1,5 @@
-question-space.ce:1:10: ? must follow its value, with no space.
+question-space.ce:1:10: ? must follow its value, with no space. [E0117]
   1 | f(x) = x ?
     |          ^
+  Write x? or x!, against its value.
 exit 1

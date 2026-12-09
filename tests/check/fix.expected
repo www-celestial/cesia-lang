@@ -1,0 +1,20 @@
+check: 5 fixes made.
+use std/io
+use std/result
+
+defn Check(n) Int!
+  if n < 0
+    return result.Err("negative")
+  end
+  n
+end
+
+ready = true
+if ready
+  io.Print(Check(2))
+end
+for _ in 1..2
+  io.Print("again")
+end
+check: --fix writes the files it fixes, and --stdin reads a text that no file holds yet.
+exit 0

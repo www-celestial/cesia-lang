@@ -4,20 +4,22 @@ start 6
 40
 10
 "big"
-<prompt>:1:1: Name "list" doesn't exist.
+<prompt>:1:1: Name "list" doesn't exist. [E0201]
   1 | list.Sum(nums)
     | ^
   list is a package of std/: write use std/list first.
 6
-<prompt>:1:1: Name "nope" doesn't exist.
+<prompt>:1:1: Name "nope" doesn't exist. [E0201]
   1 | nope + 1
     | ^
-<prompt>:1:1: Name "result" doesn't exist.
+  Check its spelling, or give it a value before this line.
+<prompt>:1:1: Name "result" doesn't exist. [E0201]
   1 | result.Unwrap(result.Err("bad"))
     | ^
   result is a package of std/: write use std/result first.
-<prompt>:1:7: result.Unwrap needs an Ok, not an Err: bad
+<prompt>:1:7: result.Unwrap needs an Ok, not an Err: bad [E0605]
   1 | result.Unwrap(result.Err("bad"))
     |       ^
+  Handle the Err: add ? in a function, or match on the result.
 printed
 exit 0

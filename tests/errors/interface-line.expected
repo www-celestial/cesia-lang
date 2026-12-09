@@ -1,4 +1,5 @@
-interface-line.ce:3:9: In the block form of an interface, each method has its own line.
+interface-line.ce:3:9: In the block form of an interface, each method has its own line. [E0122]
   3 |   Area(), Perimeter()
     |         ^
+  An interface lists methods, one per line: a name and its parameters, as Area().
 exit 1

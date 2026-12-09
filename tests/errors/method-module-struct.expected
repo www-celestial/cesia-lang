@@ -1,4 +1,4 @@
-method-module-struct.ce:3:15: "Shown" needs a Far.
+method-module-struct.ce:3:15: "Shown" needs a Far. [E0504]
   3 | io.Print(f.Far.Shown())
     |               ^
   Write x.Shown(), with x a Far.

@@ -1,4 +1,4 @@
-range-float.ce:4:11: A range needs whole numbers, not the number 2.5.
+range-float.ce:4:11: A range needs whole numbers, not the number 2.5. [E0307]
   4 | for i in 1..n / 2 io.Print(i) end
     |           ^
   To get a whole number, use math.Floor(...), math.Ceil(...) or math.Round(...).

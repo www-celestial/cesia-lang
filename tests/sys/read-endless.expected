@@ -1,2 +1,2 @@
-read-endless.ce:3:13: Limit "memory" reached.
+read-endless.ce:3:13: Limit "memory" reached. [E0703]
 exit 0

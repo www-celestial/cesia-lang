@@ -1,4 +1,4 @@
-method-dot-struct.ce:5:14: "Area" needs a Rect.
+method-dot-struct.ce:5:14: "Area" needs a Rect. [E0504]
   5 | io.Print(Rect.Area())
     |              ^
   Write x.Area(), with x a Rect.

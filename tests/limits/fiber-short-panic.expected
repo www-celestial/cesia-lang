@@ -1,4 +1,5 @@
   7 |   for i in 1..500
     |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in work (fiber-short-panic.ce:7)
 exit 0

@@ -1,6 +1,7 @@
 1
-return-early.ce:6:5: Sign: the result must be an Int, found a Text.
+return-early.ce:6:5: Sign: the result must be an Int, found a Text. [E0510]
   6 |     return "negative"
     |     ^
+  Give a value of the type the parameter, the field or the result says, or change that type.
   in Sign (return-early.ce:6)
 exit 1

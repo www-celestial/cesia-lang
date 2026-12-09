@@ -1,5 +1,6 @@
 2
-type-param.ce:7:20: Rect.Scaled: by must be a Number, found a Text.
+type-param.ce:7:20: Rect.Scaled: by must be a Number, found a Text. [E0510]
   7 | io.Print(Rect(1, 2).Scaled("a"))
     |                    ^
+  Give a value of the type the parameter, the field or the result says, or change that type.
 exit 1

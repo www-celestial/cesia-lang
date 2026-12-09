@@ -1,23 +1,27 @@
-args.ce:12:3: Area needs the argument "h".
+args.ce:12:3: Area needs the argument "h". [E0403]
   12 |   Area(1)
      |   ^^^^
-args.ce:13:3: Area takes 2 arguments, not 3.
+args.ce:13:3: Area takes 2 arguments, not 3. [E0402]
   13 |   Area(1, 2, 3)
      |   ^^^^
-args.ce:14:3: Area has no argument named "d".
+  Give as many arguments as the function's parameters: cesia doc NAME shows them.
+args.ce:14:3: Area has no argument named "d". [E0404]
   14 |   Area(w = 1, d = 2)
      |   ^^^^
-args.ce:15:3: Area received the argument "w" twice.
+args.ce:15:3: Area received the argument "w" twice. [E0405]
   15 |   Area(1, w = 2)
      |   ^^^^
-args.ce:16:3: Point takes 2 arguments, not 3.
+  Give each argument once, by place or by name.
+args.ce:16:3: Point takes 2 arguments, not 3. [E0402]
   16 |   Point(1, 2, 3)
      |   ^^^^^
-args.ce:17:3: Upper takes 1 arguments, not 2.
+  Give as many arguments as the function's parameters: cesia doc NAME shows them.
+args.ce:17:3: Upper takes 1 arguments, not 2. [E0402]
   17 |   text.Upper("a", "b")
      |   ^^^^^^^^^^
-args.ce:18:12: Split has no argument named "n".
+  Give as many arguments as the function's parameters: cesia doc NAME shows them.
+args.ce:18:12: Split has no argument named "n". [E0404]
   18 |   io.Print(text.Split(sep = ",", s = "a,b", n = 2))
      |            ^^^^^^^^^^
-check: 7 errors, 0 warnings, in 1 file.
+check: 7 errors, 0 warnings, in 1 file. cesia explain E0403 tells more.
 exit 1

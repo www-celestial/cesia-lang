@@ -1,4 +1,5 @@
-memory-mask.ce:5:7: Limit "memory" reached.
+memory-mask.ce:5:7: Limit "memory" reached. [E0703]
   5 | m = a > 1.0
     |       ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

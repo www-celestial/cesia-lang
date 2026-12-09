@@ -1,17 +1,21 @@
-names.ce:6:19: Name "Bang" doesn't exist.
+names.ce:6:19: Name "Bang" doesn't exist. [E0201]
   6 |   text.Upper(s) + Bang
     |                   ^^^^
-names.ce:9:1: Module "io" has no name "Prnt".
+  Did you mean list.Range? Write use std/list first.
+names.ce:9:1: Module "io" has no name "Prnt". [E0204]
   9 | io.Prnt(Shout("hi"))
     | ^^^^^^^
-names.ce:10:10: Module "text" has no name "Uper".
+  Did you mean io.Print?
+names.ce:10:10: Module "text" has no name "Uper". [E0204]
   10 | io.Print(text.Uper("a"))
      |          ^^^^^^^^^
-names.ce:11:1: Print is in std/io: write use std/io and io.Print.
+  Did you mean text.Upper?
+names.ce:11:1: Print is in std/io: write use std/io and io.Print. [E0202]
   11 | Print(1)
      | ^^^^^
-names.ce:12:10: Name "nope" doesn't exist.
+names.ce:12:10: Name "nope" doesn't exist. [E0201]
   12 | io.Print(nope.X)
      |          ^^^^^^
-check: 5 errors, 0 warnings, in 1 file.
+  Check its spelling, or give it a value before this line.
+check: 5 errors, 0 warnings, in 1 file. cesia explain E0201 tells more.
 exit 1

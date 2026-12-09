@@ -5,8 +5,9 @@ n = 9
 a = [1.5, 2.5, 3.5, 4.5, 5.5]
 s = 6.5
 i = 6
-native-error.ce:6:6: Index 6 is outside this array of 5 elements.
+native-error.ce:6:6: Index 6 is outside this array of 5 elements. [E0309]
   6 |     a[i] = s
     |      ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in Fill (native-error.ce:6)
 exit 1

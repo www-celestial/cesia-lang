@@ -1,4 +1,4 @@
-run-denied.ce:2:4: Permission "exec" denied for sh.
+run-denied.ce:2:4: Permission "exec" denied for sh. [E0701]
   2 | sys.Run("sh")
     |    ^
   Run again with --allow exec=sh.

@@ -1,4 +1,5 @@
-shape-add.ce:3:17: Can't combine an array of 1 by 2 with an array of 1 by 3.
+shape-add.ce:3:17: Can't combine an array of 1 by 2 with an array of 1 by 3. [E0316]
   3 | io.Print([1, 2] + [1, 2, 3])
     |                 ^
+  Check the sizes with matrix.Size(xs) before the operation.
 exit 1

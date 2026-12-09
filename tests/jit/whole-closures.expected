@@ -2,7 +2,7 @@ late off:
 603840
 6769500
 3000
-whole-closures.ce:46:20: "late" has no value yet.
+whole-closures.ce:46:20: "late" has no value yet. [E0211]
   46 |   g = () -> sum(1, late, 1)
      |                    ^
   Give it a value before reading it.
@@ -11,7 +11,7 @@ late default:
 603840
 6769500
 3000
-whole-closures.ce:46:20: "late" has no value yet.
+whole-closures.ce:46:20: "late" has no value yet. [E0211]
   46 |   g = () -> sum(1, late, 1)
      |                    ^
   Give it a value before reading it.
@@ -20,7 +20,7 @@ late always:
 603840
 6769500
 3000
-whole-closures.ce:46:20: "late" has no value yet.
+whole-closures.ce:46:20: "late" has no value yet. [E0211]
   46 |   g = () -> sum(1, late, 1)
      |                    ^
   Give it a value before reading it.
@@ -29,25 +29,28 @@ error off:
 603840
 6769500
 3000
-whole-closures.ce:52:13: This dictionary has no key: the text "N".
+whole-closures.ce:52:13: This dictionary has no key: the text "N". [E0318]
   52 |   r -> sum(r.N, k, 1)
      |             ^
+  Check it first with dict.Has(k, d), or read it with dict.GetOr(k, default, d).
   in <anonymous> (whole-closures.ce:52)
 error default:
 603840
 6769500
 3000
-whole-closures.ce:52:13: This dictionary has no key: the text "N".
+whole-closures.ce:52:13: This dictionary has no key: the text "N". [E0318]
   52 |   r -> sum(r.N, k, 1)
      |             ^
+  Check it first with dict.Has(k, d), or read it with dict.GetOr(k, default, d).
   in <anonymous> (whole-closures.ce:52)
 error always:
 603840
 6769500
 3000
-whole-closures.ce:52:13: This dictionary has no key: the text "N".
+whole-closures.ce:52:13: This dictionary has no key: the text "N". [E0318]
   52 |   r -> sum(r.N, k, 1)
      |             ^
+  Check it first with dict.Has(k, d), or read it with dict.GetOr(k, default, d).
   in <anonymous> (whole-closures.ce:52)
 machine code runs closures
 exit 0

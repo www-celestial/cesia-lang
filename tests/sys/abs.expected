@@ -7,7 +7,7 @@ HERE/notes.txt
 HERE/photos/a.jpg
 HERE/photos/a.jpg
 HERE/photos/2026
-abs.ce:17:20: Permission "read" denied for notes.txt.
+abs.ce:17:20: Permission "read" denied for notes.txt. [E0701]
   17 | io.Print(shown(path.Abs("notes.txt")))
      |                    ^
   Run again with --allow read=notes.txt, or a folder that holds it.

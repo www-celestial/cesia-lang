@@ -1,18 +1,26 @@
-results.ce:15:3: warning: sys.Write gives a result, which is dropped here.
+results.ce:15:3: warning: sys.Write gives a result, which is dropped here. [W0202]
   15 |   sys.Write(path, text)
      |   ^^^^^^^^^
   Its Err would go unseen: add ?, match it, or write _ = before it to drop it on purpose.
-results.ce:21:17: warning: Load gives a result, used here as a plain value.
+results.ce:21:17: warning: Load gives a result, used here as a plain value. [W0201]
   21 |   n = value.Len(Load(path))
      |                 ^^^^
   An Err would pass for a value: add ? or !, or match it.
-results.ce:27:15: warning: json.Parse gives a result, used here as a plain value.
+results.ce:22:3: warning: The variable "same" is given a value that is never read. [W0102]
+  22 |   same = sys.Read(path) == result.Ok(text)
+     |   ^^^^
+  Take it out, or write _ = to keep only what the right side does.
+results.ce:23:3: warning: The variable "m" is given a value that is never read. [W0102]
+  23 |   m = match json.Parse(text)
+     |   ^
+  Take it out, or write _ = to keep only what the right side does.
+results.ce:27:15: warning: json.Parse gives a result, used here as a plain value. [W0201]
   27 |   io.Print("$(json.Parse(text))", sys.Read(path).Value)
      |               ^^^^^^^^^^
   An Err would pass for a value: add ? or !, or match it.
-results.ce:29:15: warning: sys.Read gives a result, used here as a plain value.
+results.ce:29:15: warning: sys.Read gives a result, used here as a plain value. [W0201]
   29 |   for line in sys.Read(path)
      |               ^^^^^^^^
   An Err would pass for a value: add ? or !, or match it.
-check: 0 errors, 4 warnings, in 1 file.
+check: 0 errors, 6 warnings, in 1 file. cesia explain W0202 tells more.
 exit 0

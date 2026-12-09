@@ -1,20 +1,24 @@
-fiber-memory.ce:8:13: Limit "memory" reached.
+fiber-memory.ce:8:13: Limit "memory" reached. [E0703]
   8 |   x = matrix.Zeros(4000000)
     |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in greedy (fiber-memory.ce:8)
 Limit "memory" reached.
-fiber-memory.ce:8:13: Limit "memory" reached.
+fiber-memory.ce:8:13: Limit "memory" reached. [E0703]
   8 |   x = matrix.Zeros(4000000)
     |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in greedy (fiber-memory.ce:8)
 Limit "memory" reached.
-fiber-memory.ce:8:13: Limit "memory" reached.
+fiber-memory.ce:8:13: Limit "memory" reached. [E0703]
   8 |   x = matrix.Zeros(4000000)
     |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in greedy (fiber-memory.ce:8)
 Limit "memory" reached.
 Ok(0.0)
-fiber-memory.ce:15:11: Limit "memory" reached.
+fiber-memory.ce:15:11: Limit "memory" reached. [E0703]
   15 | x = matrix.Zeros(4000000)
      |           ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

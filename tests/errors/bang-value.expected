@@ -1,4 +1,4 @@
-bang-value.ce:4:13: ! needs an Ok or an Err, not an array.
+bang-value.ce:4:13: ! needs an Ok or an Err, not an array. [E0604]
   4 | f() = [1, 2]!
     |             ^
   Return a result from the function you call.

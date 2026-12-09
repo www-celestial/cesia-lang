@@ -1,4 +1,4 @@
-return-unknown.ce:3:15: There is no type "Pont".
+return-unknown.ce:3:15: There is no type "Pont". [E0507]
   3 | defn Origin() Pont
     |               ^
   A type is Int, Float, Number, Bool, Text, Array, Dict, Function, a struct or an interface.

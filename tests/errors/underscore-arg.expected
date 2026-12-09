@@ -1,4 +1,4 @@
-underscore-arg.ce:1:25: A name can't hold a _: "some_arg".
+underscore-arg.ce:1:25: A name can't hold a _: "some_arg". [E0116]
   1 | io.Print(value.Len([1], some_arg = 2))
     |                         ^
   Join the words with capitals: someArg, or SomeArg when it is public.

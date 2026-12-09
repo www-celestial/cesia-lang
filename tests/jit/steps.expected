@@ -1,7 +1,8 @@
 6765
 100000
-steps.ce:7:5: Limit "steps" reached.
+steps.ce:7:5: Limit "steps" reached. [E0703]
   7 |     for j in 1..100
     |     ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in spin (steps.ce:7)
 exit 1

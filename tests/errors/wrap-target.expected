@@ -1,4 +1,5 @@
-wrap-target.ce:12:1: Checked has a Wrap, which replaces the function under its label: @Checked goes above a defn, not on a value.
+wrap-target.ce:12:1: Checked has a Wrap, which replaces the function under its label: @Checked goes above a defn, not on a value. [E0128]
   12 | @Checked
      | ^
+  Put the annotation on the line above a definition at the top of the file.
 exit 1

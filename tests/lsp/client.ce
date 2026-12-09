@@ -150,6 +150,11 @@ buffer = ask(buffer, 24, "textDocument/definition", place(3, 10))
 buffer = ask(buffer, 25, "textDocument/definition", place(3, 15))
 buffer = ask(buffer, 26, "textDocument/hover", place(3, 10))
 buffer = ask(buffer, 27, "textDocument/hover", place(3, 15))
+(* A use never read: its mark has its code and the link to its page, and a quick fix that takes the line out. *)
+fixme = "file://$root/fixme.ce"
+send({method: "textDocument/didOpen", params: {textDocument: {uri: fixme, languageId: "cesia", version: 1, text: "use std/io\nuse std/text\n\nio.Print(1)\n"}}})
+buffer = marks(buffer)
+buffer = ask(buffer, 28, "textDocument/codeAction", {textDocument: {uri: fixme}, range: {"start": {line: 1, character: 0}, "end": {line: 1, character: 0}}, context: {diagnostics: []}})
 buffer = ask(buffer, 17, "nothing/known", {})
 send({id: 18, method: "shutdown"})
 buffer = next(buffer).Rest

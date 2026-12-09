@@ -1,4 +1,5 @@
-steps-comprehension.ce:4:6: Limit "steps" reached.
+steps-comprehension.ce:4:6: Limit "steps" reached. [E0703]
   4 | xs = [k for k in 1..10000000]
     |      ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

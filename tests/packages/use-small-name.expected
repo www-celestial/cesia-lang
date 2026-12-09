@@ -1,4 +1,5 @@
-use-small-name.ce:3:18: Module "geometry" has no name "half".
+use-small-name.ce:3:18: Module "geometry" has no name "half". [E0204]
   3 | io.Print(geometry.half(2))
     |                  ^
+  Check the spelling: cesia doc PACKAGE lists its names.
 exit 1

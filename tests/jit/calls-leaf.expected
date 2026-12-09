@@ -3,9 +3,10 @@ off:
 2668.5
 3007
 9997
-calls-leaf.ce:5:1: Limit "steps" reached.
+calls-leaf.ce:5:1: Limit "steps" reached. [E0703]
   5 | defn fib(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in fib (calls-leaf.ce:5)
   called from fib (calls-leaf.ce:9)
   called from fib (calls-leaf.ce:9)
@@ -19,9 +20,10 @@ calls-leaf.ce:5:1: Limit "steps" reached.
   called from fib (calls-leaf.ce:9)
   called from fib (calls-leaf.ce:9)
   called from fib (calls-leaf.ce:9)
-calls-leaf.ce:5:1: Limit "steps" reached.
+calls-leaf.ce:5:1: Limit "steps" reached. [E0703]
   5 | defn fib(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in fib (calls-leaf.ce:5)
   called from fib (calls-leaf.ce:9)
   called from fib (calls-leaf.ce:9)
@@ -39,9 +41,10 @@ calls-leaf.ce:5:1: Limit "steps" reached.
 46368
 2668.5
 3007
-calls-leaf.ce:19:1: Limit "depth" reached.
+calls-leaf.ce:19:1: Limit "depth" reached. [E0703]
   19 | defn down(n)
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in down (calls-leaf.ce:19)
   called from down (calls-leaf.ce:23)
   called from down (calls-leaf.ce:23)
@@ -58,9 +61,10 @@ always:
 2668.5
 3007
 9997
-calls-leaf.ce:5:1: Limit "steps" reached.
+calls-leaf.ce:5:1: Limit "steps" reached. [E0703]
   5 | defn fib(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in fib (calls-leaf.ce:5)
   called from fib (calls-leaf.ce:9)
   called from fib (calls-leaf.ce:9)
@@ -74,9 +78,10 @@ calls-leaf.ce:5:1: Limit "steps" reached.
   called from fib (calls-leaf.ce:9)
   called from fib (calls-leaf.ce:9)
   called from fib (calls-leaf.ce:9)
-calls-leaf.ce:5:1: Limit "steps" reached.
+calls-leaf.ce:5:1: Limit "steps" reached. [E0703]
   5 | defn fib(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in fib (calls-leaf.ce:5)
   called from fib (calls-leaf.ce:9)
   called from fib (calls-leaf.ce:9)
@@ -94,9 +99,10 @@ calls-leaf.ce:5:1: Limit "steps" reached.
 46368
 2668.5
 3007
-calls-leaf.ce:19:1: Limit "depth" reached.
+calls-leaf.ce:19:1: Limit "depth" reached. [E0703]
   19 | defn down(n)
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in down (calls-leaf.ce:19)
   called from down (calls-leaf.ce:23)
   called from down (calls-leaf.ce:23)

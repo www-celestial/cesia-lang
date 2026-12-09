@@ -32,14 +32,16 @@ cleared cond.ce:9
 5.0
 stopped at cond.ce:13 (error)
   Index 3 is outside this array of 2 elements.
-<prompt>:1:1: Name "i" doesn't exist.
+<prompt>:1:1: Name "i" doesn't exist. [E0201]
   1 | i + 1
     | ^
+  Check its spelling, or give it a value before this line.
 xs = [1, 2]
 xs[1] + 1 = 2
 > <file> (cond.ce:13)
 Commands: break FILE LINE [if CONDITION], clear FILE LINE, breaks, print EXPRESSION, vars, watch EXPRESSION, unwatch EXPRESSION, where, up, down, continue, step, next, out.
-cond.ce:13:12: Index 3 is outside this array of 2 elements.
+cond.ce:13:12: Index 3 is outside this array of 2 elements. [E0309]
   13 | io.Print(xs[3])
      |            ^
+  Indexes go from 1 to value.Len(xs): check the index first.
 exit 1

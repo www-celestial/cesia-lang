@@ -1,4 +1,5 @@
-method-colon-definition.ce:2:5: A range is written with two dots, as in 1..n, which is list.Range(1, n), and a method is reached with one dot.
+method-colon-definition.ce:2:5: A range is written with two dots, as in 1..n, which is list.Range(1, n), and a method is reached with one dot. [E0112]
   2 | Rect:Square() = Rect(1)
     |     ^
+  Write 1..n for a range, and x.Method() for a method.
 exit 1

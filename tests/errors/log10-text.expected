@@ -1,4 +1,5 @@
-log10-text.ce:5:14: Log10 needs numbers, not the text "12".
+log10-text.ce:5:14: Log10 needs numbers, not the text "12". [E0406]
   5 | io.Print(math.Log10([1000.0, "12"]))
     |              ^
+  Convert the argument first: text.Number(s), value.Text(x), math.Round(x).
 exit 1

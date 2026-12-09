@@ -34,8 +34,9 @@
 1600120000.0
 1600120000.0
 1600120000.0
-bail-steps.ce:10:3: Limit "steps" reached.
+bail-steps.ce:10:3: Limit "steps" reached. [E0703]
   10 |   for i in 1..n
      |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in run (bail-steps.ce:10)
 exit 1

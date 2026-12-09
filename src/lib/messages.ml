@@ -40,7 +40,28 @@ let note n = match String.split_on_char '@' (String.sub n 1 (String.length n - 1
 let note_place = plain "An annotation goes on the line above a definition at the top of a file, above a field, or before a parameter of such a function."
 let note_form = plain "An annotation is written @Name, @package.Name or @Name(arguments), with no () without arguments."
 let note_target = plain "An annotation goes on defn, value, struct, field or param."
-let undefined name = if String.starts_with ~prefix:"#" name then note name else plain (Printf.sprintf "Name \"%s\" doesn't exist." name)
+(* The name of [names] nearest to [name], if one is near enough to be meant, as CPython weighs it for its suggestions
+   (Python/suggestions.c): a change of case costs 1, any other change 2, two letters swapped one change (Damerau, 1964),
+   within (length of both + 3) / 3. *)
+let near name names =
+  let la = String.length name and best = ref (None, max_int) in
+  (* A name of one letter is near too many to mean one of them. *)
+  if la > 1 then List.iter (fun c -> if c <> name && c <> "" then begin
+      let lb = String.length c in
+      let d = Array.make_matrix (la + 1) (lb + 1) 0 in
+      for i = 0 to la do d.(i).(0) <- 2 * i done;
+      for j = 0 to lb do d.(0).(j) <- 2 * j done;
+      for i = 1 to la do for j = 1 to lb do
+          let x = name.[i - 1] and y = c.[j - 1] in
+          let change = if x = y then 0 else if Char.lowercase_ascii x = Char.lowercase_ascii y then 1 else 2 in
+          d.(i).(j) <- min (min (d.(i - 1).(j) + 2) (d.(i).(j - 1) + 2)) (d.(i - 1).(j - 1) + change);
+          if i > 1 && j > 1 && x = c.[j - 2] && name.[i - 2] = y then d.(i).(j) <- min d.(i).(j) (d.(i - 2).(j - 2) + 2) done done;
+      if d.(la).(lb) <= (la + lb + 3) / 3 && d.(la).(lb) < snd !best then best := (Some c, d.(la).(lb)) end) names;
+  fst !best
+let mean = function Some n -> "; did you mean " ^ n ^ "?" | None -> ""
+let undefined ?near name =
+  if String.starts_with ~prefix:"#" name then note name
+  else { text = Printf.sprintf "Name \"%s\" doesn't exist." name; hint = Option.map (Printf.sprintf "Did you mean %s?") near }
 let package_unused name =
   hinted (Printf.sprintf "Name \"%s\" doesn't exist." name) (Printf.sprintf "%s is a package of std/: write use std/%s first." name name)
 let moved name p = plain (Printf.sprintf "%s is in std/%s: write use std/%s and %s.%s." name p p p name)
@@ -297,7 +318,8 @@ let empty_array name = plain (name ^ " of an empty array.")
 let usage =
   "usage: cesia run [--allow LIST] [--limit LIST] [--watch] [--workers N] [--debugger FILE] [--repl] [--cells] [--no-spec] [--no-jit] [--seed N] file.ce [args...]\n\
   \       cesia test [path | file.ce:isName] [--seed N] [--cases N] [--update] [--allow LIST] [--no-spec]\n\
-  \       cesia check [--json] [--stdin file.ce] [path...]\n\
+  \       cesia check [--json] [--fix] [--stdin file.ce] [path...]\n\
+  \       cesia explain [code]\n\
   \       cesia fmt [--check] [path...]\n\
   \       cesia build --target wasm file.ce\n\
   \       cesia lsp\n\
@@ -309,12 +331,13 @@ let usage =
   \       cesia doc --site [folder] [--open]\n\
   \       cesia version"
 let cant_read path = "can't read " ^ path
-let unknown_permission name = "unknown permission: " ^ name
+let unknown_permission name near = "unknown permission: " ^ name ^ mean near
 let invalid_permission item = "invalid permission: " ^ item
 let invalid_size s = "invalid size: " ^ s
 let invalid_limit s = "invalid limit: " ^ s
 let invalid_seed s = "invalid seed: " ^ s ^ ", a whole number"
-let unknown_limit name = "unknown limit: " ^ name
+let unknown_limit name near = "unknown limit: " ^ name ^ mean near
+let unknown_word what word near = Printf.sprintf "unknown %s %s%s" what word (mean near)
 let internal e = "Internal error: " ^ e
 let toml_utf8 = "This line is not valid UTF-8."
 let toml_control = "Control characters aren't allowed here."
@@ -329,9 +352,10 @@ let at_line line text = Printf.sprintf "cesia.toml:%d: %s" line text
 let project_no_file = "No cesia.toml in this folder."
 let project_no_name = "cesia.toml has no name in [project]."
 let project_no_task = "cesia.toml has no task."
-let project_table path = Printf.sprintf "Unknown table [%s]." path
+let did near = match near with Some n -> " Did you mean " ^ n ^ "?" | None -> ""
+let project_table path near = Printf.sprintf "Unknown table [%s].%s" path (did near)
 let project_outside key = Printf.sprintf "Unknown field %s outside any table." key
-let project_field subject key = Printf.sprintf "%s has an unknown field %s." subject key
+let project_field subject key near = Printf.sprintf "%s has an unknown field %s.%s" subject key (did near)
 let project_type subject key what = Printf.sprintf "%s: %s needs %s." subject key what
 let project_empty_run name = Printf.sprintf "Task %s: run needs at least one word." name
 let project_both name = Printf.sprintf "Task %s has both run and file." name
@@ -387,7 +411,7 @@ let process_ended = plain "This process has ended."
 let need_process name a = plain (Printf.sprintf "%s needs a process, not %s." name a)
 let input_closed = plain "The input of this process is closed."
 let dict_key a = plain (Printf.sprintf "A dictionary key is a number or a text, not %s." a)
-let dict_absent k = plain (Printf.sprintf "This dictionary has no key: %s." k)
+let dict_absent ?near k = { text = Printf.sprintf "This dictionary has no key: %s." k; hint = Option.map (Printf.sprintf "Did you mean %s?") near }
 let dict_index = plain "A dictionary takes one key between its brackets."
 let dict_pair a = plain (Printf.sprintf "Dict needs structs with a Key and a Value, not %s." a)
 let need_dict name a = plain (Printf.sprintf "%s needs a dictionary, not %s." name a)

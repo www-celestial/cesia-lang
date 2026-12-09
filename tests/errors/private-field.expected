@@ -1,5 +1,5 @@
 public
-private-field.ce:4:17: The field or method "key" is private to the package that declares it.
+private-field.ce:4:17: The field or method "key" is private to the package that declares it. [E0205]
   4 | io.Print(f.New().key)
     |                 ^
   A field or a method is public when its first letter is a capital.

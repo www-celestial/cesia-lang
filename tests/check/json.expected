@@ -1,13 +1,13 @@
-{"file":"names.ce","line":6,"column":19,"end":23,"severity":"error","message":"Name \"Bang\" doesn't exist.","hint":null}
-{"file":"names.ce","line":9,"column":1,"end":8,"severity":"error","message":"Module \"io\" has no name \"Prnt\".","hint":null}
-{"file":"names.ce","line":10,"column":10,"end":19,"severity":"error","message":"Module \"text\" has no name \"Uper\".","hint":null}
-{"file":"names.ce","line":11,"column":1,"end":6,"severity":"error","message":"Print is in std/io: write use std/io and io.Print.","hint":null}
-{"file":"names.ce","line":12,"column":10,"end":16,"severity":"error","message":"Name \"nope\" doesn't exist.","hint":null}
-{"file":"args.ce","line":12,"column":3,"end":7,"severity":"error","message":"Area needs the argument \"h\".","hint":null}
-{"file":"args.ce","line":13,"column":3,"end":7,"severity":"error","message":"Area takes 2 arguments, not 3.","hint":null}
-{"file":"args.ce","line":14,"column":3,"end":7,"severity":"error","message":"Area has no argument named \"d\".","hint":null}
-{"file":"args.ce","line":15,"column":3,"end":7,"severity":"error","message":"Area received the argument \"w\" twice.","hint":null}
-{"file":"args.ce","line":16,"column":3,"end":8,"severity":"error","message":"Point takes 2 arguments, not 3.","hint":null}
-{"file":"args.ce","line":17,"column":3,"end":13,"severity":"error","message":"Upper takes 1 arguments, not 2.","hint":null}
-{"file":"args.ce","line":18,"column":12,"end":22,"severity":"error","message":"Split has no argument named \"n\".","hint":null}
+{"file":"names.ce","line":6,"column":19,"end":23,"severity":"error","message":"Name \"Bang\" doesn't exist.","hint":"Did you mean list.Range? Write use std/list first.","code":"E0201","fixes":[{"title":"Write use std/list and list.Range","safe":false,"edits":[{"line":4,"column":1,"endLine":4,"endColumn":1,"text":"use std/list\n"},{"line":6,"column":19,"endLine":6,"endColumn":23,"text":"list.Range"}]}]}
+{"file":"names.ce","line":9,"column":1,"end":8,"severity":"error","message":"Module \"io\" has no name \"Prnt\".","hint":"Did you mean io.Print?","code":"E0204","fixes":[{"title":"Write io.Print","safe":false,"edits":[{"line":9,"column":1,"endLine":9,"endColumn":8,"text":"io.Print"}]}]}
+{"file":"names.ce","line":10,"column":10,"end":19,"severity":"error","message":"Module \"text\" has no name \"Uper\".","hint":"Did you mean text.Upper?","code":"E0204","fixes":[{"title":"Write text.Upper","safe":false,"edits":[{"line":10,"column":10,"endLine":10,"endColumn":19,"text":"text.Upper"}]}]}
+{"file":"names.ce","line":11,"column":1,"end":6,"severity":"error","message":"Print is in std/io: write use std/io and io.Print.","hint":null,"code":"E0202","fixes":[]}
+{"file":"names.ce","line":12,"column":10,"end":16,"severity":"error","message":"Name \"nope\" doesn't exist.","hint":"Check its spelling, or give it a value before this line.","code":"E0201","fixes":[]}
+{"file":"args.ce","line":12,"column":3,"end":7,"severity":"error","message":"Area needs the argument \"h\".","hint":null,"code":"E0403","fixes":[]}
+{"file":"args.ce","line":13,"column":3,"end":7,"severity":"error","message":"Area takes 2 arguments, not 3.","hint":"Give as many arguments as the function's parameters: cesia doc NAME shows them.","code":"E0402","fixes":[]}
+{"file":"args.ce","line":14,"column":3,"end":7,"severity":"error","message":"Area has no argument named \"d\".","hint":null,"code":"E0404","fixes":[]}
+{"file":"args.ce","line":15,"column":3,"end":7,"severity":"error","message":"Area received the argument \"w\" twice.","hint":"Give each argument once, by place or by name.","code":"E0405","fixes":[]}
+{"file":"args.ce","line":16,"column":3,"end":8,"severity":"error","message":"Point takes 2 arguments, not 3.","hint":"Give as many arguments as the function's parameters: cesia doc NAME shows them.","code":"E0402","fixes":[]}
+{"file":"args.ce","line":17,"column":3,"end":13,"severity":"error","message":"Upper takes 1 arguments, not 2.","hint":"Give as many arguments as the function's parameters: cesia doc NAME shows them.","code":"E0402","fixes":[]}
+{"file":"args.ce","line":18,"column":12,"end":22,"severity":"error","message":"Split has no argument named \"n\".","hint":null,"code":"E0404","fixes":[]}
 exit 1

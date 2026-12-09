@@ -1,4 +1,5 @@
-equal-shared.ce:10:15: Limit "steps" reached.
+equal-shared.ce:10:15: Limit "steps" reached. [E0703]
   10 | io.Print(value.Equal(x, y))
      |               ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

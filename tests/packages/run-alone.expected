@@ -1,4 +1,5 @@
-whole/a.ce:5:10: Name "Later" doesn't exist.
+whole/a.ce:5:10: Name "Later" doesn't exist. [E0201]
   5 | io.Print(Later())
     |          ^
+  Did you mean cells.Date? Write use std/cells first.
 exit 1

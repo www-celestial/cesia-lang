@@ -6,10 +6,12 @@ both:
 out 1
 error: [1, 2] 0.3
 out 2
-count.ce:2:5: text.Decimals needs a count of decimals from 0 to 20, not the number 2.5.
+count.ce:2:5: text.Decimals needs a count of decimals from 0 to 20, not the number 2.5. [E0407]
   2 | text.Decimals(2.5, 1)
     |     ^
-number.ce:2:5: text.Decimals needs numbers, not the text "1".
+  Give a value inside the range the message names.
+number.ce:2:5: text.Decimals needs numbers, not the text "1". [E0406]
   2 | text.Decimals(2, "1")
     |     ^
+  Convert the argument first: text.Number(s), value.Text(x), math.Round(x).
 exit 1

@@ -1,4 +1,4 @@
-question-value.ce:3:8: ? needs an Ok or an Err, not the number 1.
+question-value.ce:3:8: ? needs an Ok or an Err, not the number 1. [E0604]
   3 | f() = 1?
     |        ^
   Return a result from the function you call.

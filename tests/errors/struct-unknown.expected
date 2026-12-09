@@ -1,4 +1,5 @@
-struct-unknown.ce:3:2: P has no field "Y".
+struct-unknown.ce:3:2: P has no field "Y". [E0501]
   3 | p.Y = 2
     |  ^
+  Check the spelling: cesia doc shows a struct's fields and methods.
 exit 1

@@ -127,11 +127,17 @@ type docs = {
   natives : (string * (ctx -> t array -> t)) list;
   command : home:(string -> string option) -> world -> string list -> int;
   wrap : world -> int -> unit;
+  (* cesia check: the checks of the files prepared, each (path, host, code), then the marks found as Cesia records. *)
+  check : world -> (string * int * Ast.func) list -> (string -> Pos.t -> bool -> Messages.t -> unit) -> unit;
+  marks : world -> text:(string -> string) -> (string * Pos.t * bool * Messages.t) list -> t;
+  (* The code of an error, " [E0201]", and its hint, else the help of its page; a world gives did-you-mean its names. *)
+  describe : world option -> file:string -> string -> string option -> string * string option;
 }
 
 let docs = ref None
 let docs_loader = ref (fun () -> Error "no plugin in this program")
 let docs_code () = match !docs with Some d -> Ok d | None -> Result.bind (!docs_loader ()) (fun () -> Option.to_result ~none:"it gave nothing" !docs)
+let docs_or_fail ctx = match docs_code () with Ok d -> d | Error reason -> Runtime.fail ctx Type (Messages.docs_plugin reason)
 
 let doc_native ?result name native min_args max_args =
   let code = ref None in
@@ -139,11 +145,9 @@ let doc_native ?result name native min_args max_args =
     match !code with
     | Some f -> f ctx a
     | None ->
-      (match Result.bind (docs_code ()) (fun d -> Option.to_result ~none:("no " ^ name) (List.assoc_opt name d.natives)) with
-       | Ok f ->
-         code := Some f;
-         f ctx a
-       | Error reason -> Runtime.fail ctx Type (Messages.docs_plugin reason))
+      let f = Option.value (List.assoc_opt name (docs_or_fail ctx).natives) ~default:(fun ctx _ -> Runtime.fail ctx Type (Messages.docs_plugin ("no " ^ name))) in
+      code := Some f;
+      f ctx a
   in
   name, Native.nat ?result native min_args max_args run
 
@@ -181,3 +185,4 @@ let natives ~libraries =
     "SameTree", Native.nat ~result:true "cesia.SameTree" 2 2 same_tree;
     doc_native "Doc" "Doc" 1 1;
     doc_native "DocNames" "DocNames" 0 1 ]
+  @ List.map (fun (n, most) -> doc_native n ("cesia." ^ n) (min most 1) most) [ "Code", 2; "Explain", 1; "Codes", 0; "Near", 2 ]

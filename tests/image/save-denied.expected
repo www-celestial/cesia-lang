@@ -1,4 +1,4 @@
-save-denied.ce:3:6: Permission "write" denied for out.png.
+save-denied.ce:3:6: Permission "write" denied for out.png. [E0701]
   3 | image.Save("out.png", image.New(8, 8))
     |      ^
   Run again with --allow write=out.png, or a folder that holds it.

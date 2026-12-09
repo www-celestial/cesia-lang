@@ -1,0 +1,7 @@
+(* A field that doesn't exist, at run: the message names the field meant. *)
+use std/io
+
+struct Box { Width, Height }
+
+b = Box(1, 2)
+io.Print(b.Widht)

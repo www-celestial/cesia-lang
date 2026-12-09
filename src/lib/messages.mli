@@ -26,7 +26,8 @@ val cant_assign : t
 val break_outside : t
 val underscore_name : string -> string -> string -> t
 val private_member : string -> t
-val undefined : string -> t
+val near : string -> string list -> string option
+val undefined : ?near:string -> string -> t
 
 (** Annotations: a label above what isn't a definition at the top of a file; @Name() or @x.y.z; an unknown target. *)
 val note_place : t
@@ -322,12 +323,13 @@ val empty_array : string -> t
 (** The texts of the command line. *)
 val usage : string
 val cant_read : string -> string
-val unknown_permission : string -> string
+val unknown_permission : string -> string option -> string
 val invalid_permission : string -> string
 val invalid_size : string -> string
 val invalid_limit : string -> string
 val invalid_seed : string -> string
-val unknown_limit : string -> string
+val unknown_limit : string -> string option -> string
+val unknown_word : string -> string -> string option -> string
 val internal : string -> string
 
 (** The texts of the reader of cesia.toml. *)
@@ -346,9 +348,9 @@ val at_line : int -> string -> string
 val project_no_file : string
 val project_no_name : string
 val project_no_task : string
-val project_table : string -> string
+val project_table : string -> string option -> string
 val project_outside : string -> string
-val project_field : string -> string -> string
+val project_field : string -> string -> string option -> string
 val project_type : string -> string -> string -> string
 val project_empty_run : string -> string
 val project_both : string -> string
@@ -406,7 +408,7 @@ val process_ended : t
 val need_process : string -> string -> t
 val input_closed : t
 val dict_key : string -> t
-val dict_absent : string -> t
+val dict_absent : ?near:string -> string -> t
 val dict_index : t
 val dict_pair : string -> t
 val need_dict : string -> string -> t

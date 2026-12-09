@@ -1,4 +1,4 @@
-open-denied.ce:3:6: Permission "read" denied for ../../README.md.
+open-denied.ce:3:6: Permission "read" denied for ../../README.md. [E0701]
   3 | image.Open("../../README.md")
     |      ^
   Run again with --allow read=../../README.md, or a folder that holds it.

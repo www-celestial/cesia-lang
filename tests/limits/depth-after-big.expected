@@ -1,4 +1,4 @@
 big 95
-depth-after-big.ce:22:1: Limit "depth" reached.
+depth-after-big.ce:22:1: Limit "depth" reached. [E0703]
 ... and 91 more
 exit 1

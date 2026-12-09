@@ -1,4 +1,4 @@
-overflow.ce:3:30: The integer result of 4611686018427387903 + 1 doesn't fit in 63 bits.
+overflow.ce:3:30: The integer result of 4611686018427387903 + 1 doesn't fit in 63 bits. [E0302]
   3 | io.Print(4611686018427387903 + 1)
     |                              ^
   Integers have 63 bits. To go further, use a float: 1.0 * x.

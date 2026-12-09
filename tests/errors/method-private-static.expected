@@ -1,4 +1,4 @@
-method-private-static.ce:4:15: The field or method "built" is private to the package that declares it.
+method-private-static.ce:4:15: The field or method "built" is private to the package that declares it. [E0205]
   4 | io.Print(f.Far.built())
     |               ^
   A field or a method is public when its first letter is a capital.

@@ -8,9 +8,10 @@ Ok: output ["total 30"], value {Kind: "text", Text: "34"}, error missing
 restarted: false
 Ok: output [], value missing, error {Line: missing, Text: "Stopped."}
 Ok: output [], value {Kind: "text", Text: "5"}, error missing
-Ok: output [], value missing, error {Line: 30, Text: "notebook.ce:30:1: Name \"n\" doesn't exist.
+Ok: output [], value missing, error {Line: 30, Text: "notebook.ce:30:1: Name \"n\" doesn't exist. [E0201]
   30 | n + 1
-     | ^"}
+     | ^
+  Check its spelling, or give it a value before this line."}
 ["xs", "df", "total"]
 graph: graph, 500 by 313, true items
 again: 300 wide

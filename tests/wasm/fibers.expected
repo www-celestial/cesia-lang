@@ -9,7 +9,7 @@ cancelled
 The fiber was cancelled here.
 Ok(1) closed
 closed
-fibers.ce:63:38: Can't add the number 1 and the text "a".
+fibers.ce:63:38: Can't add the number 1 and the text "a". [E0301]
   63 | bad = fiber.Wait(fiber.Spawn(() -> 1 + "a"))
      |                                      ^
   To put a value in a text, write "...$x" or value.Text(x).

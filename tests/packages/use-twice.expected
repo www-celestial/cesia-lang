@@ -1,4 +1,5 @@
-twice/b.ce:2:1: "scale" is also defined at twice/a.ce:2.
+twice/b.ce:2:1: "scale" is also defined at twice/a.ce:2. [E0208]
   2 | scale(x) = 2 * x
     | ^
+  Rename one of them, or take one out.
 exit 1

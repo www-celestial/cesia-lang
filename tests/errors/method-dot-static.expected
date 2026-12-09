@@ -1,4 +1,4 @@
-method-dot-static.ce:6:11: "AreaOf" is a static method of Rect.
+method-dot-static.ce:6:11: "AreaOf" is a static method of Rect. [E0504]
   6 | io.Print(r.AreaOf(2, 3))
     |           ^
   Write Rect.AreaOf(...).

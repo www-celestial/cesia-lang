@@ -1,5 +1,5 @@
-initialize: {"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":false}},"hoverProvider":true,"definitionProvider":true,"completionProvider":{"triggerCharacters":["."]}} cesia
-marks: [{"range":{"start":{"line":13,"character":9},"end":{"line":13,"character":9}},"severity":1,"source":"cesia","message":"Expected an expression, found the end of the file."}]
+initialize: {"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":false}},"hoverProvider":true,"definitionProvider":true,"completionProvider":{"triggerCharacters":["."]},"codeActionProvider":{"codeActionKinds":["quickfix"]}} cesia
+marks: [{"range":{"start":{"line":13,"character":9},"end":{"line":13,"character":9}},"severity":1,"source":"cesia","message":"Expected an expression, found the end of the file.\nLook just before the mark: an end, a ) or a , is often missing there.","code":"E0109","codeDescription":{"href":"https://www-celestial.github.io/cesia-lang/errors/E0109.html"}}]
 textDocument/definition: {"uri":"file://ROOT/src/app/app.ce","range":{"start":{"line":6,"character":5},"end":{"line":6,"character":5}}}
 marks: []
 textDocument/hover: "list.Map(f, xs)" {"start":{"line":11,"character":16},"end":{"line":11,"character":24}}
@@ -20,18 +20,20 @@ marks: []
 textDocument/definition: {"uri":"file://ROOT/src/geo/shapes.ce","range":{"start":{"line":6,"character":5},"end":{"line":6,"character":5}}}
 textDocument/hover: "```cesia\ngeo.Area(r)\n```\n\nThe area of a rectangle, not saved."
 marks: []
-marks: [{"range":{"start":{"line":11,"character":17},"end":{"line":11,"character":21}},"severity":1,"source":"cesia","message":"Name \"nope\" doesn't exist."}]
+marks: [{"range":{"start":{"line":11,"character":17},"end":{"line":11,"character":21}},"severity":1,"source":"cesia","message":"Name \"nope\" doesn't exist.\nCheck its spelling, or give it a value before this line.","code":"E0201","codeDescription":{"href":"https://www-celestial.github.io/cesia-lang/errors/E0201.html"}}]
 textDocument/hover: "label" {"start":{"line":11,"character":23},"end":{"line":11,"character":28}}
-marks: [{"range":{"start":{"line":13,"character":9},"end":{"line":13,"character":9}},"severity":1,"source":"cesia","message":"Expected an expression, found the end of the file."}]
+marks: [{"range":{"start":{"line":13,"character":9},"end":{"line":13,"character":9}},"severity":1,"source":"cesia","message":"Expected an expression, found the end of the file.\nLook just before the mark: an end, a ) or a , is often missing there.","code":"E0109","codeDescription":{"href":"https://www-celestial.github.io/cesia-lang/errors/E0109.html"}}]
 textDocument/definition: {"uri":"file://ROOT/src/app/app.ce","range":{"start":{"line":6,"character":5},"end":{"line":6,"character":5}}}
 marks: []
-marks: true [{"range":{"start":{"line":2,"character":12},"end":{"line":2,"character":13}},"severity":1,"source":"cesia","message":"Name \"y\" doesn't exist."}]
+marks: true [{"range":{"start":{"line":2,"character":12},"end":{"line":2,"character":13}},"severity":1,"source":"cesia","message":"Name \"y\" doesn't exist.\nCheck its spelling, or give it a value before this line.","code":"E0201","codeDescription":{"href":"https://www-celestial.github.io/cesia-lang/errors/E0201.html"}}]
 definition: true {"start":{"line":1,"character":0},"end":{"line":1,"character":0}}
 marks: []
 textDocument/definition: {"uri":"file://ROOT/src/geo/shapes.ce","range":{"start":{"line":4,"character":5},"end":{"line":4,"character":5}}}
 textDocument/definition: {"uri":"file://ROOT/src/geo/shapes.ce","range":{"start":{"line":2,"character":7},"end":{"line":2,"character":7}}}
 textDocument/hover: "geo.Area(r)" {"start":{"line":3,"character":9},"end":{"line":3,"character":13}}
 textDocument/hover: "geo.Rect { W, H }" {"start":{"line":3,"character":14},"end":{"line":3,"character":17}}
+marks: [{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":7}},"severity":2,"source":"cesia","message":"The package \"text\" is never read.\nTake out its use, or read a name of it.","code":"W0101","codeDescription":{"href":"https://www-celestial.github.io/cesia-lang/errors/W0101.html"}}]
+textDocument/codeAction: [{"title":"Take out the use","kind":"quickfix","diagnostics":[{"range":{"start":{"line":1,"character":4},"end":{"line":1,"character":7}},"severity":2,"source":"cesia","message":"The package \"text\" is never read.\nTake out its use, or read a name of it.","code":"W0101","codeDescription":{"href":"https://www-celestial.github.io/cesia-lang/errors/W0101.html"}}],"isPreferred":true,"edit":{"changes":{"file://ROOT/fixme.ce":[{"range":{"start":{"line":1,"character":0},"end":{"line":2,"character":0}},"newText":""}]}}}]
 nothing/known: {"code":-32601,"message":"cesia lsp has no method nothing/known."}
 the server exits with 0
 exit 0

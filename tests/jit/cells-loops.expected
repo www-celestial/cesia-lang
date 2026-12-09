@@ -3,9 +3,9 @@
 @{"Kind":"answer","Value":{"Kind":"array","Shape":[1,3],"Rows":[["1000000","1000000","0.5525854563071567"]]},"Seconds":0,"Mark":"TOKEN"}
 @{"Kind":"answer","Value":{"Kind":"array","Shape":[1,3],"Rows":[["2000000","1000000","0.6107013730443901"]]},"Seconds":0,"Mark":"TOKEN"}
 @{"Kind":"answer","Value":{"Kind":"array","Shape":[1,2],"Rows":[["2000000","1000000"]]},"Seconds":0,"Mark":"TOKEN"}
-@{"Kind":"answer","Error":{"Line":null,"Text":"<prompt>:4:16: Index 2 is outside this array of 1 elements.\n  4 |     n = n + [1][2]\n    |                ^"},"Seconds":0,"Mark":"TOKEN"}
+@{"Kind":"answer","Error":{"Line":null,"Text":"<prompt>:4:16: Index 2 is outside this array of 1 elements. [E0309]\n  4 |     n = n + [1][2]\n    |                ^\n  Indexes go from 1 to value.Len(xs): check the index first."},"Seconds":0,"Mark":"TOKEN"}
 @{"Kind":"answer","Value":{"Kind":"array","Shape":[1,3],"Rows":[["2500000","500000","2500000"]]},"Seconds":0,"Mark":"TOKEN"}
-@{"Kind":"answer","Error":{"Line":null,"Text":"<prompt>:3:9: The integer result of 4611686018427387903 + 1 doesn't fit in 63 bits.\n  3 |   n = n + 1\n    |         ^\n  Integers have 63 bits. To go further, use a float: 1.0 * x."},"Seconds":0,"Mark":"TOKEN"}
+@{"Kind":"answer","Error":{"Line":null,"Text":"<prompt>:3:9: The integer result of 4611686018427387903 + 1 doesn't fit in 63 bits. [E0302]\n  3 |   n = n + 1\n    |         ^\n  Integers have 63 bits. To go further, use a float: 1.0 * x."},"Seconds":0,"Mark":"TOKEN"}
 @{"Kind":"answer","Value":{"Kind":"array","Shape":[1,2],"Rows":[["4611686018427387903","904"]]},"Seconds":0,"Mark":"TOKEN"}
 @{"Kind":"answer","Value":null,"Seconds":0,"Mark":"TOKEN"}
 @{"Kind":"answer","Value":{"Kind":"array","Shape":[1,2],"Rows":[["3000000","3000000"]]},"Seconds":0,"Mark":"TOKEN"}

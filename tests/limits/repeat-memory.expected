@@ -1,4 +1,5 @@
-repeat-memory.ce:4:30: Limit "memory" reached.
+repeat-memory.ce:4:30: Limit "memory" reached. [E0703]
   4 | io.Print(text.ByteLength(text.Repeat(150000000, "a")))
     |                              ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

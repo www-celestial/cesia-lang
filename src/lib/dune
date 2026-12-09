@@ -24,7 +24,8 @@
   (glob_files ../tools/*.css)
   (glob_files ../tools/*.js)
   (glob_files ../tools/*.woff2)
-  (glob_files ../tools/*.txt))
+  (glob_files ../tools/*.txt)
+  (glob_files ../../docs/errors/*.md))
  (action
   (with-stdout-to
    %{targets}

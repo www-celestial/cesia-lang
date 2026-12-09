@@ -4,9 +4,10 @@ off:
 6000
 40000
 6000
-natives-deep.ce:20:1: Limit "depth" reached.
+natives-deep.ce:20:1: Limit "depth" reached. [E0703]
   20 | defn deep(n)
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in deep (natives-deep.ce:20)
   called from down (natives-deep.ce:17)
   called from Down.len (natives-deep.ce:11)
@@ -24,9 +25,10 @@ default:
 6000
 40000
 6000
-natives-deep.ce:20:1: Limit "depth" reached.
+natives-deep.ce:20:1: Limit "depth" reached. [E0703]
   20 | defn deep(n)
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in deep (natives-deep.ce:20)
   called from down (natives-deep.ce:17)
   called from Down.len (natives-deep.ce:11)
@@ -44,9 +46,10 @@ always:
 6000
 40000
 6000
-natives-deep.ce:20:1: Limit "depth" reached.
+natives-deep.ce:20:1: Limit "depth" reached. [E0703]
   20 | defn deep(n)
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in deep (natives-deep.ce:20)
   called from down (natives-deep.ce:17)
   called from Down.len (natives-deep.ce:11)

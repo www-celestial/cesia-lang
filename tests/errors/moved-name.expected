@@ -1,4 +1,4 @@
-moved-name.ce:2:1: Print is in std/io: write use std/io and io.Print.
+moved-name.ce:2:1: Print is in std/io: write use std/io and io.Print. [E0202]
   2 | Print(1)
     | ^
 exit 1

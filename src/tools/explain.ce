@@ -1,0 +1,55 @@
+(** cesia explain: the page of the code of an error or a check, as docs/errors/ holds it and the site shows it: the message,
+    a help, code that gives it, the fix, and why. cesia explain CODE, as E0201 or W0102, or a check by its name, as
+    unused-variable, or the whole message between quotes; with nothing, every code and its title. Run by the binary, with
+    the read permission only: the pages are in the binary. *)
+use std/cesia
+use std/io
+use std/list
+use std/result
+use std/sys
+use std/text
+use std/value
+
+defn shown(page)
+  (** A page for the terminal: its blocks of code indented, without their fences, and the rest as written. *)
+  out = []
+  inside = false
+  for l in text.Split("\n", page)
+    if text.StartsWith("```", l)
+      inside = not inside
+    else
+      out = list.Append(if inside and l != "" "    $l" else l end, out)
+    end
+  end
+  text.Join("\n", out)
+end
+
+defn run(args)
+  (** The page that the arguments ask for, or the list of the codes; an Err says what isn't known. *)
+  codes = cesia.Codes()
+  if value.Len(args) == 0
+    for c in codes
+      io.Print("$(c.Code)  $(c.Title)$(if c.Name == "" "" else "  ($(c.Name))" end)")
+    end
+    return result.Ok(missing)
+  end
+  asked = text.Join(" ", args)
+  if text.StartsWith("-", asked)
+    return result.Err("explain: unknown option $asked; cesia explain [code]")
+  end
+  code = if text.Contains(" ", asked) cesia.Code(asked) else asked end
+  page = if value.IsMissing(code) missing else cesia.Explain(code) end
+  if value.IsMissing(page)
+    names = list.Concat([c.Code for c in codes], [c.Name for c in codes if c.Name != ""])
+    near = cesia.Near(if text.Contains(" ", asked) asked else text.Upper(asked) end, names)
+    near = if value.IsMissing(near) cesia.Near(asked, names) else near end
+    return result.Err("explain: no code or check $asked$(if value.IsMissing(near) "" else "; did you mean $near?" end) cesia explain lists them all.")
+  end
+  io.Print(shown(page))
+  result.Ok(missing)
+end
+
+defn Main()
+  (** Shows the page of Args; an error that stops it is a text, which the binary shows. *)
+  run(sys.Args)
+end

@@ -1,4 +1,5 @@
-bang-space.ce:3:18: ! must follow its value, with no space.
+bang-space.ce:3:18: ! must follow its value, with no space. [E0117]
   3 | x = result.Ok(1) !
     |                  ^
+  Write x? or x!, against its value.
 exit 1

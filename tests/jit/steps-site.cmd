@@ -5,6 +5,6 @@
 for mode in off always hot; do
   echo "$mode:"
   for n in 60001 113000 250000 400000 400002; do
-    CESIA_JIT=$mode cesia run $no_spec --limit steps=$n steps-site.ce 2>&1 | awk 'NR <= 4 { print } END { print }'
+    CESIA_JIT=$mode cesia run $no_spec --limit steps=$n steps-site.ce 2>&1 | awk 'NR <= 5 { print } END { print }'
   done
 done

@@ -8,32 +8,33 @@ off:
 400000.0
 699999.0
 [nan, 6]
-calls-none.ce:77:19: Can't add the number 49997.25 and the text "a".
+calls-none.ce:77:19: Can't add the number 49997.25 and the text "a". [E0301]
   77 |     total = total + f()
      |                   ^
   To put a value in a text, write "...$x" or value.Text(x).
   in late (calls-none.ce:77)
   called from <anonymous> (calls-none.ce:81)
 Err("Can't add the number 49997.25 and the text \"a\".")
-calls-none.ce:89:19: The integer result of 599967 + 4611686018427387903 doesn't fit in 63 bits.
+calls-none.ce:89:19: The integer result of 599967 + 4611686018427387903 doesn't fit in 63 bits. [E0302]
   89 |     total = total + f()
      |                   ^
   Integers have 63 bits. To go further, use a float: 1.0 * x.
   in overflow (calls-none.ce:89)
   called from <anonymous> (calls-none.ce:93)
 Err("The integer result of 599967 + 4611686018427387903 doesn't fit in 63 bits.")
-calls-none.ce:97:39: <anonymous> needs the argument "a".
+calls-none.ce:97:39: <anonymous> needs the argument "a". [E0403]
   97 | io.Print(fiber.Wait(fiber.Spawn(() -> one())) then result.MapErr(it.Message))
      |                                       ^
   in <anonymous> (calls-none.ce:97)
 Err("<anonymous> needs the argument \"a\".")
 3.0
-calls-none.ce:101:39: Len takes 1 arguments, not 0.
+calls-none.ce:101:39: Len takes 1 arguments, not 0. [E0402]
   101 | io.Print(fiber.Wait(fiber.Spawn(() -> n())) then result.MapErr(it.Message))
       |                                       ^
+  Give as many arguments as the function's parameters: cesia doc NAME shows them.
   in <anonymous> (calls-none.ce:101)
 Err("Len takes 1 arguments, not 0.")
-calls-none.ce:103:39: Can't call the number 3: it is not a function.
+calls-none.ce:103:39: Can't call the number 3: it is not a function. [E0401]
   103 | io.Print(fiber.Wait(fiber.Spawn(() -> notf())) then result.MapErr(it.Message))
       |                                       ^
   in <anonymous> (calls-none.ce:103)
@@ -48,32 +49,33 @@ always:
 400000.0
 699999.0
 [nan, 6]
-calls-none.ce:77:19: Can't add the number 49997.25 and the text "a".
+calls-none.ce:77:19: Can't add the number 49997.25 and the text "a". [E0301]
   77 |     total = total + f()
      |                   ^
   To put a value in a text, write "...$x" or value.Text(x).
   in late (calls-none.ce:77)
   called from <anonymous> (calls-none.ce:81)
 Err("Can't add the number 49997.25 and the text \"a\".")
-calls-none.ce:89:19: The integer result of 599967 + 4611686018427387903 doesn't fit in 63 bits.
+calls-none.ce:89:19: The integer result of 599967 + 4611686018427387903 doesn't fit in 63 bits. [E0302]
   89 |     total = total + f()
      |                   ^
   Integers have 63 bits. To go further, use a float: 1.0 * x.
   in overflow (calls-none.ce:89)
   called from <anonymous> (calls-none.ce:93)
 Err("The integer result of 599967 + 4611686018427387903 doesn't fit in 63 bits.")
-calls-none.ce:97:39: <anonymous> needs the argument "a".
+calls-none.ce:97:39: <anonymous> needs the argument "a". [E0403]
   97 | io.Print(fiber.Wait(fiber.Spawn(() -> one())) then result.MapErr(it.Message))
      |                                       ^
   in <anonymous> (calls-none.ce:97)
 Err("<anonymous> needs the argument \"a\".")
 3.0
-calls-none.ce:101:39: Len takes 1 arguments, not 0.
+calls-none.ce:101:39: Len takes 1 arguments, not 0. [E0402]
   101 | io.Print(fiber.Wait(fiber.Spawn(() -> n())) then result.MapErr(it.Message))
       |                                       ^
+  Give as many arguments as the function's parameters: cesia doc NAME shows them.
   in <anonymous> (calls-none.ce:101)
 Err("Len takes 1 arguments, not 0.")
-calls-none.ce:103:39: Can't call the number 3: it is not a function.
+calls-none.ce:103:39: Can't call the number 3: it is not a function. [E0401]
   103 | io.Print(fiber.Wait(fiber.Spawn(() -> notf())) then result.MapErr(it.Message))
       |                                       ^
   in <anonymous> (calls-none.ce:103)
@@ -88,32 +90,33 @@ hot:
 400000.0
 699999.0
 [nan, 6]
-calls-none.ce:77:19: Can't add the number 49997.25 and the text "a".
+calls-none.ce:77:19: Can't add the number 49997.25 and the text "a". [E0301]
   77 |     total = total + f()
      |                   ^
   To put a value in a text, write "...$x" or value.Text(x).
   in late (calls-none.ce:77)
   called from <anonymous> (calls-none.ce:81)
 Err("Can't add the number 49997.25 and the text \"a\".")
-calls-none.ce:89:19: The integer result of 599967 + 4611686018427387903 doesn't fit in 63 bits.
+calls-none.ce:89:19: The integer result of 599967 + 4611686018427387903 doesn't fit in 63 bits. [E0302]
   89 |     total = total + f()
      |                   ^
   Integers have 63 bits. To go further, use a float: 1.0 * x.
   in overflow (calls-none.ce:89)
   called from <anonymous> (calls-none.ce:93)
 Err("The integer result of 599967 + 4611686018427387903 doesn't fit in 63 bits.")
-calls-none.ce:97:39: <anonymous> needs the argument "a".
+calls-none.ce:97:39: <anonymous> needs the argument "a". [E0403]
   97 | io.Print(fiber.Wait(fiber.Spawn(() -> one())) then result.MapErr(it.Message))
      |                                       ^
   in <anonymous> (calls-none.ce:97)
 Err("<anonymous> needs the argument \"a\".")
 3.0
-calls-none.ce:101:39: Len takes 1 arguments, not 0.
+calls-none.ce:101:39: Len takes 1 arguments, not 0. [E0402]
   101 | io.Print(fiber.Wait(fiber.Spawn(() -> n())) then result.MapErr(it.Message))
       |                                       ^
+  Give as many arguments as the function's parameters: cesia doc NAME shows them.
   in <anonymous> (calls-none.ce:101)
 Err("Len takes 1 arguments, not 0.")
-calls-none.ce:103:39: Can't call the number 3: it is not a function.
+calls-none.ce:103:39: Can't call the number 3: it is not a function. [E0401]
   103 | io.Print(fiber.Wait(fiber.Spawn(() -> notf())) then result.MapErr(it.Message))
       |                                       ^
   in <anonymous> (calls-none.ce:103)

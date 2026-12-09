@@ -1,4 +1,5 @@
-start-panic-name.ce:3:4: Start needs an array, not the number 5.
+start-panic-name.ce:3:4: Start needs an array, not the number 5. [E0406]
   3 | sys.Start("true", 5)
     |    ^
+  Convert the argument first: text.Number(s), value.Text(x), math.Round(x).
 exit 1

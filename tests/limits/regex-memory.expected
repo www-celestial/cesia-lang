@@ -1,4 +1,5 @@
-regex-memory.ce:4:31: Limit "memory" reached.
+regex-memory.ce:4:31: Limit "memory" reached. [E0703]
   4 | io.Print(text.ByteLength(regex.Replace("", text.Repeat(500, "x"), text.Repeat(35000, "a"))))
     |                               ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

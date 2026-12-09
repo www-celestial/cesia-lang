@@ -1,9 +1,12 @@
 (** cesia check: says what is wrong in the code of a project without running any of it: syntax, names, the arguments of known
-    functions, types that can't fit, and results left unhandled. cesia check [--json] [--stdin FILE] [path...]: a path is a
-    file, or a folder and its subfolders; with none, the source folders of the cesia.toml here. --stdin FILE takes the text of
-    FILE from the input, as an editor sends a buffer not yet saved. --json writes one object per line and nothing else.
-    A summary goes to the standard error. The exit code is 1 when there is an error; warnings alone give 0. Run by the binary,
-    with the read permission only. *)
+    functions, types that can't fit, results left unhandled, and the checks of docs/errors/ (unused names, code that never
+    runs, conditions always true...), each with its code. cesia check [--json] [--fix] [--stdin FILE] [path...]: a path is
+    a file, or a folder and its subfolders; with none, the source folders of the cesia.toml here, and that cesia.toml. --stdin
+    FILE takes the text of FILE from the input, as an editor sends a buffer not yet saved. --json writes one object per line
+    and nothing else: file, line, column, end, severity, message, hint, code and fixes. --fix makes the safe fixes in the
+    files, then shows what is left. A summary goes to the standard error. The exit code is 1 when there is an error; warnings
+    alone give 0. [check] of cesia.toml sets the level of each check: error, warning or off. Run by the binary, with the read
+    permission only, and write with --fix. *)
 use std/cesia
 use std/io
 use std/json
@@ -60,12 +63,13 @@ defn folders()
 end
 
 defn shown(m)
-  (** A mark as cesia run shows an error: its place, its line, a ^ under its span, and its hint. *)
+  (** A mark as cesia run shows an error: its place and its code, its line, a ^ under its span, and its hint. *)
   number = text.Str(m.Line)
   pad = text.Join("", [if c == "\t" "\t" else " " end for c in text.Chars(text.Slice(1, m.Column - 1, m.Source))])
   marks = text.Repeat(list.Max([1, m.End - m.Column]), "^")
+  code = if m.Code == "" "" else " [$(m.Code)]" end
   lines = [
-    "$(m.File):$(m.Line):$(m.Column): $(if m.Severity == "warning" "warning: " else "" end)$(m.Message)",
+    "$(m.File):$(m.Line):$(m.Column): $(if m.Severity == "warning" "warning: " else "" end)$(m.Message)$code",
     "  $number | $(m.Source)",
     "  $(text.Repeat(value.Len(number), " ")) | $pad$marks"]
   text.Join("\n", if value.IsMissing(m.Hint) lines else list.Append("  $(m.Hint)", lines) end)
@@ -73,9 +77,56 @@ end
 
 plural(n, word) = if n == 1 "1 $word" else "$n $(word)s" end   (** 1 error, 2 errors. *)
 
+from(k, s) = if k > value.Len(s) "" else text.Slice(k, value.Len(s), s) end   (** The characters of a text from the k-th. *)
+
+upto(k, s) = if k < 1 "" else text.Slice(1, list.Min([k, value.Len(s)]), s) end   (** The first k characters of a text. *)
+
+defn edited(src, edits)
+  (** A text with edits made, each from a line and column to another, columns of characters from 1, the end excluded:
+      the last first, so that those before keep their places. *)
+  lines = text.Split("\n", src)
+  for e in list.SortBy(e -> -(e.Line * 1000000 + e.Column), edits)
+    stop = list.Min([e.EndLine, value.Len(lines)])
+    tail = if e.EndLine > value.Len(lines) "" else from(e.EndColumn, lines[stop]) end
+    made = text.Split("\n", text.Str(upto(e.Column - 1, lines[e.Line]), e.Text, tail))
+    if e.EndLine > value.Len(lines) and value.Len(made) > 1 and made[value.Len(made)] == ""
+      made = list.Take(value.Len(made) - 1, made)
+    end
+    lines = list.Concat(list.Concat(list.Take(e.Line - 1, lines), made), list.Skip(stop, lines))
+  end
+  text.Join("\n", lines)
+end
+
+defn fixed(marks)
+  (** Applies the safe fixes of marks to their files: a fix whose edits meet those of another one already taken waits for
+      the next run. Gives the number of fixes made. *)
+  done = 0
+  for file in list.Unique([m.File for m in marks])
+    taken = []
+    for m in marks
+      if m.File == file
+        for f in m.Fixes
+          free = list.All([list.All([e.EndLine < t.Line or t.EndLine < e.Line or (e.EndLine == t.Line and e.EndColumn <= t.Column) or (t.EndLine == e.Line and t.EndColumn <= e.Column) for t in taken]) for e in f.Edits])
+          if f.Safe and free
+            taken = list.Concat(taken, f.Edits)
+            done += 1
+          end
+        end
+      end
+    end
+    if value.Len(taken) > 0
+      sys.Write(file, edited(sys.Read(file)?, taken))?
+    end
+  end
+  result.Ok(done)
+end
+
+options = ["--json", "--fix", "--stdin"]
+
 defn run(args)
   (** Checks what the arguments name, prints what it finds, and gives the exit code. *)
   asJson = false
+  fix = false
   stdin = missing
   paths = []
   i = 1
@@ -83,15 +134,21 @@ defn run(args)
     a = args[i]
     if a == "--json"
       asJson = true
+    else if a == "--fix"
+      fix = true
     else if a == "--stdin" and i < value.Len(args)
       i += 1
       stdin = args[i]
     else if text.StartsWith("--", a)
-      return result.Err("check: unknown option $a; cesia check [--json] [--stdin FILE] [path...]")
+      near = cesia.Near(a, options)
+      return result.Err("check: unknown option $a$(if value.IsMissing(near) "" else "; did you mean $near?" end) cesia check [--json] [--fix] [--stdin FILE] [path...]")
     else
       paths = list.Append(a, paths)
     end
     i += 1
+  end
+  if fix and not value.IsMissing(stdin)
+    return result.Err("check: --fix writes the files it fixes, and --stdin reads a text that no file holds yet.")
   end
   given = {}
   if not value.IsMissing(stdin)
@@ -108,17 +165,35 @@ defn run(args)
     end
   end
   marks = cesia.Check(files, given)
+  if fix
+    (* A fix can open the way to another, as a use added lets the checks of the file run: a few rounds take them all. *)
+    made = 0
+    for _ in 1..5
+      n = fixed(marks)?
+      if n == 0
+        break
+      end
+      made += n
+      marks = cesia.Check(files, given)
+    end
+    if made > 0
+      io.PrintError("check: $(if made == 1 "1 fix" else "$made fixes" end) made.")
+    end
+  end
   errors = value.Len(list.Filter(m -> m.Severity == "error", marks))
   for m in marks
     io.Print(if asJson
       json.Text({"file": m.File, "line": m.Line, "column": m.Column, "end": m.End, "severity": m.Severity,
-                 "message": m.Message, "hint": m.Hint})
+                 "message": m.Message, "hint": m.Hint, "code": if m.Code == "" missing else m.Code end,
+                 "fixes": [{"title": f.Title, "safe": f.Safe, "edits": [{"line": e.Line, "column": e.Column, "endLine": e.EndLine, "endColumn": e.EndColumn, "text": e.Text} for e in f.Edits]} for f in m.Fixes]})
     else
       shown(m)
     end)
   end
   if value.Len(marks) > 0 and not asJson
-    io.PrintError("check: $(plural(errors, "error")), $(plural(value.Len(marks) - errors, "warning")), in $(plural(value.Len(files), "file")).")
+    coded = [m.Code for m in marks if m.Code != ""]
+    more = if value.Len(coded) == 0 "" else " cesia explain $(coded[1]) tells more." end
+    io.PrintError("check: $(plural(errors, "error")), $(plural(value.Len(marks) - errors, "warning")), in $(plural(value.Len(files), "file")).$more")
   end
   result.Ok(if errors > 0 1 else 0 end)
 end

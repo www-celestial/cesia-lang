@@ -1,4 +1,5 @@
-dict-absent.ce:4:11: This dictionary has no key: the text "z".
+dict-absent.ce:4:11: This dictionary has no key: the text "z". [E0318]
   4 | io.Print(d["z"])
     |           ^
+  Check it first with dict.Has(k, d), or read it with dict.GetOr(k, default, d).
 exit 1

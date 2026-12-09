@@ -1,4 +1,4 @@
-note-target.ce:4:2: Command doesn't go on a struct.
+note-target.ce:4:2: Command doesn't go on a struct. [E0128]
   4 | @Command("x")
     |  ^
   Its declaration says where it goes: annotation Command on [...].

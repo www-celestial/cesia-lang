@@ -1,32 +1,42 @@
-types.ce:16:15: Count: the result must be an Int, found a Text.
+types.ce:16:15: Count: the result must be an Int, found a Text. [E0510]
   16 |   if xs == [] "none" else 1 end
      |               ^^^^^^
-types.ce:21:15: Size: the result must be an Int, found an Ok.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+types.ce:21:15: Size: the result must be an Int, found an Ok. [E0510]
   21 | Size(x) Int = result.Ok(x)
      |               ^^^^^^^^^
-types.ce:23:15: Half: x must be a Float, found a Text.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+types.ce:23:15: Half: x must be a Float, found a Text. [E0510]
   23 | io.Print(Half("two"))
      |               ^^^^^
-types.ce:25:16: Point: X must be an Int, found a Text.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+types.ce:25:16: Point: X must be an Int, found a Text. [E0510]
   25 | io.Print(Point("a", 2))
      |                ^^^
-types.ce:26:15: Name: p must be a Point, found a Rect.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+types.ce:26:15: Name: p must be a Point, found a Rect. [E0510]
   26 | io.Print(Name(Rect(1.0, 2.0)))
      |               ^^^^
-types.ce:27:15: Name: p must be a Point, found missing.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+types.ce:27:15: Name: p must be a Point, found missing. [E0510]
   27 | io.Print(Name(missing))
      |               ^^^^^^^
-types.ce:28:15: Half: x must be a Float, found a Text.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+types.ce:28:15: Half: x must be a Float, found a Text. [E0510]
   28 | io.Print(Half(Name(Point(1, 2))))
      |               ^^^^
-types.ce:34:15: Name: p must be a Point, found an Int.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+types.ce:34:15: Name: p must be a Point, found an Int. [E0510]
   34 | io.Print(Name(Measure(2)!))
      |               ^^^^^^^
-types.ce:35:15: Half: x must be a Float, found a Point.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+types.ce:35:15: Half: x must be a Float, found a Point. [E0510]
   35 | io.Print(Half(Origin()!))
      |               ^^^^^^
-types.ce:36:33: Name: p must be a Point, found an Int.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+types.ce:36:33: Name: p must be a Point, found an Int. [E0510]
   36 | Twice(x) Text! = result.Ok(Name(Measure(x)?))
      |                                 ^^^^^^^
-check: 10 errors, 0 warnings, in 1 file.
+  Give a value of the type the parameter, the field or the result says, or change that type.
+check: 10 errors, 0 warnings, in 1 file. cesia explain E0510 tells more.
 exit 1

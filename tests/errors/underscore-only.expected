@@ -1,4 +1,5 @@
-underscore-only.ce:1:1: A name can't hold a _: "__".
+underscore-only.ce:1:1: A name can't hold a _: "__". [E0116]
   1 | __ = 1
     | ^
+  Join the words with capitals: totalCount.
 exit 1

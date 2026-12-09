@@ -1,4 +1,5 @@
-hides-loop.ce:5:5: list is a package this file uses: choose another name here.
+hides-loop.ce:5:5: list is a package this file uses: choose another name here. [E0203]
   5 | for list in [1, 2]
     |     ^
+  Rename the variable: the package keeps its name.
 exit 1

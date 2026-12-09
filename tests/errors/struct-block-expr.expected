@@ -1,4 +1,4 @@
-struct-block-expr.ce:6:3: Only fields can be written inside a struct.
+struct-block-expr.ce:6:3: Only fields can be written inside a struct. [E0120]
   6 |   io.Print(Mass)
     |   ^
   One per line: a name, its type if it has one, and = with a default. The struct ends with end.

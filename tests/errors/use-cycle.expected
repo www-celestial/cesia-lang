@@ -1,4 +1,5 @@
-cycle/b/b.ce:1:5: This use creates a cycle between modules.
+cycle/b/b.ce:1:5: This use creates a cycle between modules. [E0212]
   1 | use tests/errors/cycle/a
     |     ^
+  Move what both modules need into a third one that each uses.
 exit 1

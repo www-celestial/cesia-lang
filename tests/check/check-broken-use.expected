@@ -1,5 +1,6 @@
-broken-use.ce:2:5: Module "src/nowhere" doesn't exist.
+broken-use.ce:2:5: Module "src/nowhere" doesn't exist. [E0216]
   2 | use src/nowhere
     |     ^^^
-check: 1 error, 0 warnings, in 1 file.
+  Check the path of the use: std/NAME, or a folder from the root of the project.
+check: 1 error, 0 warnings, in 1 file. cesia explain E0216 tells more.
 exit 1

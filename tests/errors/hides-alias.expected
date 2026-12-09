@@ -1,4 +1,5 @@
-hides-alias.ce:5:12: t is a package this file uses: choose another name here.
+hides-alias.ce:5:12: t is a package this file uses: choose another name here. [E0203]
   5 | defn Shout(t)
     |            ^
+  Rename the variable: the package keeps its name.
 exit 1

@@ -1,4 +1,5 @@
-text-slice-outside.ce:5:14: Index 10 is outside this text of 6 characters.
+text-slice-outside.ce:5:14: Index 10 is outside this text of 6 characters. [E0309]
   5 | io.Print(text.Slice(5, 10, "héllo𝄞"))
     |              ^
+  Indexes go from 1 to value.Len(xs): check the index first.
 exit 1

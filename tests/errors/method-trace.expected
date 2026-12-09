@@ -1,4 +1,4 @@
-method-trace.ce:2:26: Can't add the number 1 and the text "a".
+method-trace.ce:2:26: Can't add the number 1 and the text "a". [E0301]
   2 | (r Rect) Bad() = r.Width + "a"
     |                          ^
   To put a value in a text, write "...$x" or value.Text(x).

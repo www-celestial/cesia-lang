@@ -1,4 +1,5 @@
-use-private.ce:2:2: Module "r" has no name "cache".
+use-private.ce:2:2: Module "r" has no name "cache". [E0204]
   2 | r.cache()
     |  ^
+  Check the spelling: cesia doc PACKAGE lists its names.
 exit 1

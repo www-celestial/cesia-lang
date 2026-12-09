@@ -1,4 +1,5 @@
-shape-matmul.ce:4:16: Matmul can't multiply 1 by 2 with 1 by 2: the columns of the first must equal the rows of the second.
+shape-matmul.ce:4:16: Matmul can't multiply 1 by 2 with 1 by 2: the columns of the first must equal the rows of the second. [E0316]
   4 | io.Print(matrix.Matmul([1, 2], [1, 2]))
     |                ^
+  Check the sizes with matrix.Size(xs) before the operation.
 exit 1

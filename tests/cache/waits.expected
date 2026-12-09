@@ -49,24 +49,28 @@ main: ends
 exit 0
 == a use of a waiting package gone: the start stops, as without a cache
 exit 1
-  src/quiet/quiet.ce:1:5: Module "src/loud" doesn't exist.
+  src/quiet/quiet.ce:1:5: Module "src/loud" doesn't exist. [E0216]
     1 | use src/loud
       |     ^
+    Check the path of the use: std/NAME, or a folder from the root of the project.
 exit 1
-  src/quiet/quiet.ce:1:5: Module "src/loud" doesn't exist.
+  src/quiet/quiet.ce:1:5: Module "src/loud" doesn't exist. [E0216]
     1 | use src/loud
       |     ^
+    Check the path of the use: std/NAME, or a folder from the root of the project.
 == a name it reads gone: the start stops, as without a cache
 loud: its top level runs at the start
 exit 1
-  src/quiet/quiet.ce:24:16: Module "loud" has no name "Value".
+  src/quiet/quiet.ce:24:16: Module "loud" has no name "Value". [E0204]
     24 |   Gutter + loud.Value() + Width + Twice(Same[2]) + value.Len(Codes)
        |                ^
+    Check the spelling: cesia doc PACKAGE lists its names.
 loud: its top level runs at the start
 exit 1
-  src/quiet/quiet.ce:24:16: Module "loud" has no name "Value".
+  src/quiet/quiet.ce:24:16: Module "loud" has no name "Value". [E0204]
     24 |   Gutter + loud.Value() + Width + Twice(Same[2]) + value.Len(Codes)
        |                ^
+    Check the spelling: cesia doc PACKAGE lists its names.
 == back: the start as before
 loud: its top level runs at the start
 main: starts

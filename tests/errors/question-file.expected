@@ -1,4 +1,4 @@
-question-file.ce:3:17: ? can only be used inside a function, which it leaves with the Err.
+question-file.ce:3:17: ? can only be used inside a function, which it leaves with the Err. [E0603]
   3 | x = result.Ok(1)?
     |                 ^
   At the top of a file, write ! in place of ? where an Err would be a bug, or match on the result.

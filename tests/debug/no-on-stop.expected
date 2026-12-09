@@ -1,4 +1,4 @@
-dbg-empty.ce:1:1: The debugger has no function OnStop(stop).
+dbg-empty.ce:1:1: The debugger has no function OnStop(stop). [E1101]
   1 | y = 2
     | ^
 exit 1

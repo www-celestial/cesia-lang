@@ -5,37 +5,42 @@
 0.46795300422287345
 100107.42787852557 0.3280767391525029 0.6002723664816215 [1, 200000] true true
 0.3271790831458121 2
-t-num-uniform.ce:23:29: Uniform needs a size, not the number -1.
+t-num-uniform.ce:23:29: Uniform needs a size, not the number -1. [E0316]
   23 |   io.Print(message(() -> num.Uniform(n)))
      |                             ^
+  Check the sizes with matrix.Size(xs) before the operation.
   in Uniform (std/num.ce:N)
   called from <anonymous> (t-num-uniform.ce:23)
   called from message (t-num-uniform.ce:12)
 Err("Uniform needs a size, not the number -1.")
-t-num-uniform.ce:23:29: Uniform needs a size, not the number 2.5.
+t-num-uniform.ce:23:29: Uniform needs a size, not the number 2.5. [E0316]
   23 |   io.Print(message(() -> num.Uniform(n)))
      |                             ^
+  Check the sizes with matrix.Size(xs) before the operation.
   in Uniform (std/num.ce:N)
   called from <anonymous> (t-num-uniform.ce:23)
   called from message (t-num-uniform.ce:12)
 Err("Uniform needs a size, not the number 2.5.")
-t-num-uniform.ce:23:29: Uniform needs a size, not the text "x".
+t-num-uniform.ce:23:29: Uniform needs a size, not the text "x". [E0316]
   23 |   io.Print(message(() -> num.Uniform(n)))
      |                             ^
+  Check the sizes with matrix.Size(xs) before the operation.
   in Uniform (std/num.ce:N)
   called from <anonymous> (t-num-uniform.ce:23)
   called from message (t-num-uniform.ce:12)
 Err("Uniform needs a size, not the text \"x\".")
-t-num-uniform.ce:23:29: Uniform needs a size, not an array.
+t-num-uniform.ce:23:29: Uniform needs a size, not an array. [E0316]
   23 |   io.Print(message(() -> num.Uniform(n)))
      |                             ^
+  Check the sizes with matrix.Size(xs) before the operation.
   in Uniform (std/num.ce:N)
   called from <anonymous> (t-num-uniform.ce:23)
   called from message (t-num-uniform.ce:12)
 Err("Uniform needs a size, not an array.")
-t-num-uniform.ce:23:29: Uniform needs a size, not the number 1e300.
+t-num-uniform.ce:23:29: Uniform needs a size, not the number 1e300. [E0316]
   23 |   io.Print(message(() -> num.Uniform(n)))
      |                             ^
+  Check the sizes with matrix.Size(xs) before the operation.
   in Uniform (std/num.ce:N)
   called from <anonymous> (t-num-uniform.ce:23)
   called from message (t-num-uniform.ce:12)

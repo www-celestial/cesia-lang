@@ -1,4 +1,5 @@
-method-call-assigned.ce:2:10: Only a variable can be assigned here.
+method-call-assigned.ce:2:10: Only a variable can be assigned here. [E0113]
   2 |   x.g(1) = 2
     |          ^
+  Assign to a name, a field x.F, an element xs[i] or a key d[k].
 exit 1

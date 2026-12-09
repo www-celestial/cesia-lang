@@ -1,4 +1,5 @@
-interface-wrong.ce:16:10: Describe: s must be a Shape, found a Rect, which has no Perimeter().
+interface-wrong.ce:16:10: Describe: s must be a Shape, found a Rect, which has no Perimeter(). [E0510]
   16 | io.Print(Describe(Rect(1, 2)))
      |          ^
+  Give a value of the type the parameter, the field or the result says, or change that type.
 exit 1

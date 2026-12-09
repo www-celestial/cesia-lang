@@ -1,4 +1,5 @@
-method-twice.ce:3:1: The function "Rect.Area" is defined twice.
+method-twice.ce:3:1: The function "Rect.Area" is defined twice. [E0208]
   3 | (r Rect) Area() = 2
     | ^
+  Rename one of them, or take one out.
 exit 1

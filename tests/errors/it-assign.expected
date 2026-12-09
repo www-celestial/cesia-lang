@@ -1,4 +1,5 @@
-it-assign.ce:1:1: "it" is a reserved name and can't be assigned.
+it-assign.ce:1:1: "it" is a reserved name and can't be assigned. [E0125]
   1 | it = 1
     | ^
+  Choose another name: it stands for the argument of a short lambda.
 exit 1

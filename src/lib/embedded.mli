@@ -21,3 +21,7 @@ val tool : string -> string option
 
 (** [asset name]: a tool's other file, by name with extension: [site.css] and [site.js], the look of [cesia doc --site]. *)
 val asset : string -> string option
+
+(** The pages of docs/errors/, one for each code of an error or a check: their codes, and [page code], its text. *)
+val page_names : string list
+val page : string -> string option

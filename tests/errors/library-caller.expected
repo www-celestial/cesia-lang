@@ -1,6 +1,7 @@
-library-caller.ce:5:9: result.Unwrap needs an Ok, not an Err: no
+library-caller.ce:5:9: result.Unwrap needs an Ok, not an Err: no [E0605]
   5 |   result.Unwrap(r)
     |         ^
+  Handle the Err: add ? in a function, or match on the result.
   in Unwrap (std/result.ce:N)
   called from first (library-caller.ce:5)
 exit 1

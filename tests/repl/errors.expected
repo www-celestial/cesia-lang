@@ -1,25 +1,30 @@
 start
-errors.ce:3:5: Index 5 is outside this array of 2 elements.
+errors.ce:3:5: Index 5 is outside this array of 2 elements. [E0309]
   3 |   xs[n]
     |     ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in Bad (errors.ce:3)
 1
-errors.ce:3:5: Index 9 is outside this array of 2 elements.
+errors.ce:3:5: Index 9 is outside this array of 2 elements. [E0309]
   3 |   xs[n]
     |     ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in Bad (errors.ce:3)
-<prompt>:1:1: Name "result" doesn't exist.
+<prompt>:1:1: Name "result" doesn't exist. [E0201]
   1 | result.Unwrap(result.Err("bad"))
     | ^
   result is a package of std/: write use std/result first.
-<prompt>:1:7: result.Unwrap needs an Ok, not an Err: bad
+<prompt>:1:7: result.Unwrap needs an Ok, not an Err: bad [E0605]
   1 | result.Unwrap(result.Err("bad"))
     |       ^
-<prompt>:2:6: Index 3 is outside this array of 1 elements.
+  Handle the Err: add ? in a function, or match on the result.
+<prompt>:2:6: Index 3 is outside this array of 1 elements. [E0309]
   2 |   [1][3]
     |      ^
-<prompt>:1:1: Name "nope" doesn't exist.
+  Indexes go from 1 to value.Len(xs): check the index first.
+<prompt>:1:1: Name "nope" doesn't exist. [E0201]
   1 | nope
     | ^
+  Check its spelling, or give it a value before this line.
 4
 exit 1

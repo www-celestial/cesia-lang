@@ -1,5 +1,6 @@
-note-argument.ce:5:2: Command has no argument named "Hlep".
+note-argument.ce:5:2: Command has no argument named "Hlep". [E0404]
   5 | @Command("x", Hlep = "typo")
     |  ^
+  Did you mean Help?
   in @ (note-argument.ce:5)
 exit 1

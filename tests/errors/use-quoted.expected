@@ -1,4 +1,4 @@
-use-quoted.ce:1:5: A use takes no quotes: it names a package of the project.
+use-quoted.ce:1:5: A use takes no quotes: it names a package of the project. [E0124]
   1 | use "./mods/x" as y
     |     ^
   Write use mods/x.

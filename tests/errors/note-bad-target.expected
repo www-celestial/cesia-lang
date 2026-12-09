@@ -1,4 +1,5 @@
-note-bad-target.ce:2:20: An annotation goes on defn, value, struct, field or param.
+note-bad-target.ce:2:20: An annotation goes on defn, value, struct, field or param. [E0128]
   2 | annotation Bad on [method]
     |                    ^
+  Put the annotation on the line above a definition at the top of the file.
 exit 1

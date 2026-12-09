@@ -14,7 +14,7 @@
 0.0 1.0 1.0 0.5 0.0
 1.0 1.0 1.0 1.0 1.0
 1.0 2.0 2.0 1.5 1.0
-rounding.ce:9:59: The integer result of -(-4611686018427387904) doesn't fit in 63 bits.
+rounding.ce:9:59: The integer result of -(-4611686018427387904) doesn't fit in 63 bits. [E0302]
   9 | all(x) = [math.Floor(x), math.Ceil(x), math.Round(x), math.Abs(x)]
     |                                                           ^
   Integers have 63 bits. To go further, use a float: 1.0 * x.

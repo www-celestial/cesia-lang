@@ -1,4 +1,5 @@
-negative.ce:3:7: Zeros needs a size, not the number -1.
+negative.ce:3:7: Zeros needs a size, not the number -1. [E0316]
   3 | matrix.Zeros(-1)
     |       ^
+  Check the sizes with matrix.Size(xs) before the operation.
 exit 1

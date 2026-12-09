@@ -1,4 +1,5 @@
-memory-join.ce:7:9: Limit "memory" reached.
+memory-join.ce:7:9: Limit "memory" reached. [E0703]
   7 | b = text.Join("", xs)
     |         ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

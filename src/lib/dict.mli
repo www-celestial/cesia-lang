@@ -34,5 +34,8 @@ val put : ctx -> string -> t -> t -> t -> t
 (** The map without that key. *)
 val drop : ctx -> string -> t -> t -> t
 
+(** The text key of a map nearest to a text key it doesn't have, near enough to be the one meant. *)
+val near_key : t -> t -> string option
+
 (** The keys and values of a map, k1 v1 k2 v2..., in the order of insertion. Read only. *)
 val items : ctx -> string -> t -> t array

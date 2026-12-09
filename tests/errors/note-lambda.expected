@@ -1,4 +1,5 @@
-note-lambda.ce:4:7: An annotation goes on the line above a definition at the top of a file, above a field, or before a parameter of such a function.
+note-lambda.ce:4:7: An annotation goes on the line above a definition at the top of a file, above a field, or before a parameter of such a function. [E0128]
   4 | f = (@Tag("x") y) -> y
     |       ^
+  Put the annotation on the line above a definition at the top of the file.
 exit 1

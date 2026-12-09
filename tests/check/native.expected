@@ -1,5 +1,5 @@
-{File: "buffer.ce", Line: 2, Column: 1, End: 8, Severity: "error", Message: "Module \"io\" has no name \"Prnt\".", Hint: missing, Source: "io.Prnt(1)"}
-native.ce:8:15: Permission "read" denied for clean.ce.
+{File: "buffer.ce", Line: 2, Column: 1, End: 8, Severity: "error", Message: "Module \"io\" has no name \"Prnt\".", Hint: "Did you mean io.Print?", Source: "io.Prnt(1)", Code: "E0204", Fixes: [{Title: "Write io.Print", Safe: false, Edits: [{Line: 2, Column: 1, EndLine: 2, EndColumn: 8, Text: "io.Print"}]}]}
+native.ce:8:15: Permission "read" denied for clean.ce. [E0701]
   8 | io.Print(cesia.Check(["clean.ce"]))
     |               ^
   Run again with --allow read=clean.ce, or a folder that holds it.

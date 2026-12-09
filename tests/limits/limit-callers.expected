@@ -1,87 +1,102 @@
 off:
-limit-callers.ce:11:1: Limit "steps" reached.
+limit-callers.ce:11:1: Limit "steps" reached. [E0703]
   11 | twice(x) = x * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in twice (limit-callers.ce:11)
   called from Integral (std/quad.ce:N)
   called from run (limit-callers.ce:17)
-limit-callers.ce:13:1: Limit "depth" reached.
+limit-callers.ce:13:1: Limit "depth" reached. [E0703]
   13 | add(a, x) = a + x
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in add (limit-callers.ce:13)
   called from Reduce (std/list.ce:N)
   called from run (limit-callers.ce:19)
-limit-callers.ce:12:1: Limit "depth" reached.
+limit-callers.ce:12:1: Limit "depth" reached. [E0703]
   12 | (b Box) Get() = b.V * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in Box.Get (limit-callers.ce:12)
   called from run (limit-callers.ce:21)
-limit-callers.ce:11:1: Limit "depth" reached.
+limit-callers.ce:11:1: Limit "depth" reached. [E0703]
   11 | twice(x) = x * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in twice (limit-callers.ce:11)
   called from run (limit-callers.ce:23)
-limit-callers.ce:11:1: Limit "depth" reached.
+limit-callers.ce:11:1: Limit "depth" reached. [E0703]
   11 | twice(x) = x * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in twice (limit-callers.ce:11)
   called from <anonymous> (limit-callers.ce:25)
   called from run (limit-callers.ce:25)
 always:
-limit-callers.ce:11:1: Limit "steps" reached.
+limit-callers.ce:11:1: Limit "steps" reached. [E0703]
   11 | twice(x) = x * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in twice (limit-callers.ce:11)
   called from Integral (std/quad.ce:N)
   called from run (limit-callers.ce:17)
-limit-callers.ce:13:1: Limit "depth" reached.
+limit-callers.ce:13:1: Limit "depth" reached. [E0703]
   13 | add(a, x) = a + x
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in add (limit-callers.ce:13)
   called from Reduce (std/list.ce:N)
   called from run (limit-callers.ce:19)
-limit-callers.ce:12:1: Limit "depth" reached.
+limit-callers.ce:12:1: Limit "depth" reached. [E0703]
   12 | (b Box) Get() = b.V * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in Box.Get (limit-callers.ce:12)
   called from run (limit-callers.ce:21)
-limit-callers.ce:11:1: Limit "depth" reached.
+limit-callers.ce:11:1: Limit "depth" reached. [E0703]
   11 | twice(x) = x * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in twice (limit-callers.ce:11)
   called from run (limit-callers.ce:23)
-limit-callers.ce:11:1: Limit "depth" reached.
+limit-callers.ce:11:1: Limit "depth" reached. [E0703]
   11 | twice(x) = x * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in twice (limit-callers.ce:11)
   called from <anonymous> (limit-callers.ce:25)
   called from run (limit-callers.ce:25)
 hot:
-limit-callers.ce:11:1: Limit "steps" reached.
+limit-callers.ce:11:1: Limit "steps" reached. [E0703]
   11 | twice(x) = x * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in twice (limit-callers.ce:11)
   called from Integral (std/quad.ce:N)
   called from run (limit-callers.ce:17)
-limit-callers.ce:13:1: Limit "depth" reached.
+limit-callers.ce:13:1: Limit "depth" reached. [E0703]
   13 | add(a, x) = a + x
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in add (limit-callers.ce:13)
   called from Reduce (std/list.ce:N)
   called from run (limit-callers.ce:19)
-limit-callers.ce:12:1: Limit "depth" reached.
+limit-callers.ce:12:1: Limit "depth" reached. [E0703]
   12 | (b Box) Get() = b.V * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in Box.Get (limit-callers.ce:12)
   called from run (limit-callers.ce:21)
-limit-callers.ce:11:1: Limit "depth" reached.
+limit-callers.ce:11:1: Limit "depth" reached. [E0703]
   11 | twice(x) = x * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in twice (limit-callers.ce:11)
   called from run (limit-callers.ce:23)
-limit-callers.ce:11:1: Limit "depth" reached.
+limit-callers.ce:11:1: Limit "depth" reached. [E0703]
   11 | twice(x) = x * 2
      | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in twice (limit-callers.ce:11)
   called from <anonymous> (limit-callers.ce:25)
   called from run (limit-callers.ce:25)

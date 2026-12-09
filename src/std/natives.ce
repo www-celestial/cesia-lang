@@ -2165,11 +2165,37 @@ use std/vips
 
 (** cesia.Check(paths, given = {})
     For tools: what cesia check finds in files, without running any of them: a list of structs with File, Line, Column,
-    End (the column after the span), Severity ("error" or "warning"), Message, Hint (or missing) and Source (the line).
-    A file of a source folder of its project is read with its package, a test with it, and any other file alone; given
-    maps a path to its text when the disk doesn't hold it. Needs the read permission.
+    End (the column after the span), Severity ("error" or "warning"), Message, Hint (or missing), Source (the line), Code
+    (as "W0102", or "") and Fixes (each {Title, Safe, Edits}, an edit {Line, Column, EndLine, EndColumn, Text}). A file of
+    a source folder of its project is read with its package, a test with it, and any other file alone; given maps a path
+    to its text when the disk doesn't hold it. Needs the read permission.
 
       cesia.Check([], {}) --> [] *)
+
+(** cesia.Code(message, file = "")
+    For tools: the code of a message of Cesia, as "E0201", or missing. A message of a cesia.toml gives its code when file
+    names one.
+
+      cesia.Code("Name \"totl\" doesn't exist.") --> "E0201" *)
+
+(** cesia.Explain(code)
+    For tools: the page of a code, as cesia explain prints it, or missing: the markdown of docs/errors/, in the binary. The
+    name of a check stands for its code.
+
+      cesia.Explain("unused-variable") == cesia.Explain("W0102") --> true *)
+
+(** cesia.Codes()
+    For tools: every code, in order, a struct with Code, Title, Level ("error", "warning" or "off"), Name (of a check, or
+    ""), Found ("load", "run", "check", or several), Help (or missing) and Messages (the templates of its messages, … where
+    they fill in).
+
+      cesia.Codes()[1].Code --> "E0101" *)
+
+(** cesia.Near(name, names)
+    For tools: the name of names nearest to name, near enough to be the one meant, or missing: the did you mean of the
+    messages, as CPython weighs it, a change of case costing half a change, two letters swapped one.
+
+      cesia.Near("totl", ["count", "total"]) --> "total" *)
 
 (** cesia.DocEntry(name)
     For tools: what the site of the docs shows of a name or a keyword, or missing: a struct with Name, Module (as

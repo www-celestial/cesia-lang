@@ -1,4 +1,5 @@
-comment-open.ce:2:1: This comment is not closed: a closing *) is missing.
+comment-open.ce:2:1: This comment is not closed: a closing *) is missing. [E0105]
   2 | (* never closed
     | ^
+  End the comment with *).
 exit 1

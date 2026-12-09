@@ -2,8 +2,9 @@
 37768416.0
 610206765000.0
 480000.0
-nd-loops.ce:24:18: Index [31, 1, 1] is outside this array of 30 by 30 by 30.
+nd-loops.ce:24:18: Index [31, 1, 1] is outside this array of 30 by 30 by 30. [E0309]
   24 |         s = s + a[i, j, k]
      |                  ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in total (nd-loops.ce:24)
 exit 1

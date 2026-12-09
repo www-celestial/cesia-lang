@@ -1,0 +1,17 @@
+use std/io
+use std/list
+
+defn Check(n) Int
+  if n < 0
+    return result.Err("negative")
+  end
+  n
+end
+
+ready = true
+if ready == true
+  io.Print(Check(2))
+end
+for i in 1..2
+  io.Print("again")
+end

@@ -1,4 +1,4 @@
-denied-write.ce:3:13: Permission "write" denied for ./x.
+denied-write.ce:3:13: Permission "write" denied for ./x. [E0701]
   3 | io.Print(sys.Write("./x", "a"))
     |             ^
   Run again with --allow write=./x, or a folder that holds it.

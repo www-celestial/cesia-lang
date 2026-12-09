@@ -1,4 +1,5 @@
-comment-lines.ce:6:10: Name "nope" doesn't exist.
+comment-lines.ce:6:10: Name "nope" doesn't exist. [E0201]
   6 | io.Print(nope)
     |          ^
+  Check its spelling, or give it a value before this line.
 exit 1

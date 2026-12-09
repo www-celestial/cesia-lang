@@ -1,4 +1,4 @@
-scope.ce:3:13: Permission "read" denied for ./data/../secret.
+scope.ce:3:13: Permission "read" denied for ./data/../secret. [E0701]
   3 | io.Print(sys.Read("./data/../secret"))
     |             ^
   Run again with --allow read=./data/../secret, or a folder that holds it.

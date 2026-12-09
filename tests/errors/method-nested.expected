@@ -1,4 +1,5 @@
-method-nested.ce:3:3: A method can only be defined at the top of a file.
+method-nested.ce:3:3: A method can only be defined at the top of a file. [E0119]
   3 |   defn (r Rect) Area()
     |   ^
+  Move it to the top of the file, outside any function.
 exit 1

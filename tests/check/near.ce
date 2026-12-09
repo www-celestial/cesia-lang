@@ -1,0 +1,17 @@
+(* Did you mean: each name below is near one that exists, and the message names it. *)
+use std/io
+use std/text
+
+struct Box { Width, Height }
+
+defn Area(width, height)
+  width * height
+end
+
+total = 3
+io.Print(totl)
+io.Print(Aera(1, 2))
+io.Print(text.Uppr("a"))
+io.Print(Area(widht = 1, height = 2))
+io.Print(math.Sqrt(4.0))
+b = Bxo(1, 2)

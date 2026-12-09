@@ -1,4 +1,4 @@
-block-first.ce:5:3: segments needs a text, not function <do block>.
+block-first.ce:5:3: segments needs a text, not function <do block>. [E0406]
   5 |   then http.Get("/hello") do r
     |   ^
   A do block takes the place of the _ of its call, or else comes first: write _ where it goes, as in http.Get("/", _) do r.

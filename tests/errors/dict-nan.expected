@@ -1,4 +1,4 @@
-dict-nan.ce:5:14: A dictionary key is a number or a text, not the number nan.
+dict-nan.ce:5:14: A dictionary key is a number or a text, not the number nan. [E0317]
   5 | io.Print(dict.Put(x, 2, dict.Dict()))
     |              ^
 exit 1

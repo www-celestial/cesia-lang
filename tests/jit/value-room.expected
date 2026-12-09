@@ -1,57 +1,57 @@
 off, steps 2600001:
 small
-value-room.ce:6:1: Limit "steps" reached.
+value-room.ce:6:1: Limit "steps" reached. [E0703]
   6 | defn tree(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tree (value-room.ce:6)
-  called from tree (value-room.ce:10)
   called from tree (value-room.ce:10)
   called from tree (value-room.ce:10)
 default, steps 2600001:
 small
-value-room.ce:6:1: Limit "steps" reached.
+value-room.ce:6:1: Limit "steps" reached. [E0703]
   6 | defn tree(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tree (value-room.ce:6)
-  called from tree (value-room.ce:10)
   called from tree (value-room.ce:10)
   called from tree (value-room.ce:10)
 always, steps 2600001:
 small
-value-room.ce:6:1: Limit "steps" reached.
+value-room.ce:6:1: Limit "steps" reached. [E0703]
   6 | defn tree(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tree (value-room.ce:6)
-  called from tree (value-room.ce:10)
   called from tree (value-room.ce:10)
   called from tree (value-room.ce:10)
 off, steps 4000000:
 small
 big
 1500
-value-room.ce:6:1: Limit "steps" reached.
+value-room.ce:6:1: Limit "steps" reached. [E0703]
   6 | defn tree(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tree (value-room.ce:6)
-  called from tree (value-room.ce:10)
 default, steps 4000000:
 small
 big
 1500
-value-room.ce:6:1: Limit "steps" reached.
+value-room.ce:6:1: Limit "steps" reached. [E0703]
   6 | defn tree(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tree (value-room.ce:6)
-  called from tree (value-room.ce:10)
 always, steps 4000000:
 small
 big
 1500
-value-room.ce:6:1: Limit "steps" reached.
+value-room.ce:6:1: Limit "steps" reached. [E0703]
   6 | defn tree(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in tree (value-room.ce:6)
-  called from tree (value-room.ce:10)
 off, steps 100000000:
 small
 big

@@ -1,4 +1,4 @@
-arrow-outside.ce:3:3: --> shows a value only in an example: in a documentation comment (** *), or in a book.
+arrow-outside.ce:3:3: --> shows a value only in an example: in a documentation comment (** *), or in a book. [E0107]
   3 | x --> 2
     |   ^
   In a program, io.Print(x) prints it.

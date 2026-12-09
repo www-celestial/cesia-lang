@@ -1,55 +1,56 @@
 == both
-cesia.toml:7: Task test has both run and file.
+cesia.toml:7: Task test has both run and file. [E1206]
 exit 1
 == cycle
-Task a needs itself, through b.
+Task a needs itself, through b. [E1206]
 exit 1
 == empty_run
-cesia.toml:8: Task test: run needs at least one word.
+cesia.toml:8: Task test: run needs at least one word. [E1206]
 exit 1
 == file_type
-cesia.toml:8: Task test: file needs a string.
+cesia.toml:8: Task test: file needs a string. [E1204]
 exit 1
 == missing_need
-cesia.toml:8: Task test needs missing, which doesn't exist.
+cesia.toml:8: Task test needs missing, which doesn't exist. [E1206]
 exit 1
 == no_name
-cesia.toml has no name in [project].
+cesia.toml has no name in [project]. [E1205]
 exit 1
 == no_task
-cesia.toml has no task.
+cesia.toml has no task. [E1205]
 exit 1
 == project_field
-cesia.toml:3: Project has an unknown field nam.
+cesia.toml:3: Project has an unknown field nam. Did you mean name? [E1203]
 exit 1
 == project_type
-cesia.toml:3: Project: native needs an array of strings.
+cesia.toml:3: Project: native needs an array of strings. [E1204]
 exit 1
 == self_cycle
-Task a needs itself.
+Task a needs itself. [E1206]
 exit 1
 == syntax
-cesia.toml:2: Numbers and dates aren't supported in this file.
+cesia.toml:2: Numbers and dates aren't supported in this file. [E1201]
+  cesia.toml takes tables, and keys with a text, an array of texts, or true and false.
 exit 1
 == tasks_alone
-cesia.toml:4: Unknown table [tasks].
+cesia.toml:4: Unknown table [tasks]. [E1203]
 exit 1
 == top_key
-cesia.toml:1: Unknown field x outside any table.
+cesia.toml:1: Unknown field x outside any table. [E1203]
 exit 1
 == unknown_field
-cesia.toml:8: Task test has an unknown field alow.
+cesia.toml:8: Task test has an unknown field alow. Did you mean allow? [E1203]
 exit 1
 == unknown_table
-cesia.toml:4: Unknown table [dependencies].
+cesia.toml:4: Unknown table [dependencies]. [E1203]
 exit 1
 == watch_type
-cesia.toml:8: Task test: watch needs true or false.
+cesia.toml:8: Task test: watch needs true or false. [E1204]
 exit 1
 == without_file
-cesia.toml:7: Task test has limit without file.
+cesia.toml:7: Task test has limit without file. [E1206]
 exit 1
 == wrong_type
-cesia.toml:8: Task test: run needs an array of strings.
+cesia.toml:8: Task test: run needs an array of strings. [E1204]
 exit 1
 exit 0

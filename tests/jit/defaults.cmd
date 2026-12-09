@@ -5,5 +5,5 @@
 for mode in off default always; do
   echo "$mode:"
   CESIA_JIT=$mode cesia run $no_spec defaults.ce
-  CESIA_JIT=$mode cesia run --limit depth=5 defaults-depth.ce 2>&1 | head -5
+  CESIA_JIT=$mode cesia run --limit depth=5 defaults-depth.ce 2>&1 | head -6
 done

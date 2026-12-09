@@ -1,76 +1,91 @@
 off:
-steps-site.ce:7:1: Limit "steps" reached.
+steps-site.ce:7:1: Limit "steps" reached. [E0703]
   7 | defn deep(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in deep (steps-site.ce:7)
   called from deep (steps-site.ce:11)
-steps-site.ce:7:1: Limit "steps" reached.
+steps-site.ce:7:1: Limit "steps" reached. [E0703]
   7 | defn deep(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in deep (steps-site.ce:7)
   ... and 4985 more
-steps-site.ce:28:1: Limit "steps" reached.
+steps-site.ce:28:1: Limit "steps" reached. [E0703]
   28 | for i in 1..200000
      | ^
-     | ^
-steps-site.ce:38:17: Limit "steps" reached.
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
+steps-site.ce:38:17: Limit "steps" reached. [E0703]
   38 |     w = v * 2.0 + v
      |                 ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in scaled (steps-site.ce:38)
   in scaled (steps-site.ce:38)
-steps-site.ce:38:11: Limit "steps" reached.
+steps-site.ce:38:11: Limit "steps" reached. [E0703]
   38 |     w = v * 2.0 + v
      |           ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in scaled (steps-site.ce:38)
   in scaled (steps-site.ce:38)
 always:
-steps-site.ce:7:1: Limit "steps" reached.
+steps-site.ce:7:1: Limit "steps" reached. [E0703]
   7 | defn deep(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in deep (steps-site.ce:7)
   called from deep (steps-site.ce:11)
-steps-site.ce:7:1: Limit "steps" reached.
+steps-site.ce:7:1: Limit "steps" reached. [E0703]
   7 | defn deep(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in deep (steps-site.ce:7)
   ... and 4985 more
-steps-site.ce:28:1: Limit "steps" reached.
+steps-site.ce:28:1: Limit "steps" reached. [E0703]
   28 | for i in 1..200000
      | ^
-     | ^
-steps-site.ce:38:17: Limit "steps" reached.
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
+steps-site.ce:38:17: Limit "steps" reached. [E0703]
   38 |     w = v * 2.0 + v
      |                 ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in scaled (steps-site.ce:38)
   in scaled (steps-site.ce:38)
-steps-site.ce:38:11: Limit "steps" reached.
+steps-site.ce:38:11: Limit "steps" reached. [E0703]
   38 |     w = v * 2.0 + v
      |           ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in scaled (steps-site.ce:38)
   in scaled (steps-site.ce:38)
 hot:
-steps-site.ce:7:1: Limit "steps" reached.
+steps-site.ce:7:1: Limit "steps" reached. [E0703]
   7 | defn deep(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in deep (steps-site.ce:7)
   called from deep (steps-site.ce:11)
-steps-site.ce:7:1: Limit "steps" reached.
+steps-site.ce:7:1: Limit "steps" reached. [E0703]
   7 | defn deep(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in deep (steps-site.ce:7)
   ... and 4985 more
-steps-site.ce:28:1: Limit "steps" reached.
+steps-site.ce:28:1: Limit "steps" reached. [E0703]
   28 | for i in 1..200000
      | ^
-     | ^
-steps-site.ce:38:17: Limit "steps" reached.
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
+steps-site.ce:38:17: Limit "steps" reached. [E0703]
   38 |     w = v * 2.0 + v
      |                 ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in scaled (steps-site.ce:38)
   in scaled (steps-site.ce:38)
-steps-site.ce:38:11: Limit "steps" reached.
+steps-site.ce:38:11: Limit "steps" reached. [E0703]
   38 |     w = v * 2.0 + v
      |           ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in scaled (steps-site.ce:38)
   in scaled (steps-site.ce:38)
 exit 0

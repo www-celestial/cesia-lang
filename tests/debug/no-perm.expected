@@ -1,4 +1,4 @@
-no-perm.ce:2:6: Permission "debug" denied. Run again with --allow debug.
+no-perm.ce:2:6: Permission "debug" denied. Run again with --allow debug. [E0701]
   2 | debug.SetBreak("no-perm.ce", 1)
     |      ^
 exit 1

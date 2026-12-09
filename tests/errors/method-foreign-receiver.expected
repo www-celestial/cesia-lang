@@ -1,4 +1,5 @@
-method-foreign-receiver.ce:2:8: A method belongs to a struct or an interface declared in the same package: this one can't be reached from here.
+method-foreign-receiver.ce:2:8: A method belongs to a struct or an interface declared in the same package: this one can't be reached from here. [E0207]
   2 | (d date.Date) Twice() = 2
     |        ^
+  Define the method in the package that declares its struct or interface.
 exit 1

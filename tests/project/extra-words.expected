@@ -1,2 +1,2 @@
-Task all runs no program of its own, so it takes no words after its name.
+Task all runs no program of its own, so it takes no words after its name. [E1206]
 exit 2

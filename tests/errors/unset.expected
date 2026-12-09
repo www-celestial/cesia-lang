@@ -1,4 +1,4 @@
-unset.ce:5:3: "v" has no value yet.
+unset.ce:5:3: "v" has no value yet. [E0211]
   5 |   v
     |   ^
   Give it a value before reading it.

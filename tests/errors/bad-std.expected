@@ -1,4 +1,5 @@
-bad_std/list.ce:1:6: Expected an expression, found the end of the file.
+bad_std/list.ce:1:6: Expected an expression, found the end of the file. [E0109]
   1 | x = (
     |      ^
+  Look just before the mark: an end, a ) or a , is often missing there.
 exit 1

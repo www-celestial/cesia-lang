@@ -1,4 +1,5 @@
-struct-block-end.ce:4:14: Expected end, found the end of the file.
+struct-block-end.ce:4:14: Expected end, found the end of the file. [E0109]
   4 |   Speed = 0.0
     |              ^
+  Look just before the mark: an end, a ) or a , is often missing there.
 exit 1

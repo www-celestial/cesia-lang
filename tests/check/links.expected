@@ -1,10 +1,12 @@
-src/a.ce:2:10: Name "y" doesn't exist.
+src/a.ce:2:10: Name "y" doesn't exist. [E0201]
   2 | io.Print(y)
     |          ^
-src/b.ce:2:10: Name "y" doesn't exist.
+  Check its spelling, or give it a value before this line.
+src/b.ce:2:10: Name "y" doesn't exist. [E0201]
   2 | io.Print(y)
     |          ^
-check: 2 errors, 0 warnings, in 2 files.
+  Check its spelling, or give it a value before this line.
+check: 2 errors, 0 warnings, in 2 files. cesia explain E0201 tells more.
 exit 1
 Can't list locked: permission denied.
 exit 1

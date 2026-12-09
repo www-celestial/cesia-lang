@@ -1,7 +1,8 @@
 (** cesia lsp: a language server, for any editor that speaks the Language Server Protocol. Messages come on the standard
     input and go on the standard output, each a Content-Length header, an empty line and JSON. The server shows what
-    cesia check finds in the lines of an open file, as it is typed; the documentation of the name under the cursor; where a
-    name is defined; and the names of a package after its dot. A position counts UTF-16 code units, as the protocol does.
+    cesia check finds in the lines of an open file, as it is typed, each with its code and the page of that code, and its
+    fixes as quick fixes; the documentation of the name under the cursor; where a name is defined; and the names of a package
+    after its dot. A position counts UTF-16 code units, as the protocol does.
     Run by the binary, with the read permission only, in the folder of the project. *)
 use std/cesia
 use std/dict
@@ -27,7 +28,8 @@ capabilities = {
   textDocumentSync: {openClose: true, change: 1, save: {includeText: false}},
   hoverProvider: true,
   definitionProvider: true,
-  completionProvider: {triggerCharacters: ["."]}}
+  completionProvider: {triggerCharacters: ["."]},
+  codeActionProvider: {codeActionKinds: ["quickfix"]}}
 
 defn readMessage()
   (** The body of the next message of the input, or missing at its end. Its headers are lines up to an empty one, and
@@ -142,21 +144,61 @@ end
     are texts. *)
 span(line, first, stop) = {"start": {line: line, character: first}, "end": {line: line, character: stop}}
 
+(** The page of the site that explains a code. *)
+pageOf(code) = "https://www-celestial.github.io/cesia-lang/errors/$code.html"
+
 defn diagnostic(m)
-  (** A mark of cesia.Check as the protocol shows it: the span of its line, its severity, its message and its hint. *)
+  (** A mark of cesia.Check as the protocol shows it: the span of its line, its severity, its message and its hint, its code
+      and the page of its code. *)
   line = list.Max([m.Line - 1, 0])
   stop = list.Max([m.End, m.Column + 1])
-  {range: span(line, units(m.Source, m.Column), units(m.Source, stop)),
+  d = {range: span(line, units(m.Source, m.Column), units(m.Source, stop)),
    severity: if m.Severity == "error" 1 else 2 end,
    source: "cesia",
    message: if value.IsMissing(m.Hint) m.Message else "$(m.Message)\n$(m.Hint)" end}
+  if m.Code != ""
+    d.code = m.Code
+    d.codeDescription = {href: pageOf(m.Code)}
+  end
+  d
 end
 
 defn publish(doc)
-  (** Checks an open file, with the files of its package as the disk holds them, and sends what is wrong in it. *)
-  marks = cesia.Check([doc.Path], {(doc.Path): doc.Text})
+  (** Checks an open file, with the files of its package as the disk holds them, sends what is wrong in it, and gives its
+      marks, whose fixes a code action asks for. *)
+  marks = [m for m in cesia.Check([doc.Path], {(doc.Path): doc.Text}) if m.File == doc.Path]
   send({method: "textDocument/publishDiagnostics",
-        params: {uri: doc.Uri, version: doc.Version, diagnostics: [diagnostic(m) for m in marks if m.File == doc.Path]}})
+        params: {uri: doc.Uri, version: doc.Version, diagnostics: [diagnostic(m) for m in marks]}})
+  marks
+end
+
+defn spot(doc, line, column)
+  (** A place of the protocol for a line and a column from 1 of an open file: past its last line, the end of the file. *)
+  if line > value.Len(doc.Lines)
+    return {line: value.Len(doc.Lines) - 1, character: units(list.Last(doc.Lines), value.Len(list.Last(doc.Lines)) + 1)}
+  end
+  {line: line - 1, character: units(doc.Lines[line], column)}
+end
+
+defn actions(state, p)
+  (** The quick fixes of the marks of a file on the lines of a range: each fix of cesia check as an edit of the file, the
+      safe ones preferred. *)
+  uri = p.textDocument.uri
+  doc = dict.Get(uri, state.Docs)
+  out = []
+  if not value.IsMissing(doc)
+    first = p.range["start"].line + 1
+    last = p.range["end"].line + 1
+    for m in dict.GetOr(uri, [], state.Marks)
+      if m.Line >= first and m.Line <= last
+        for f in m.Fixes
+          edits = [{range: {"start": spot(doc, e.Line, e.Column), "end": spot(doc, e.EndLine, e.EndColumn)}, newText: e.Text} for e in f.Edits]
+          out = list.Append({title: f.Title, kind: "quickfix", diagnostics: [diagnostic(m)], isPreferred: f.Safe, edit: {changes: {(uri): edits}}}, out)
+        end
+      end
+    end
+  end
+  {State: state, Answer: out}
 end
 
 defn rootOf(p)
@@ -568,6 +610,7 @@ defn closed(state, uri)
   send({method: "textDocument/publishDiagnostics", params: {uri: uri, diagnostics: []}})
   state.Docs = dict.Drop(uri, state.Docs)
   state.Dirty = dict.Drop(uri, state.Dirty)
+  state.Marks = dict.Drop(uri, state.Marks)
   state
 end
 
@@ -603,6 +646,8 @@ defn handle(state, m)
     state = answered(m, definition(state, p))
   else if method == "textDocument/completion"
     state = answered(m, completion(state, p))
+  else if method == "textDocument/codeAction"
+    state = answered(m, actions(state, p))
   else if request
     refuse(m, -32601, "cesia lsp has no method $method.")
   end
@@ -634,7 +679,10 @@ defn checkOne(state)
   uri = dict.Keys(state.Dirty)[1]
   doc = dict.Get(uri, state.Docs)
   if not value.IsMissing(doc)
-    _ = fiber.Wait(fiber.Spawn(() -> publish(doc)))
+    marks = fiber.Wait(fiber.Spawn(() -> publish(doc)))
+    if result.IsOk(marks)
+      state.Marks[uri] = marks.Value
+    end
     read = fiber.Wait(fiber.Spawn(() -> known(state, [doc.Path])))
     if result.IsOk(read)
       state = read.Value
@@ -650,7 +698,7 @@ defn Main()
       for more than the check of one file. *)
   inbox = fiber.Channel()
   fiber.Spawn(() -> reader(inbox))
-  state = {Docs: {}, Dirty: {}, Defs: {}, Down: false}
+  state = {Docs: {}, Dirty: {}, Defs: {}, Marks: {}, Down: false}
   pause = quiet
   while true
     got = if value.Len(state.Dirty) == 0 fiber.Receive(inbox) else fiber.Receive(inbox, timeout = pause) end

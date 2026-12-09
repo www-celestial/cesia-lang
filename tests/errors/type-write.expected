@@ -1,5 +1,6 @@
 3
-type-write.ce:10:11: Line: From must be a Point, found an Int.
+type-write.ce:10:11: Line: From must be a Point, found an Int. [E0510]
   10 | d.Lines[2].From = 3
      |           ^
+  Give a value of the type the parameter, the field or the result says, or change that type.
 exit 1

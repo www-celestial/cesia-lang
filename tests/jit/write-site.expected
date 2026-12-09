@@ -1,6 +1,7 @@
-write-site.ce:7:6: Index 4 is outside this array of 3 elements.
+write-site.ce:7:6: Index 4 is outside this array of 3 elements. [E0309]
   7 |     a[i] = 1.0
     |      ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in wr (write-site.ce:7)
   called from go (write-site.ce:12)
 exit 1

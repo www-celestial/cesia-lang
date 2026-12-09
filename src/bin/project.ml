@@ -39,7 +39,7 @@ let read_project (table : Toml.table) =
          ignore (texts_field "Project" e);
          title, native
        | "cesia" -> title, native
-       | key -> wrong_at e.line (Messages.project_field "Project" key))
+       | key -> wrong_at e.line (Messages.project_field "Project" key (Messages.near key [ "name"; "native"; "src"; "cesia" ])))
     (None, []) table.entries
 
 (* What cesia pkg reads: here only checked, so that a wrong one stops cesia do too. *)
@@ -50,7 +50,7 @@ let read_dep (table : Toml.table) =
        match e.key with
        | "from" | "version" -> ignore (text_field subject e)
        | "take" -> ignore (texts_field subject e)
-       | key -> wrong_at e.line (Messages.project_field subject key))
+       | key -> wrong_at e.line (Messages.project_field subject key (Messages.near key [ "from"; "version"; "take" ])))
     table.entries
 
 let read_task (table : Toml.table) name =
@@ -61,7 +61,7 @@ let read_task (table : Toml.table) name =
        | "needs" | "run" | "allow" -> ignore (texts_field subject e)
        | "file" | "limit" | "workers" -> ignore (text_field subject e)
        | "watch" -> ignore (flag_field subject e)
-       | key -> wrong_at e.line (Messages.project_field subject key))
+       | key -> wrong_at e.line (Messages.project_field subject key (Messages.near key [ "needs"; "run"; "allow"; "file"; "limit"; "workers"; "watch" ])))
     table.entries;
   (* From here a task has at most six entries. *)
   let find key = List.find_opt (fun (e : Toml.entry) -> String.equal e.key key) table.entries in
@@ -139,7 +139,8 @@ let of_tables (tables : Toml.table list) =
        | [ "site" ], _ -> () (* read by cesia doc --site, which says what it doesn't know *)
        | [ "test" ], _ -> () (* read by cesia test *)
        | [ "native" ], _ -> () (* read at the first use of a package, with [project] src *)
-       | path, _ -> wrong_at table.start (Messages.project_table (String.concat "." path)))
+       | [ "check" ], _ -> () (* read by cesia check, which says what it doesn't know *)
+       | path, _ -> wrong_at table.start (Messages.project_table (String.concat "." path) (Messages.near (List.hd path) [ "project"; "tasks"; "deps"; "site"; "test"; "native"; "check" ])))
     tables;
   let tasks = List.rev !tasks in
   match !project with
@@ -151,8 +152,11 @@ let of_tables (tables : Toml.table list) =
     check_cycles by_name tasks;
     { title; native; tasks }
 
+(* A mistake of cesia.toml ends with its code, and the help of its page under it, as an error of the code does. *)
 let stop code text =
-  prerr_endline text;
+  let message = match String.index_opt text ' ' with Some i when String.starts_with ~prefix:"cesia.toml:" text -> String.sub text (i + 1) (String.length text - i - 1) | _ -> text in
+  let coded, hint = match Tooling.docs_code () with Ok d -> d.describe None ~file:file_name message None | Error _ -> "", None in
+  prerr_endline (text ^ coded ^ Option.fold ~none:"" ~some:(( ^ ) "\n  ") hint);
   exit code
 
 let load () =
@@ -336,5 +340,5 @@ let test_config root =
              | "timeout", Text t ->
                (match float_of_string_opt t with Some f when f > 0. -> { c with timeout = f } | _ -> wrong "seconds, as \"10\"")
              | ("allow" | "serial" | "skip"), _ -> wrong "a list of texts"
-             | key, _ -> stop 1 (path ^ ": " ^ Messages.at_line e.line (Messages.project_field "[test]" key)))
+             | key, _ -> stop 1 (path ^ ": " ^ Messages.at_line e.line (Messages.project_field "[test]" key (Messages.near key [ "allow"; "serial"; "skip"; "timeout" ]))))
           no_test table.entries

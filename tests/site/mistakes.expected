@@ -2,7 +2,8 @@
 docs/book/first.md:76: 1 + 1 --> 3, got 2
 exit 1
 == a block that stops
-docs/book/first.md:76:5: Div: division by zero.
+docs/book/first.md:76:5: Div: division by zero. [E0303]
+Check the divisor before dividing: if d != 0.
 exit 1
 == a block marked fails that ends well
 docs/book/first.md:75: this block is marked fails, but it ran to its end.
@@ -15,6 +16,7 @@ docs/book/first.md:77: a --> checks the expression of its own line, and this one
 exit 1
 == a norun block with an unknown name
 docs/book/first.md:76:1: Name "NoSuchName" doesn't exist.
+Check its spelling, or give it a value before this line.
 exit 1
 == a word cesia blocks don't have
 docs/book/first.md:75: quiet is no word of a cesia block: they are norun, fails, output=md, fold=code, fold=output, hide=code, hide=output and allow= with read, write, net, net=:PORT, net=own or ffi=m.

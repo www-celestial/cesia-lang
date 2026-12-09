@@ -10,7 +10,8 @@
 [0, 499, 999, true]
 [1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 2, 20, 3, 4, 5, 6, 7, 8, 9]
 {K: 1}
-sorts.ce:24:14: Can't sort the number 1 with the text "a".
+sorts.ce:24:14: Can't sort the number 1 with the text "a". [E0324]
   24 | io.Print(list.Sort([1, "a"]))
      |              ^
+  Sort values of one kind, or give list.SortBy a key of one kind.
 exit 1

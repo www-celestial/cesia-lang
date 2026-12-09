@@ -1,34 +1,40 @@
 loop off:
-natives-errors.ce:22:13: Has needs a dictionary, not an array.
+natives-errors.ce:22:13: Has needs a dictionary, not an array. [E0406]
   22 |     x = dict.Has("A", on)
      |             ^
+  Convert the argument first: text.Number(s), value.Text(x), math.Round(x).
   in fromLoop (natives-errors.ce:22)
 loop default:
-natives-errors.ce:22:13: Has needs a dictionary, not an array.
+natives-errors.ce:22:13: Has needs a dictionary, not an array. [E0406]
   22 |     x = dict.Has("A", on)
      |             ^
+  Convert the argument first: text.Number(s), value.Text(x), math.Round(x).
   in fromLoop (natives-errors.ce:22)
 loop always:
-natives-errors.ce:22:13: Has needs a dictionary, not an array.
+natives-errors.ce:22:13: Has needs a dictionary, not an array. [E0406]
   22 |     x = dict.Has("A", on)
      |             ^
+  Convert the argument first: text.Number(s), value.Text(x), math.Round(x).
   in fromLoop (natives-errors.ce:22)
 call off:
-natives-errors.ce:10:11: Repeat needs a count of 0 or more, not the number -1.
+natives-errors.ce:10:11: Repeat needs a count of 0 or more, not the number -1. [E0406]
   10 |   v = text.Repeat(key, "ab")
      |           ^
+  Convert the argument first: text.Number(s), value.Text(x), math.Round(x).
   in look (natives-errors.ce:10)
   called from fromCall (natives-errors.ce:37)
 call default:
-natives-errors.ce:10:11: Repeat needs a count of 0 or more, not the number -1.
+natives-errors.ce:10:11: Repeat needs a count of 0 or more, not the number -1. [E0406]
   10 |   v = text.Repeat(key, "ab")
      |           ^
+  Convert the argument first: text.Number(s), value.Text(x), math.Round(x).
   in look (natives-errors.ce:10)
   called from fromCall (natives-errors.ce:37)
 call always:
-natives-errors.ce:10:11: Repeat needs a count of 0 or more, not the number -1.
+natives-errors.ce:10:11: Repeat needs a count of 0 or more, not the number -1. [E0406]
   10 |   v = text.Repeat(key, "ab")
      |           ^
+  Convert the argument first: text.Number(s), value.Text(x), math.Round(x).
   in look (natives-errors.ce:10)
   called from fromCall (natives-errors.ce:37)
 err off:
@@ -38,33 +44,39 @@ Err({Kind: "json", Message: "A key needs a text, at byte 2."})
 err always:
 Err({Kind: "json", Message: "A key needs a text, at byte 2."})
 steps 100000 off:
-natives-errors.ce:59:13: Limit "steps" reached.
+natives-errors.ce:59:13: Limit "steps" reached. [E0703]
   59 |     s = text.Repeat(3000, "abcdefgh")
      |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in grow (natives-errors.ce:59)
 steps 100000 always:
-natives-errors.ce:59:13: Limit "steps" reached.
+natives-errors.ce:59:13: Limit "steps" reached. [E0703]
   59 |     s = text.Repeat(3000, "abcdefgh")
      |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in grow (natives-errors.ce:59)
 steps 250001 off:
-natives-errors.ce:59:13: Limit "steps" reached.
+natives-errors.ce:59:13: Limit "steps" reached. [E0703]
   59 |     s = text.Repeat(3000, "abcdefgh")
      |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in grow (natives-errors.ce:59)
 steps 250001 always:
-natives-errors.ce:59:13: Limit "steps" reached.
+natives-errors.ce:59:13: Limit "steps" reached. [E0703]
   59 |     s = text.Repeat(3000, "abcdefgh")
      |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in grow (natives-errors.ce:59)
 steps 361000 off:
-natives-errors.ce:59:13: Limit "steps" reached.
+natives-errors.ce:59:13: Limit "steps" reached. [E0703]
   59 |     s = text.Repeat(3000, "abcdefgh")
      |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in grow (natives-errors.ce:59)
 steps 361000 always:
-natives-errors.ce:59:13: Limit "steps" reached.
+natives-errors.ce:59:13: Limit "steps" reached. [E0703]
   59 |     s = text.Repeat(3000, "abcdefgh")
      |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in grow (natives-errors.ce:59)
 exit 1

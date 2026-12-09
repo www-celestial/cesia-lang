@@ -1,4 +1,4 @@
-native-named.ce:4:16: Zeros has no argument named "nope".
+native-named.ce:4:16: Zeros has no argument named "nope". [E0404]
   4 | io.Print(matrix.Zeros(2, nope = 3))
     |                ^
 exit 1

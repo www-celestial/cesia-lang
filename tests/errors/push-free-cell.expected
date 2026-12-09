@@ -1,4 +1,5 @@
-push-free-cell.ce:8:12: Index 10 is outside this array of 9 elements.
+push-free-cell.ce:8:12: Index 10 is outside this array of 9 elements. [E0309]
   8 | io.Print(xs[10])
     |            ^
+  Indexes go from 1 to value.Len(xs): check the index first.
 exit 1

@@ -35,7 +35,7 @@ drwx------ keys/deep
 drwx------ keys/deep/er
 -rw------- keys/key.txt
 left behind: 0
-private.ce:7:13: Permission "write" denied for open/inside.
+private.ce:7:13: Permission "write" denied for open/inside. [E0701]
   7 | io.Print(sys.Mkdir("open/inside"))
     |             ^
   Run again with --allow write=open/inside, or a folder that holds it.

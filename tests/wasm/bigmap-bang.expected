@@ -1,5 +1,6 @@
 before
-bigmap-bang.ce:12:11: ! needs an Ok, not an Err: twelve keys and a message
+bigmap-bang.ce:12:11: ! needs an Ok, not an Err: twelve keys and a message [E0605]
   12 | io.Print(r!)
      |           ^
+  Handle the Err: add ? in a function, or match on the result.
 exit 1

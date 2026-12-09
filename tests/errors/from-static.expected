@@ -1,4 +1,4 @@
-from-static.ce:4:7: Point.From is a static method of every struct: it can't be defined.
+from-static.ce:4:7: Point.From is a static method of every struct: it can't be defined. [E0505]
   4 | Point.From(x) = Point(x)
     |       ^
   Another name, as FromRow, can build a struct its own way.

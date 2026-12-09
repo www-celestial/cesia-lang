@@ -1,4 +1,4 @@
-dict-key.ce:4:14: A dictionary key is a number or a text, not an array.
+dict-key.ce:4:14: A dictionary key is a number or a text, not an array. [E0317]
   4 | io.Print(dict.Put([1], 2, dict.Dict()))
     |              ^
 exit 1

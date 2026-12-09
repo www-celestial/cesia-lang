@@ -1,4 +1,5 @@
-method-record-call.ce:4:11: This dictionary has no key: the text "Area".
+method-record-call.ce:4:11: This dictionary has no key: the text "Area". [E0318]
   4 | io.Print(x.Area())
     |           ^
+  Check it first with dict.Has(k, d), or read it with dict.GetOr(k, default, d).
 exit 1

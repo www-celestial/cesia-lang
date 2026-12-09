@@ -1,5 +1,6 @@
-missing-guess.ce:4:16: A condition must be true or false, not missing.
+missing-guess.ce:4:16: A condition must be true or false, not missing. [E0306]
   4 | fact(k) = if k < missing 4611686018427387903 else k * fact(k - 1) end
     |                ^
+  Write the test itself: if value.Len(xs) > 0, if not value.IsMissing(x).
   in fact (missing-guess.ce:4)
 exit 1

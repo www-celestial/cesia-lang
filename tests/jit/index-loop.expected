@@ -1,6 +1,7 @@
 0.0
-index-loop.ce:8:15: Index 100001 is outside this array of 100000 elements.
+index-loop.ce:8:15: Index 100001 is outside this array of 100000 elements. [E0309]
   8 |     s = s + xs[i]
     |               ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in total (index-loop.ce:8)
 exit 1

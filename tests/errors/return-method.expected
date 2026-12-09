@@ -1,5 +1,6 @@
-return-method.ce:5:35: Rect.Scaled: the result must be a Rect, found an Array.
+return-method.ce:5:35: Rect.Scaled: the result must be a Rect, found an Array. [E0510]
   5 | (r Rect) Scaled(by Number) Rect = [r.Width * by, r.Height * by]
     |                                   ^
+  Give a value of the type the parameter, the field or the result says, or change that type.
   in Rect.Scaled (return-method.ce:5)
 exit 1

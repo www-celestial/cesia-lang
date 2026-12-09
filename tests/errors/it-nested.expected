@@ -1,4 +1,4 @@
-it-nested.ce:5:20: Abs needs numbers, not function <anonymous>.
+it-nested.ce:5:20: Abs needs numbers, not function <anonymous>. [E0406]
   5 | io.Print(apply(math.Abs(it.X) + 1, {X: -1}))
     |                    ^
   "it" belongs to the nearest call. Write x -> ... to use it further out.

@@ -1,4 +1,5 @@
-hides-lambda.ce:5:19: list is a package this file uses: choose another name here.
+hides-lambda.ce:5:19: list is a package this file uses: choose another name here. [E0203]
   5 | io.Print(list.Map(list -> list + 1, [1, 2]))
     |                   ^
+  Rename the variable: the package keeps its name.
 exit 1

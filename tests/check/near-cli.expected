@@ -1,0 +1,10 @@
+cesia: unknown command chek; did you mean check?
+cesia: unknown command near.ce; did you mean cesia run near.ce?
+cesia: unknown option --alow; did you mean --allow?
+cesia: unknown permission: reed; did you mean read?
+cesia: unknown limit: stesp; did you mean steps?
+check: unknown option --jsn; did you mean --json? cesia check [--json] [--fix] [--stdin FILE] [path...]
+explain: no code or check W012; did you mean W0102? cesia explain lists them all.
+explain: no code or check unused-variabel; did you mean unused-variable? cesia explain lists them all.
+cesia.toml:4: Unknown table [tsks.build]. Did you mean tasks? [E1203]
+exit 1

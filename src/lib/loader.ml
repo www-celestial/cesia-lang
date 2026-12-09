@@ -47,10 +47,11 @@ let caret_prefix line col =
   done;
   Buffer.contents b
 
-let format_error ~source ~path ~pos ~text ~hint ~trace =
+let format_in w ~source ~path ~pos ~text ~hint ~trace =
   let b = Buffer.create 256 in
   let line = Pos.line pos and col = Pos.col pos in
-  Buffer.add_string b (Messages.at ~file:path ~line ~col text ^ "\n");
+  let code, hint = match Tooling.docs_code () with Ok d -> d.describe w ~file:path text hint | Error _ -> "", hint in
+  Buffer.add_string b (Messages.at ~file:path ~line ~col (text ^ code) ^ "\n");
   (match source with
    | Some src when String.is_valid_utf_8 src ->
      (match line_text src line with
@@ -63,6 +64,8 @@ let format_error ~source ~path ~pos ~text ~hint ~trace =
   (match hint with Some h -> Buffer.add_string b ("  " ^ h ^ "\n") | None -> ());
   List.iter (fun t -> Buffer.add_string b ("  " ^ t ^ "\n")) trace;
   Buffer.contents b
+
+let format_error = format_in None
 
 let add_module w md =
   w.modules <- Array.append w.modules [| md |];
@@ -301,19 +304,10 @@ let natives_only w upath names =
   | Some natives when not (List.exists (fun n -> not (List.mem_assoc n natives)) names && has_source w upath) -> Some natives
   | _ -> None
 
-(* The edit distance of two names: the fewest letters to add, take out or change, a row of the table at a time. *)
-let distance a b =
-  let row = Array.init (String.length b + 1) Fun.id in
-  String.iteri (fun i c -> let diag = ref i in row.(0) <- i + 1;
-    String.iteri (fun j c' -> let up = row.(j + 1) in row.(j + 1) <- min (min up row.(j) + 1) (!diag + Bool.to_int (c <> c')); diag := up) b) a;
-  row.(String.length b)
-
-(* The public name of the package of module [m] nearest to [n], at most two letters apart: Point for Pointe. *)
+(* The public name of the package of module [m] nearest to [n]: Point for Pointe. *)
 let near w m n =
-  let best = ref (3, None) in
-  let look (x, _) = let d = distance n x in if d < fst !best && Lexer.is_public x && Lexer.is_plain_name x then best := (d, Some x) in
-  Array.iter (fun k -> List.iter look w.modules.(k).mnames) w.modules.(m).package;
-  snd !best
+  let names k = List.filter_map (fun (x, _) -> if Lexer.is_public x && Lexer.is_plain_name x then Some x else None) w.modules.(k).mnames in
+  Messages.near n (List.concat_map names (Array.to_list w.modules.(m).package))
 
 (* Loads what a file uses, in order. [use] returns the module of each use, given the names the file reads from it, and
    each name its braces list must be in the package, else the nearest public one is named. Gives the names of the uses
@@ -691,36 +685,8 @@ let core_module () =
   let mnames = List.mapi (fun i (n, _) -> n, i) Native.core in
   { mname = "core"; path = ""; cells; mnames; stable = Array.make (Array.length cells) true; host = 0; package = [| 0 |]; uses = [] }
 
-(* The columns of the word at a position, which a mark underlines, the second one excluded: a name with its dots, a number,
-   a text; a dot takes the names around it, as sys.Read; else one character. *)
-let span src line col =
-  match line_text src line with
-  | None -> col, col + 1
-  | Some l ->
-    let n = String.length l in
-    let rec byte i c = if c >= col || i >= n then i else byte (skip (i + 1)) (c + 1)
-    and skip i = if i < n && Char.code l.[i] land 0xC0 = 0x80 then skip (i + 1) else i in
-    let i = byte 0 1 in
-    let name c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c = '_' || c >= '\128' in
-    let rec over j = if j < n && (name l.[j] || (l.[j] = '.' && j + 1 < n && name l.[j + 1])) then over (j + 1) else j in
-    let rec quoted j = if j >= n then n else if l.[j] = '\\' then quoted (j + 2) else if l.[j] = '"' then j + 1 else quoted (j + 1) in
-    let rec back j = if j > 0 && (name l.[j - 1] || (l.[j - 1] = '.' && j > 1 && name l.[j - 2])) then back (j - 1) else j in
-    let start = if i < n && i > 0 && l.[i] = '.' && name l.[i - 1] then back i else i in
-    let stop =
-      if i >= n then i + 1
-      else match l.[i] with
-        | '"' -> quoted (i + 1)
-        | '.' when i + 1 < n && name l.[i + 1] -> over (i + 1)
-        | c when name c -> over i
-        | _ -> i + 1
-    in
-    let first = col - Native.points_between l start i in
-    first, col + Native.points_between l i (min stop n) + (if stop > n then 1 else 0)
-
-let mark_keys = Trie.names [| "File"; "Line"; "Column"; "End"; "Severity"; "Message"; "Hint"; "Source" |]
-
 (* cesia.Check(paths, given): the errors and warnings of these files, each a {File, Line, Column, End, Severity, Message,
-   Hint, Source}, Source being its line. [given] maps a path to its text when the disk doesn't hold it, as an editor's
+   Hint, Source, Code, Fixes}, Source being its line; the checks, the codes and the fixes are the docs plugin's. [given] maps a path to its text when the disk doesn't hold it, as an editor's
    buffer. A folder of the source folders of its project is a package, as for use: its files are read together, and a test
    with them; any other file stands alone, as a program, a file of tests/ or of std/. Nothing of the code runs, in a world
    of its own. *)
@@ -767,9 +733,8 @@ let check_native ctx (a : t array) =
   cw.modules <- [| core_module () |];
   cw.native_modules <- w.native_modules;
   let cctx = Runtime.create_ctx cw in
-  let passes prepared =
-    List.iter (fun (_, m, fn, _) -> Check.file cw ~host:cw.modules.(m).host fn (add cw.modules.(m).path)) prepared
-  in
+  let d = Tooling.docs_or_fail ctx in
+  let passes prepared = d.check cw (List.map (fun (_, m, fn, _) -> cw.modules.(m).path, cw.modules.(m).host, fn) prepared) add in
   let sources files = List.map (fun p -> p, text p) files in
   let alone p =
     let root = Package.root_of p and dir = Package.absolute (Filename.dirname p) in
@@ -812,15 +777,7 @@ let check_native ctx (a : t array) =
          compare (rank f1, p1, w1, m1.text) (rank f2, p2, w2, m2.text))
       !marks
   in
-  let record (file, pos, warning, (m : Messages.t)) =
-    let line = Pos.line pos in
-    let src = text file in
-    let col, stop = span src line (Pos.col pos) in
-    Trie.record mark_keys
-      [| Text file; Int line; Int col; Int stop; Text (if warning then "warning" else "error"); Text m.text;
-         (match m.hint with Some h -> Text h | None -> Missing); Text (Option.value (line_text src line) ~default:"") |]
-  in
-  Arrays.list (Array.of_list (List.map record sorted))
+  d.marks cw ~text sorted
 
 (* value.Len. A struct whose package gives it a private method len counts what that method says, as a queue does: only the
    struct pays for the look, and the method stays the package's own, so value.Len is the one way to count it. *)
@@ -1028,13 +985,13 @@ let report_site ?above ctx ~text ~hint at =
   let w = ctx.w in
   let site = Vec.get w.sites (Runtime.user_site ctx at) in
   let path, src = Package.held (Vec.get w.files site.sfile) in
-  format_error ~source:(Some src) ~path ~pos:site.spos ~text ~hint ~trace:(Runtime.backtrace ?above ctx at)
+  format_in (Some w) ~source:(Some src) ~path ~pos:site.spos ~text ~hint ~trace:(Runtime.backtrace ?above ctx at)
 
 let error_report ?above ctx = function
   | Value.Kerr { text; hint; at; _ } when at >= 0 && at < Vec.length ctx.w.sites ->
     Some (report_site ?above ctx ~text ~hint at)
   | Pos.Load_error { file; pos; text; hint; _ } ->
-    Some (format_error ~source:(source_of ctx.w file) ~path:file ~pos ~text ~hint ~trace:[])
+    Some (format_in (Some ctx.w) ~source:(source_of ctx.w file) ~path:file ~pos ~text ~hint ~trace:[])
   | e -> message_of_error e
 
 (* Runs [body] and prints any Cesia error. Returns the exit code. With [strict], an OCaml stack overflow or a memory
@@ -1070,7 +1027,7 @@ let guarded ?(strict = false) w body =
     with
     | Pos.Load_error { file; pos; text; hint; _ } ->
       flushed (fun () ->
-          w.err (format_error ~source:(source_of w file) ~path:file ~pos ~text ~hint ~trace:[]))
+          w.err (format_in (Some w) ~source:(source_of w file) ~path:file ~pos ~text ~hint ~trace:[]))
     | Value.Kerr { text; hint; at; _ } -> flushed (fun () -> report_at (current ()) ~text ~hint at)
     | Value.Quit code -> flush_all w; code
     | Value.Limit { what; at } -> limit_reached what at

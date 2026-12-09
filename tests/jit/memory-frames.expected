@@ -1,7 +1,8 @@
 interpreted:
-memory-frames.ce:9:9: Limit "memory" reached.
+memory-frames.ce:9:9: Limit "memory" reached. [E0703]
   9 |     1 + down(n - 1)
     |         ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in down (memory-frames.ce:9)
   called from down (memory-frames.ce:9)
   called from down (memory-frames.ce:9)
@@ -14,9 +15,10 @@ memory-frames.ce:9:9: Limit "memory" reached.
   called from down (memory-frames.ce:9)
   ... and 2720 more
 native:
-memory-frames.ce:9:9: Limit "memory" reached.
+memory-frames.ce:9:9: Limit "memory" reached. [E0703]
   9 |     1 + down(n - 1)
     |         ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in down (memory-frames.ce:9)
   called from down (memory-frames.ce:9)
   called from down (memory-frames.ce:9)

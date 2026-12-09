@@ -1,7 +1,8 @@
 200003.0
-calls-write-depth.ce:5:1: Limit "depth" reached.
+calls-write-depth.ce:5:1: Limit "depth" reached. [E0703]
   5 | defn depth(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in depth (calls-write-depth.ce:5)
   called from depth (calls-write-depth.ce:9)
   called from depth (calls-write-depth.ce:9)

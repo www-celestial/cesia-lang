@@ -19,7 +19,7 @@ took_seconds_bucket{route="a",status="404",le="+Inf"} 2
 took_seconds_sum{route="a",status="404"} 0.5
 took_seconds_count{route="a",status="404"} 2
 
-metrics-labels.ce:18:8: The metric hits_total is a counter: it can't be another kind too.
+metrics-labels.ce:18:8: The metric hits_total is a counter: it can't be another kind too. [E0911]
   18 | metrics.Observe("hits_total", 1.0)
      |        ^
 exit 1

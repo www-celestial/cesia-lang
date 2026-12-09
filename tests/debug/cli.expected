@@ -2,9 +2,10 @@ stopped at cli.ce:6 (start)
 breakpoint cli.ce:4
 stopped at cli.ce:4 (break)
 x = 2
-<prompt>:1:1: Name "nope" doesn't exist.
+<prompt>:1:1: Name "nope" doesn't exist. [E0201]
   1 | nope
     | ^
+  Check its spelling, or give it a value before this line.
 > f (cli.ce:4)
   <file> (cli.ce:6)
 5

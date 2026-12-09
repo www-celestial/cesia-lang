@@ -1,4 +1,5 @@
-condition.ce:3:4: A condition must be true or false, not the number 1.
+condition.ce:3:4: A condition must be true or false, not the number 1. [E0306]
   3 | if 1 io.Print(2) end
     |    ^
+  Write the test itself: if value.Len(xs) > 0, if not value.IsMissing(x).
 exit 1

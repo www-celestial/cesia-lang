@@ -186,12 +186,16 @@ let static env sc celled (base : expr) name =
     Option.bind (List.assoc_opt alias env.spaces) (in_space sname)
   | _ -> None
 
-(* A name that no file defines: when a package of std/ has it, the message says which use to write. *)
-let undefined env name =
+(* A name that no file defines: when a package of std/ has it, the message says which use to write; else the name in scope
+   nearest to it, or a keyword, may be the one meant. *)
+let undefined env sc name =
+  let rec seen sc = Hashtbl.fold (fun k _ acc -> k :: acc) sc.vars (List.map fst sc.overlay) @ match sc.parent with Some p -> seen p | None -> [] in
   match env.home name with
   | Some p when String.equal p name -> Messages.package_unused name
   | Some p -> Messages.moved name p
-  | None -> Messages.undefined name
+  | None ->
+    let names = seen sc @ Hashtbl.fold (fun k _ acc -> k :: acc) env.hoisted [] @ List.map fst env.spaces @ Lexer.words in
+    Messages.undefined ?near:(Messages.near name (List.filter (fun n -> not (String.exists (fun c -> c = '#' || c = '.' || c = ':') n)) names)) name
 
 (* The struct that a pattern names is one the file sees, as any name: Point of its package, geo.Point of a package it uses. *)
 let rec constructors env sc celled = function
@@ -302,7 +306,7 @@ let rec reads env sc celled (e : expr) =
        | None ->
          match env.lookup n.text with
          | Some b -> n.b <- b
-         | None -> fail env e.pos (undefined env n.text))
+         | None -> fail env e.pos (undefined env sc n.text))
     | Assign (n, _) -> n.b <- bound env sc n.text; children go e
     | Set { root; path; _ } ->
       root.b <- bound env sc root.text;

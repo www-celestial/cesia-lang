@@ -1,4 +1,5 @@
-method-use-nested.ce:6:10: Name "far" doesn't exist.
+method-use-nested.ce:6:10: Name "far" doesn't exist. [E0201]
   6 | io.Print(far.Far.Make())
     |          ^
+  Did you mean for?
 exit 1

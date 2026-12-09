@@ -1,7 +1,8 @@
 before
-trace.ce:4:5: Index 4 is outside this array of 3 elements.
+trace.ce:4:5: Index 4 is outside this array of 3 elements. [E0309]
   4 |   xs[i] / 2
     |     ^
+  Indexes go from 1 to value.Len(xs): check the index first.
   in ratio (trace.ce:4)
   called from walk (trace.ce:9)
 exit 1

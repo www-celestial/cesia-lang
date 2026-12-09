@@ -1,4 +1,5 @@
-memory-abs.ce:6:9: Limit "memory" reached.
+memory-abs.ce:6:9: Limit "memory" reached. [E0703]
   6 | b = math.Abs(a)
     |         ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

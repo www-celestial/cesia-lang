@@ -8,9 +8,10 @@ http-caught.ce:19:8: broken
   called from answer (std/http.ce:N)
 Ok("HTTP/1.1 500 Internal Server Error | we know: broken")
 user http-caught.ce 19 /boom: broken
-http-caught.ce:21:7: This dictionary has no key: the text "Missing".
+http-caught.ce:21:7: This dictionary has no key: the text "Missing". [E0318]
   21 |     {}.Missing
      |       ^
+  Check it first with dict.Has(k, d), or read it with dict.GetOr(k, default, d).
   in handle (http-caught.ce:21)
   called from dispatch (std/http.ce:N)
   called from <anonymous> (std/http.ce:N)

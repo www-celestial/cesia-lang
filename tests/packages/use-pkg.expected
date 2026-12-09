@@ -5,11 +5,13 @@ shapes, in src
 tools, in apps
 0 passed, 0 failed
 7 passed, 0 failed
-src/nope.ce:1:5: Module "pkg/nope" doesn't exist.
+src/nope.ce:1:5: Module "pkg/nope" doesn't exist. [E0216]
   1 | use pkg/nope
     |     ^
-src/binary.ce:1:5: What comes with Cesia is used through std/: write use std/json.
+  Check the path of the use: std/NAME, or a folder from the root of the project.
+src/binary.ce:1:5: What comes with Cesia is used through std/: write use std/json. [E0217]
   1 | use pkg/json
     |     ^
-cesia.toml:3:1: The source folder "nope" doesn't exist.
+cesia.toml:3:1: The source folder "nope" doesn't exist. [E0221]
+  Fix src of [project] in cesia.toml: folders inside the project.
 exit 1

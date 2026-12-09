@@ -2,27 +2,30 @@ off:
 5 5 5 5
 5 5 200000
 261000 15000.0
-defaults-depth.ce:5:1: Limit "depth" reached.
+defaults-depth.ce:5:1: Limit "depth" reached. [E0703]
   5 | defn count(n, acc = 0)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in count (defaults-depth.ce:5)
   called from count (defaults-depth.ce:9)
 default:
 5 5 5 5
 5 5 200000
 261000 15000.0
-defaults-depth.ce:5:1: Limit "depth" reached.
+defaults-depth.ce:5:1: Limit "depth" reached. [E0703]
   5 | defn count(n, acc = 0)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in count (defaults-depth.ce:5)
   called from count (defaults-depth.ce:9)
 always:
 5 5 5 5
 5 5 200000
 261000 15000.0
-defaults-depth.ce:5:1: Limit "depth" reached.
+defaults-depth.ce:5:1: Limit "depth" reached. [E0703]
   5 | defn count(n, acc = 0)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in count (defaults-depth.ce:5)
   called from count (defaults-depth.ce:9)
 exit 0

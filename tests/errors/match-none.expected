@@ -1,4 +1,5 @@
-match-none.ce:1:1: No branch of this match accepts the number 1.
+match-none.ce:1:1: No branch of this match accepts the number 1. [E0601]
   1 | match 1 2 -> 3 end
     | ^
+  Add an arm _ -> ... for the other values.
 exit 1

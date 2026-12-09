@@ -1,4 +1,4 @@
-import-capital.ce:2:30: An imported name starts with a capital: Point as P, not p.
+import-capital.ce:2:30: An imported name starts with a capital: Point as P, not p. [E0226]
   2 | use tests/lang/mods/figures {Point as p}
     |                              ^
 exit 1

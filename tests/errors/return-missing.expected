@@ -1,7 +1,8 @@
 missing
 0
-return-missing.ce:14:5: F: the result must be an Int, found missing.
+return-missing.ce:14:5: F: the result must be an Int, found missing. [E0510]
   14 |     return
      |     ^
+  Give a value of the type the parameter, the field or the result says, or change that type.
   in F (return-missing.ce:14)
 exit 1

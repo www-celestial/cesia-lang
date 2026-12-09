@@ -1,4 +1,5 @@
-use-dir.ce:1:5: The folder "tests/errors/emptyfolder" holds no .ce file.
+use-dir.ce:1:5: The folder "tests/errors/emptyfolder" holds no .ce file. [E0213]
   1 | use tests/errors/emptyfolder
     |     ^
+  Put the package's .ce files in the folder, or fix the path of the use.
 exit 1

@@ -4,6 +4,16 @@ let usage () =
   prerr_endline Messages.usage;
   exit 2
 
+(* A command or an option that Cesia doesn't know, with the one meant when one is near, then the usage. *)
+let unknown what known word =
+  let near = if Filename.check_suffix word ".ce" then Some ("cesia run " ^ word) else Messages.near word known in
+  prerr_endline ("cesia: " ^ Messages.unknown_word what word near);
+  usage ()
+
+let commands = [ "run"; "test"; "check"; "fmt"; "build"; "lsp"; "do"; "new"; "pkg"; "upgrade"; "doc"; "version"; "explain" ]
+
+let unknown_flag known = function flag :: _ when String.starts_with ~prefix:"-" flag && not (List.mem flag known) -> unknown "option" known flag | _ -> usage ()
+
 let internal_error e =
   prerr_endline (Messages.internal (Printexc.to_string e));
   exit 3
@@ -39,7 +49,7 @@ let parse_allow (grants : Types.grants) s =
          if scope = Some "" then bad_option (Messages.invalid_permission item);
          match perm_of_name name with
          | Some p -> { g with perms = (p, scope) :: g.perms }
-         | None -> bad_option (Messages.unknown_permission name)
+         | None -> bad_option (Messages.unknown_permission name (Messages.near name [ "read"; "write"; "net"; "exec"; "env"; "ffi"; "native"; "debug"; "all" ]))
        end)
     grants (split_list s)
 
@@ -76,7 +86,7 @@ let parse_limit (l : Types.limits) s =
           | "memory" -> { l with memory_words = parse_size v / 8 }
           | "depth" -> { l with max_depth = parse_count v }
           | "nesting" -> { l with nesting = parse_count v }
-          | name -> bad_option (Messages.unknown_limit name)))
+          | name -> bad_option (Messages.unknown_limit name (Messages.near name [ "steps"; "memory"; "depth"; "nesting" ]))))
     l (split_list s)
 
 (* 80% of the RAM by default: without a limit, one large array can freeze the machine. *)
@@ -195,7 +205,7 @@ let run args =
       options { o with o_cells = true; o_grants = { g with perms = (Types.Debug, None) :: g.perms } } rest
     | file :: rest when not (String.starts_with ~prefix:"--" file) -> o, file, rest
     | [] when o.o_repl -> o, "", []
-    | _ -> usage ()
+    | rest -> unknown_flag [ "--no-spec"; "--no-jit"; "--watch"; "--workers"; "--allow"; "--limit"; "--seed"; "--debugger"; "--repl"; "--cells" ] rest
   in
   let o, file, rest = options (with_default_memory Runtime.default_options) args in
   let readable =
@@ -231,7 +241,7 @@ let one_test arg =
    release keeps it, redirects included: net for any host, ffi=ssl and ffi=crypto for TLS. *)
 let tool_grants = function
   | "pkg" -> "read,write,exec=git,env=HOME,env=XDG_CACHE_HOME,net,ffi=ssl,ffi=crypto"
-  | "check" | "lsp" -> "read"
+  | "check" | "lsp" | "explain" -> "read"
   | "fmt" -> "read,write"
   | _ -> "read,write,net,exec,env=HOME,env=CESIA_RELEASES,ffi=ssl,ffi=crypto,debug"
 
@@ -301,7 +311,7 @@ let test args =
     | "--allow" :: v :: rest -> options o seed cases (allow @ [ v ]) paths rest
     | p :: rest when not (String.starts_with ~prefix:"--" p) -> options o seed cases allow (p :: paths) rest
     | [] -> o, seed, cases, allow, paths
-    | _ -> usage ()
+    | rest -> unknown_flag [ "--no-spec"; "--update"; "--seed"; "--cases"; "--allow" ] rest
   in
   let o, seed, cases, allow, paths = options (with_default_memory Runtime.default_options) None 100 [] [] args in
   let path, only = match paths with [] -> ".", None | [ p ] -> one_test p | _ -> usage () in
@@ -443,13 +453,16 @@ let () =
     | _ :: "build" :: args -> build args
     | [ _; "new"; name ] -> create name
     | [ _; "image-worker"; fd; threads; memory ] -> image_worker fd threads memory
-    | _ :: (("pkg" | "upgrade" | "check" | "fmt") as name) :: args -> exit (tool name args)
+    | _ :: (("pkg" | "upgrade" | "check" | "fmt" | "explain") as name) :: args ->
+      (* cesia check --fix writes the files it fixes: only then may it. *)
+      exit (tool ~grants:(if name = "check" && List.mem "--fix" args then "read,write" else "") name args)
     | [ _; "lsp" ] ->
       (* The protocol counts bytes: Windows must not turn a line end into two. *)
       set_binary_mode_out stdout true;
       exit (tool "lsp" [])
     | _ :: "doc" :: "--site" :: args -> site args
     | _ :: "doc" :: args -> doc args
+    | _ :: word :: _ when word <> "" && word.[0] <> '-' && not (List.mem word commands) -> unknown "command" commands word
     | _ -> usage ()
   with
   | Stdlib.Exit as e -> raise e

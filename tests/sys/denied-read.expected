@@ -1,4 +1,4 @@
-denied-read.ce:3:13: Permission "read" denied for ./x.
+denied-read.ce:3:13: Permission "read" denied for ./x. [E0701]
   3 | io.Print(sys.Read("./x"))
     |             ^
   Run again with --allow read=./x, or a folder that holds it.

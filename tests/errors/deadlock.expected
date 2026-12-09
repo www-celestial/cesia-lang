@@ -1,4 +1,5 @@
-deadlock.ce:8:15: All fibers are waiting and nothing can wake them.
+deadlock.ce:8:15: All fibers are waiting and nothing can wake them. [E0801]
   8 | io.Print(fiber.Wait(a))
     |               ^
+  Make sure something sends on each channel a fiber receives from, or closes it.
 exit 1

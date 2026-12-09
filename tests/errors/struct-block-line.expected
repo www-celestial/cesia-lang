@@ -1,4 +1,5 @@
-struct-block-line.ce:3:7: In the block form of a struct, each field has its own line.
+struct-block-line.ce:3:7: In the block form of a struct, each field has its own line. [E0120]
   3 |   Mass, Speed
     |       ^
+  One field per line: a name, its type if it has one, and = with a default.
 exit 1

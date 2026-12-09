@@ -1,4 +1,5 @@
-comment-dashes.ce:2:7: Comments are written (* ... *).
+comment-dashes.ce:2:7: Comments are written (* ... *). [E0106]
   2 | y = x -- an old comment
     |       ^
+  Write the comment between (* and *).
 exit 1

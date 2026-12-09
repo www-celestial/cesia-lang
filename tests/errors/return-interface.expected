@@ -1,4 +1,4 @@
-return-interface.ce:3:10: There is no type "Nmber".
+return-interface.ce:3:10: There is no type "Nmber". [E0507]
   3 |   Area() Nmber
     |          ^
   A type is Int, Float, Number, Bool, Text, Array, Dict, Function, a struct or an interface.

@@ -1,0 +1,5 @@
+[project]
+name = "near"
+
+[tsks.build]
+run = ["cesia", "run", "main.ce"]

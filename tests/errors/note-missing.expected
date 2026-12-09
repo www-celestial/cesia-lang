@@ -1,4 +1,5 @@
-note-missing.ce:4:2: Module "notes" has no name "Comand".
+note-missing.ce:4:2: Module "notes" has no name "Comand". [E0204]
   4 | @notes.Comand("x")
     |  ^
+  Did you mean notes.Command?
 exit 1

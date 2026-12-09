@@ -1,4 +1,5 @@
-use-missing.ce:1:5: Module "tests/errors/nope" doesn't exist.
+use-missing.ce:1:5: Module "tests/errors/nope" doesn't exist. [E0216]
   1 | use tests/errors/nope
     |     ^
+  Check the path of the use: std/NAME, or a folder from the root of the project.
 exit 1

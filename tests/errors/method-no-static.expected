@@ -1,4 +1,4 @@
-method-no-static.ce:4:14: Rect has no static method "Nope".
+method-no-static.ce:4:14: Rect has no static method "Nope". [E0504]
   4 | io.Print(Rect.Nope())
     |              ^
 exit 1

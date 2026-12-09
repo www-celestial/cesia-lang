@@ -1,8 +1,9 @@
 150001 75000.0
 150001 75000.0
 120000 59999.5
-while-maps.ce:8:28: A condition must be true or false, not the number 1.
+while-maps.ce:8:28: A condition must be true or false, not the number 1. [E0306]
   8 |   while i <= n and cells[i].Open
     |                            ^
+  Write the test itself: if value.Len(xs) > 0, if not value.IsMissing(x).
   in walk (while-maps.ce:8)
 exit 1

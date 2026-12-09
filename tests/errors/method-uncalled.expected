@@ -1,4 +1,4 @@
-method-uncalled.ce:5:17: "Area" is a method of Rect: it must be called.
+method-uncalled.ce:5:17: "Area" is a method of Rect: it must be called. [E0503]
   5 | io.Print(Rect(1).Area)
     |                 ^
   Write x.Area(). On an array: list.Map(it.Area(), xs).

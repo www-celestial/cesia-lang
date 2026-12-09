@@ -1,4 +1,5 @@
-show-shared.ce:7:3: Limit "steps" reached.
+show-shared.ce:7:3: Limit "steps" reached. [E0703]
   7 | io.Print(x)
     |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

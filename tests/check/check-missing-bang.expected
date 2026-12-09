@@ -1,11 +1,18 @@
-missing-bang.ce:5:17: warning: Read can give an Err, which Text doesn't say: write Text!.
+missing-bang.ce:5:17: warning: Read can give an Err, which Text doesn't say: write Text!. [W0203]
   5 | defn Read(path) Text
     |                 ^^^^
-missing-bang.ce:9:15: warning: Check can give an Err, which Int doesn't say: write Int!.
+  Add ! to the result type: Int! is an Ok of an Int, or an Err.
+missing-bang.ce:9:15: warning: Check can give an Err, which Int doesn't say: write Int!. [W0203]
   9 | defn Check(n) Int
     |               ^^^
-missing-bang.ce:16:9: warning: Fail can give an Err, which Int doesn't say: write Int!.
+  Add ! to the result type: Int! is an Ok of an Int, or an Err.
+missing-bang.ce:16:9: warning: Fail can give an Err, which Int doesn't say: write Int!. [W0203]
   16 | Fail(n) Int = result.Err(n)
      |         ^^^
-check: 0 errors, 3 warnings, in 1 file.
+  Add ! to the result type: Int! is an Ok of an Int, or an Err.
+missing-bang.ce:23:3: warning: The variable "f" is given a value that is never read. [W0102]
+  23 |   f = p -> sys.Read(p)?
+     |   ^
+  Take it out, or write _ = to keep only what the right side does.
+check: 0 errors, 4 warnings, in 1 file. cesia explain W0203 tells more.
 exit 0

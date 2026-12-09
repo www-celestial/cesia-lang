@@ -1,15 +1,15 @@
-cesia/echo/echo.ce:3:21: native/ has no engine for TAG: build the engine of this project.
-cesia/echo/echo.ce:3:21: native/ has no engine for TAG (it has 1-ocaml4.14.0-linux-x86_64): build the engine of this project.
-cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs didn't load: it uses Cesia__Version, inside Cesia.
-cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs didn't load: Unix is in the program already.
-cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs didn't load: it needs Stdlib__Format, which this Cesia doesn't hold.
-cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs doesn't give the natives of its cesia.toml: it lacks soon.
-cesia.toml:7:1: [native] natives: Len isn't a private name, as a native of a package is: a small first letter, no _.
-cesia.toml:8:1: [native] has an unknown field engine.
-cesia.toml:7:1: [native] needs package, the folder of a package of the project, and natives, an array of the names of its natives; engines, where its releases keep their engines, is a text, and plugins, the names of those they keep beside them, an array.
-cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs doesn't give the natives of its cesia.toml: it lacks soon.
-cesia.toml:8:1: [native] needs package, the folder of a package of the project, and natives, an array of the names of its natives; engines, where its releases keep their engines, is a text, and plugins, the names of those they keep beside them, an array.
-cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs doesn't give the natives of its cesia.toml: it lacks soon.
-cesia.toml:8:1: [native] needs package, the folder of a package of the project, and natives, an array of the names of its natives; engines, where its releases keep their engines, is a text, and plugins, the names of those they keep beside them, an array.
-cesia.toml:5:1: [native] needs package, the folder of a package of the project, and natives, an array of the names of its natives; engines, where its releases keep their engines, is a text, and plugins, the names of those they keep beside them, an array.
+cesia/echo/echo.ce:3:21: native/ has no engine for TAG: build the engine of this project. [E1012]
+cesia/echo/echo.ce:3:21: native/ has no engine for TAG (it has 1-ocaml4.14.0-linux-x86_64): build the engine of this project. [E1012]
+cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs didn't load: it uses Cesia__Version, inside Cesia. [E1013]
+cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs didn't load: Unix is in the program already. [E1013]
+cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs didn't load: it needs Stdlib__Format, which this Cesia doesn't hold. [E1013]
+cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs doesn't give the natives of its cesia.toml: it lacks soon. [E1013]
+cesia.toml:7:1: [native] natives: Len isn't a private name, as a native of a package is: a small first letter, no _. [E1011]
+cesia.toml:8:1: [native] has an unknown field engine. Did you mean engines? [E1203]
+cesia.toml:7:1: [native] needs package, the folder of a package of the project, and natives, an array of the names of its natives; engines, where its releases keep their engines, is a text, and plugins, the names of those they keep beside them, an array. [E1011]
+cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs doesn't give the natives of its cesia.toml: it lacks soon. [E1013]
+cesia.toml:8:1: [native] needs package, the folder of a package of the project, and natives, an array of the names of its natives; engines, where its releases keep their engines, is a text, and plugins, the names of those they keep beside them, an array. [E1011]
+cesia/echo/echo.ce:3:21: The engine native/echo-TAG.cmxs doesn't give the natives of its cesia.toml: it lacks soon. [E1013]
+cesia.toml:8:1: [native] needs package, the folder of a package of the project, and natives, an array of the names of its natives; engines, where its releases keep their engines, is a text, and plugins, the names of those they keep beside them, an array. [E1011]
+cesia.toml:5:1: [native] needs package, the folder of a package of the project, and natives, an array of the names of its natives; engines, where its releases keep their engines, is a text, and plugins, the names of those they keep beside them, an array. [E1011]
 exit 0

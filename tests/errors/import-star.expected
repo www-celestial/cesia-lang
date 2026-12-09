@@ -1,4 +1,5 @@
-import-star.ce:2:30: Expected a name, found *.
+import-star.ce:2:30: Expected a name, found *. [E0109]
   2 | use tests/lang/mods/figures {*}
     |                              ^
+  Look just before the mark: an end, a ) or a , is often missing there.
 exit 1

@@ -1,18 +1,22 @@
-unparsed/alone.ce:2:13: Expected an expression, found the end of the file.
+unparsed/alone.ce:2:13: Expected an expression, found the end of the file. [E0109]
   2 | total = (1 +
     |             ^
+  Look just before the mark: an end, a ) or a , is often missing there.
 0 passed, 1 failed
 exit 1
-unparsed/lib/twice.ce:1:17: Expected an expression, found ).
+unparsed/lib/twice.ce:1:17: Expected an expression, found ). [E0109]
   1 | twice(x) = 2 * x)
     |                 ^
+  Look just before the mark: an end, a ) or a , is often missing there.
 0 passed, 1 failed
 exit 1
-unparsed/alone.ce:2:13: Expected an expression, found the end of the file.
+unparsed/alone.ce:2:13: Expected an expression, found the end of the file. [E0109]
   2 | total = (1 +
     |             ^
-unparsed/lib/twice.ce:1:17: Expected an expression, found ).
+  Look just before the mark: an end, a ) or a , is often missing there.
+unparsed/lib/twice.ce:1:17: Expected an expression, found ). [E0109]
   1 | twice(x) = 2 * x)
     |                 ^
+  Look just before the mark: an end, a ) or a , is often missing there.
 0 passed, 2 failed
 exit 1

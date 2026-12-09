@@ -1,4 +1,5 @@
-memory-neg.ce:5:5: Limit "memory" reached.
+memory-neg.ce:5:5: Limit "memory" reached. [E0703]
   5 | b = -a
     |     ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
 exit 1

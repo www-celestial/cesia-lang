@@ -1,6 +1,7 @@
-unsaved.ce:2:1: Module "io" has no name "Prnt".
+unsaved.ce:2:1: Module "io" has no name "Prnt". [E0204]
   2 | io.Prnt(1)
     | ^^^^^^^
-check: 1 error, 0 warnings, in 1 file.
+  Did you mean io.Print?
+check: 1 error, 0 warnings, in 1 file. cesia explain E0204 tells more.
 exit 1
 exit 0

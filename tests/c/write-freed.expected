@@ -1,4 +1,4 @@
-write-freed.ce:4:2: This block was freed.
+write-freed.ce:4:2: This block was freed. [E1008]
   4 | c.Write("u8", 0, [1], b)
     |  ^
 exit 1

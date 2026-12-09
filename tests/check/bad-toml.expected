@@ -1,5 +1,6 @@
-cesia.toml:3:1: Numbers and dates aren't supported in this file.
+cesia.toml:3:1: Numbers and dates aren't supported in this file. [E1201]
   3 | src = 3
     | ^^^
-check: 1 error, 0 warnings, in 1 file.
+  cesia.toml takes tables, and keys with a text, an array of texts, or true and false.
+check: 1 error, 0 warnings, in 1 file. cesia explain E1201 tells more.
 exit 1

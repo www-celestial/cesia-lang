@@ -1,4 +1,5 @@
-interface-default.ce:2:34: A parameter of an interface has no default.
+interface-default.ce:2:34: A parameter of an interface has no default. [E0122]
   2 | interface Scalable { Scaled(by = 2) }
     |                                  ^
+  An interface lists methods, one per line: a name and its parameters, as Area().
 exit 1

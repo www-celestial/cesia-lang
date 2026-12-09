@@ -1,5 +1,5 @@
 > cesia run open.ce
-open.ce:6:4: Permission "ffi" denied for m.
+open.ce:6:4: Permission "ffi" denied for m. [E0701]
   6 |   c.Open("m", version = 6)?
     |    ^
   Run again with --allow ffi=m.

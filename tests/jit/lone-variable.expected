@@ -1,4 +1,4 @@
-lone-variable.ce:7:5: "K" has no value yet.
+lone-variable.ce:7:5: "K" has no value yet. [E0211]
   7 |     K
     |     ^
   Give it a value before reading it.

@@ -1,49 +1,58 @@
 off:
-limit-callee.ce:4:1: Limit "steps" reached.
+limit-callee.ce:4:1: Limit "steps" reached. [E0703]
   4 | f(x) = x + 1
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in f (limit-callee.ce:4)
   called from run (limit-callee.ce:11)
-limit-callee.ce:5:1: Limit "steps" reached.
+limit-callee.ce:5:1: Limit "steps" reached. [E0703]
   5 | defn count(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in count (limit-callee.ce:5)
   called from run (limit-callee.ce:11)
-limit-callee.ce:4:1: Limit "depth" reached.
+limit-callee.ce:4:1: Limit "depth" reached. [E0703]
   4 | f(x) = x + 1
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in f (limit-callee.ce:4)
   called from run (limit-callee.ce:11)
 always:
-limit-callee.ce:4:1: Limit "steps" reached.
+limit-callee.ce:4:1: Limit "steps" reached. [E0703]
   4 | f(x) = x + 1
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in f (limit-callee.ce:4)
   called from run (limit-callee.ce:11)
-limit-callee.ce:5:1: Limit "steps" reached.
+limit-callee.ce:5:1: Limit "steps" reached. [E0703]
   5 | defn count(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in count (limit-callee.ce:5)
   called from run (limit-callee.ce:11)
-limit-callee.ce:4:1: Limit "depth" reached.
+limit-callee.ce:4:1: Limit "depth" reached. [E0703]
   4 | f(x) = x + 1
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in f (limit-callee.ce:4)
   called from run (limit-callee.ce:11)
 hot:
-limit-callee.ce:4:1: Limit "steps" reached.
+limit-callee.ce:4:1: Limit "steps" reached. [E0703]
   4 | f(x) = x + 1
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in f (limit-callee.ce:4)
   called from run (limit-callee.ce:11)
-limit-callee.ce:5:1: Limit "steps" reached.
+limit-callee.ce:5:1: Limit "steps" reached. [E0703]
   5 | defn count(n)
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in count (limit-callee.ce:5)
   called from run (limit-callee.ce:11)
-limit-callee.ce:4:1: Limit "depth" reached.
+limit-callee.ce:4:1: Limit "depth" reached. [E0703]
   4 | f(x) = x + 1
     | ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
   in f (limit-callee.ce:4)
   called from run (limit-callee.ce:11)
 exit 1

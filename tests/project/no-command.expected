@@ -1,3 +1,3 @@
 > cesia_no_such_command
-Can't start cesia_no_such_command: No such file or directory.
+Can't start cesia_no_such_command: No such file or directory. [E0805]
 exit 1

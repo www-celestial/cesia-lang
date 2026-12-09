@@ -1,4 +1,5 @@
-colon-range.ce:4:11: A range is written with two dots, as in 1..n, which is list.Range(1, n), and a method is reached with one dot.
+colon-range.ce:4:11: A range is written with two dots, as in 1..n, which is list.Range(1, n), and a method is reached with one dot. [E0112]
   4 | io.Print(1:5)
     |           ^
+  Write 1..n for a range, and x.Method() for a method.
 exit 1

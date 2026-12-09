@@ -1,4 +1,4 @@
-import-as-alias.ce:3:30: "Io" already names std/io, at line 2.
+import-as-alias.ce:3:30: "Io" already names std/io, at line 2. [E0214]
   3 | use tests/lang/mods/figures {Point as Io}
     |                              ^
   Give one of them another name with as.

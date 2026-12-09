@@ -1,5 +1,6 @@
-type-field.ce:5:3: Line: From must be a Point, found an Int.
+type-field.ce:5:3: Line: From must be a Point, found an Int. [E0510]
   5 |   Line(1)
     |   ^
+  Give a value of the type the parameter, the field or the result says, or change that type.
   in make (type-field.ce:5)
 exit 1
