@@ -138,6 +138,16 @@ let environment () =
      (* HOME for the fonts of the user, which fontconfig reads; CESIA_SANDBOX_LOG=1 logs each call the sandbox refuses. *)
      @ pass "HOME" @ pass "CESIA_SANDBOX_LOG")
 
+(* How a worker ended, from its status. *)
+let ended = function
+  | Unix.WSIGNALED s when s = Sys.sigsys -> "the sandbox stopped a system call it doesn't allow"
+  | Unix.WSIGNALED s when s = Sys.sigxfsz -> "its answer passed the memory allowed"
+  | Unix.WSIGNALED s when s = Sys.sigsegv -> "SIGSEGV"
+  | Unix.WSIGNALED s when s = Sys.sigabrt -> "SIGABRT"
+  | Unix.WSIGNALED s -> Printf.sprintf "signal %d" s
+  | Unix.WEXITED c -> Printf.sprintf "exit %d" c
+  | Unix.WSTOPPED s -> Printf.sprintf "stopped %d" s
+
 (* Windows has neither walls the worker could raise: std/image says so at its first image, as an Err. *)
 let no_sandbox = "std/image decodes in a worker walled in by the sandbox of Linux (seccomp, Landlock) or of macOS (Seatbelt): Windows has none of them yet"
 
@@ -167,9 +177,11 @@ let spawn poll ctx =
   | [ Wire.Bool true; Wire.Text "ready"; Wire.Text v; Wire.Text level ] -> version := v; sandbox := level; w
   | Wire.Bool false :: Wire.Text code :: Wire.Text m :: _ -> bury poll w; raise (Failed (code, m))
   | _ -> bury poll w; raise (Failed ("library", "the worker gave no answer"))
-  | exception (End_of_file | Wire.Bad _) ->
+  | exception Wire.Bad _ -> bury poll w; raise (Failed ("library", "the worker gave no answer"))
+  | exception End_of_file ->
+    let status = (try snd (Unix.waitpid [] w.pid) with Unix.Unix_error _ -> Unix.WEXITED 0) in
     bury poll w;
-    raise (Failed ("library", "the worker stopped at its start: cesia image-worker needs the plugin cesia_image.cmxs and libvips 8.15 or later"))
+    raise (Failed ("library", "the worker stopped at its start (" ^ ended status ^ "): cesia image-worker needs the plugin cesia_image.cmxs and libvips 8.15 or later"))
 
 (* A free worker: one idle, a new one while there are fewer than allowed, or the fiber waits for one to be given back. *)
 let rec take poll ctx =
@@ -317,14 +329,7 @@ let run poll ctx (a : t array) : t =
        give poll w;
        if !timed_out then fault ctx.w "time" (Printf.sprintf "The image took more than %g seconds: its worker was stopped." seconds)
        else
-         let why = match status with
-           | Unix.WSIGNALED s when s = Sys.sigsys -> "the sandbox stopped a system call it doesn't allow"
-           | Unix.WSIGNALED s when s = Sys.sigxfsz -> "its answer passed the memory allowed"
-           | Unix.WSIGNALED s -> Printf.sprintf "signal %d" s
-           | Unix.WEXITED c -> Printf.sprintf "exit %d" c
-           | Unix.WSTOPPED s -> Printf.sprintf "stopped %d" s
-         in
-         fault ctx.w "crash" ("The worker that decoded the image stopped (" ^ why ^ "), as a damaged file or one past the memory allowed can make it.")
+         fault ctx.w "crash" ("The worker that decoded the image stopped (" ^ ended status ^ "), as a damaged file or one past the memory allowed can make it.")
      | Wire.Bad m ->
        finish ();
        bury poll w;
