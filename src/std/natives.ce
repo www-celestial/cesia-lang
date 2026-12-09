@@ -13,6 +13,7 @@ use std/metrics
 use std/c
 use std/lapack
 use std/cesia
+use std/program
 use std/bug
 use std/dict
 use std/fiber
@@ -76,6 +77,11 @@ use std/vips
 (** cesia
     Cesia about itself: its version, its binary, its libraries, the fingerprints of cesia.lock, cesia.toml read as tables,
     the uses of a source, and the documentation as the docs site reads it. *)
+
+(** program
+    The program that runs, read-only: what its annotations collect, the annotations of a definition, the parameters of a
+    function and the packages loaded. Nothing in it adds, takes away or replaces a definition. About source files that
+    don't run, std/cesia. *)
 
 (** sqlite3
     SQLite's natives, which std/sql builds on: pools of connections, statements, cursors and scripts. Loaded at the first
@@ -2177,8 +2183,8 @@ use std/vips
 
 (** cesia.Definitions(source)
     For tools: what a source defines at its top, as the parser reads it, in an Ok: a list of structs with Name, Owner (the
-    struct of a method, or missing), Kind ("function", "method", "static", "struct", "interface", "value", "use" or
-    "import"), Line and Column (where the name is, from 1, in characters), and the Signature and Text of its documentation,
+    struct of a method, or missing), Kind ("function", "method", "static", "struct", "annotation", "interface", "value",
+    "use" or "import"), Line and Column (where the name is, from 1, in characters), and the Signature and Text of its documentation,
     "" when it has none; a use has the name the code gives the package, and its path as its Signature; each name its braces
     import has the name the code gives it, and its package's path and its name there as its Signature. An Err of {Line,
     Message} for a source that doesn't read. Nothing runs: cesia lsp finds a name with it.
@@ -2204,6 +2210,36 @@ use std/vips
       [r.Name for r in cesia.Reads("defn f(a)\n  a * rate\nend\nf(k)")?] --> ["rate", "k"]
       cesia.Reads("total = 0\ntotal + step")?[1].Line --> 2
       cesia.Reads("x = (").Error.Line --> 1 *)
+
+(** program.Collected(S)
+    What the annotation S collects: for each label @S(...) of the program, in the order the packages load (a package's
+    files by name, then lines), what S's Collect(label, of, at) gives, where label is the label's value, of the definition
+    under it (the function or the struct of a parameter or a field) and at the entry below. Without a Collect, each label
+    is that entry: {Name, Kind, Part, Of, Value, Annotation, Package, File, Line}, Kind one of "defn", "value", "struct",
+    "field" and "param", Part the field or the parameter, else missing. Made at the first question and kept, so the second
+    gives the same list; a program that never asks makes none. Collect runs once per label, with no permission and at most
+    10,000,000 steps: the same list on every machine. *)
+
+(** program.Notes(d)
+    The labels on a function or a struct, its parameters' and its fields' included, each the entry of program.Collected
+    without a Collect, in their order.
+
+      program.Notes(math.Inc) --> [] *)
+
+(** program.Params(f)
+    The parameters of a function, or the fields of a struct, in order: a list of structs with Name, Type (the name of the
+    type written, as "Int" or "geo.Point", or missing) and Default (whether it has one). A native gives []. For frameworks:
+    what a handler asks, read once at the start, as std/inject does.
+
+      [p.Name for p in program.Params((a, b = 2) -> a + b)] --> ["a", "b"]
+      program.Params((a, b = 2) -> a + b)[2].Default --> true
+      program.Params(list.Sort) --> [] *)
+
+(** program.Packages()
+    The packages loaded, in the order they loaded: a list of structs with Path (as a use names it: "std/list",
+    "src/invoices", a lone file without its .ce) and Files.
+
+      program.Packages()[1].Files[1] != "" --> true *)
 
 (** cesia.Keywords()
     The reserved words of the language, then it, as, _, ? and .., which mean something in some places only: what a highlighter

@@ -1,0 +1,5 @@
+(* An imported annotation is written alone. *)
+use tests/lang/mods/notes {Command}
+
+@notes.Command("x")
+f() = 1

@@ -121,6 +121,9 @@ val stray : (exn -> string option) ref
 (** That panic, of such an error raised in [ctx], or [None] for another exception. *)
 val stray_panic : ctx -> exn -> exn option
 
+(** True while code runs with no permission at all: an annotation's Collect. *)
+val offline : bool ref
+
 (** Is the permission granted, for this path if any? [name] and [at] as for {!check_perm}. *)
 val granted : ?name:bool -> ?at:string -> world -> perm -> string option -> bool
 

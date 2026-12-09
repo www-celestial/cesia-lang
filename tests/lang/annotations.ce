@@ -1,0 +1,91 @@
+(** Annotations: declared with annotation S on [targets], written @S(args) above a definition or a field, or before a
+    parameter, and read by program.Collected, program.Notes and program.Params. *)
+use std/bug
+use std/cesia
+use std/list
+use std/program
+use std/value
+use tests/lang/mods/labelled
+use tests/lang/mods/notes {Command, Retry, Tag as Label, Where}
+
+(** Counts its arguments. *)
+@Command("count", Help = "Counts its arguments.")
+count(args) = value.Len(args)
+
+@Command("greet", Help = "Says hello.")
+@Label("hi")
+defn greet(args, @Label("p") extra = 0)
+  (** Says hello to its first argument. *)
+  "hello $(args[1])"
+end
+
+(** Saved, and wrapped at load by Retry. *)
+@Retry(Times = 2)
+@Command("backup")
+backup(args) = "saved"
+
+(** A value with a label. *)
+@Label("v")
+Limit = 10
+
+@Label("s")
+struct Point
+  (** A struct with labels on it and on a field. *)
+  @Label("x")
+  X Int = 0
+  Y Int = 0
+end
+
+annotation Mark on [defn] many
+  (** A mark, which may come several times on one definition. *)
+  Word Text = ""
+end
+
+annotation Boom on [defn]
+  (** A label that panics when it is made: a test that never asks for it shows nothing runs before. *)
+  Word Text = bug.Panic("made too early")
+end
+
+(** Marked twice. *)
+@Mark("a")
+@Mark("b")
+marked() = 1
+
+(** A label that no one asks for. *)
+@Boom
+never() = 1
+
+(** Where it is. *)
+@Where
+here() = 1
+
+defn usesAnnotation()
+  (** annotation stays a name: it is a word only at the start of annotation Name on [. *)
+  annotation = 3
+  annotation + 1
+end
+
+commands() = program.Collected(Command)
+labels() = program.Collected(Label)
+
+isCollectedInTheOrderOfLoad() = value.Equal([c.Name for c in commands()], ["a1", "b1", "b2", "count", "greet", "backup"])
+isCollectGivesWhatItMakes() = commands()[5].Help == "Says hello." and commands()[5].Run(["Ada"]) == "hello Ada"
+isCollectedKept() = value.Equal(program.Collected(Command), commands())
+isWrappedAtLoad() = backup(["x"]) == "retried 2: saved"
+isCollectAboveAWrapGetsTheWrapped() = commands()[6].Run(["x"]) == "retried 2: saved"
+isEntryWithoutCollect() = value.Equal([[t.Name, t.Kind, t.Part, t.Value.Word] for t in labels()],
+  [["greet", "defn", missing, "hi"], ["greet", "param", "extra", "p"], ["Limit", "value", missing, "v"],
+   ["Point", "struct", missing, "s"], ["Point", "field", "X", "x"]])
+isEntryKnowsWhere() = labels()[1].Of(["Bo"]) == "hello Bo" and labels()[3].Of == 10 and labels()[1].Package == "tests/lang/annotations"
+isEntryLine() = labels()[1].Line == 16 and labels()[2].Line == 17
+isCollectGetsTheEntry() = value.Equal(program.Collected(Where), ["here:59"])
+isManyTwiceOnOne() = value.Equal([[m.Name, m.Value.Word] for m in program.Collected(Mark)], [["marked", "a"], ["marked", "b"]])
+isNeverMadeUntilAsked() = never() == 1
+isNotesOfAFunction() = value.Equal([[n.Kind, n.Part] for n in program.Notes(greet)], [["defn", missing], ["defn", missing], ["param", "extra"]])
+isNotesOfAStruct() = value.Len(program.Notes(Point)) == 2 and value.Len(program.Notes(usesAnnotation)) == 0
+isParamsOfAFunction() = value.Equal([[p.Name, p.Default] for p in program.Params(greet)], [["args", false], ["extra", true]])
+isParamsOfAStruct() = value.Equal([[p.Name, p.Type] for p in program.Params(Point)], [["X", "Int"], ["Y", "Int"]])
+isPackagesLoaded() = "tests/lang/mods/notes" in [p.Path for p in program.Packages()]
+isAPackageOfTwoFiles() = value.Len(list.FindFirst(p -> p.Path == "tests/lang/mods/labelled", program.Packages()).Files) == 2
+isAnnotationStillAName() = usesAnnotation() == 4
+isDefinitionsGivesAnnotations() = value.Equal([d.Kind for d in cesia.Definitions("annotation A on [defn]\n  X Int\nend\n@A(1)\nf() = 1")!], ["annotation", "function"])

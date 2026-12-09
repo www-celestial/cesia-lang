@@ -1,0 +1,5 @@
+(* No () without arguments: one spelling. *)
+use tests/lang/mods/notes {Where}
+
+@Where()
+f() = 1

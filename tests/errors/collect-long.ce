@@ -1,0 +1,17 @@
+(* Collect has at most 10,000,000 steps: a start can't hang on it. *)
+use std/program
+
+annotation Loops on [defn]
+  (** Never ends. *)
+  defn Collect(label, f)
+    n = 0
+    while true
+      n += 1
+    end
+  end
+end
+
+@Loops
+f() = 1
+
+program.Collected(Loops)

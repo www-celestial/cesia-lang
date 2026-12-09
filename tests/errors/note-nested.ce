@@ -1,0 +1,8 @@
+(* An annotation inside a function is refused: what it would label has no name a program can list. *)
+use tests/lang/mods/notes {Tag}
+
+defn f()
+  @Tag("x")
+  y = 1
+  y
+end

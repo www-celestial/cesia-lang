@@ -1,0 +1,6 @@
+(* The same annotation twice on one definition, without many. *)
+use tests/lang/mods/notes
+
+@notes.Command("a")
+@notes.Command("b")
+f(args) = 1

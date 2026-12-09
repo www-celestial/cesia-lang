@@ -1,0 +1,5 @@
+(** Labels in the first file of a package, for the order of program.Collected. *)
+use tests/lang/mods/notes {Command}
+
+@Command("a1")
+a1(args) = "a1"

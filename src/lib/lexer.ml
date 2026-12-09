@@ -10,7 +10,7 @@ type tok =
   | PLUS | MINUS | STAR | SLASH | CARET
   | ASSIGN | EQEQ | NE | LT | LE | GT | GE
   | PLUSEQ | MINUSEQ | STAREQ | SLASHEQ
-  | ARROW | COLON | SEMI | COMMA | DOT | DOTDOT | QUESTION | BANG
+  | ARROW | COLON | SEMI | COMMA | DOT | DOTDOT | QUESTION | BANG | AT
   | LP | RP | LB | RB | LC | RC
   | NL
   | EOF
@@ -281,6 +281,7 @@ let rec scan st ~in_code : token array =
         | '.', _ -> one DOT
         | '?', _ -> one QUESTION
         | '!', _ -> one BANG
+        | '@', _ -> one AT
         | '(', _ -> incr depth; one LP
         | ')', _ ->
           if in_code && !depth = 0 then begin

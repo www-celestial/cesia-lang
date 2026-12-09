@@ -1,0 +1,5 @@
+(* An annotation goes only on the targets its declaration lists. *)
+use tests/lang/mods/notes {Command}
+
+@Command("x")
+struct S { X }

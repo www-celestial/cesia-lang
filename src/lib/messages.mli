@@ -28,6 +28,12 @@ val underscore_name : string -> string -> string -> t
 val private_member : string -> t
 val undefined : string -> t
 
+(** Annotations: a label above what isn't a definition at the top of a file; @Name() or @x.y.z; an unknown target. *)
+val note_place : t
+val note_form : t
+val note_target : t
+val collect_stopped : string -> bool -> t
+
 (** [moved name p]: a name of std/p written without its package, as Print for io.Print. *)
 val package_unused : string -> t
 val moved : string -> string -> t

@@ -1,0 +1,4 @@
+collect-long.ce:17:8: Loops.Collect ran too long: it has 10,000,000 steps.
+  17 | program.Collected(Loops)
+     |        ^
+exit 1

@@ -277,7 +277,7 @@ let rec reads env sc celled (e : expr) =
     | Field ({ e = Var { text; _ }; _ }, name)
       when List.mem_assoc text env.spaces && find env sc celled text = None ->
       (* r.name: a variable of another module. *)
-      let found = if Lexer.is_public name then (List.assoc text env.spaces) name else None in
+      let found = if Lexer.is_public name || name.[0] = '#' then (List.assoc text env.spaces) name else None in
       (match found with
        | Some b -> e.e <- Var { text = name; b }
        | None -> fail env e.pos (Messages.no_name text name))

@@ -1,0 +1,5 @@
+(* Only what is declared annotation goes after @: a plain struct is refused at load. *)
+struct Plain { X }
+
+@Plain(1)
+f() = 1

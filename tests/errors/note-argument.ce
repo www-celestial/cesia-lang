@@ -1,0 +1,8 @@
+(* A label is a call: a field that the annotation lacks is refused, at the label. *)
+use std/program
+use tests/lang/mods/notes {Command}
+
+@Command("x", Hlep = "typo")
+f(args) = 1
+
+program.Collected(Command)

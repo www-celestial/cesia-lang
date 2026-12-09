@@ -1,0 +1,8 @@
+(** Labels in the second file of a package. *)
+use tests/lang/mods/notes
+
+@notes.Command("b1")
+b1(args) = "b1"
+
+@notes.Command("b2")
+b2(args) = "b2"

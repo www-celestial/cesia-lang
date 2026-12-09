@@ -1,0 +1,4 @@
+note-bad-target.ce:2:20: An annotation goes on defn, value, struct, field or param.
+  2 | annotation Bad on [method]
+    |                    ^
+exit 1

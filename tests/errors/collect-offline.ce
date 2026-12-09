@@ -1,0 +1,17 @@
+(* Collect runs with no permission: reading a file stops it, even with --allow read. *)
+use std/program
+use std/sys
+
+annotation Reads on [defn]
+  (** Reads a file when collected. *)
+  Path Text
+
+  defn Collect(label, f)
+    sys.Read(label.Path)
+  end
+end
+
+@Reads("collect-offline.ce")
+f() = 1
+
+program.Collected(Reads)

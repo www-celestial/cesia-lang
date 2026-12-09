@@ -1,0 +1,5 @@
+(* An annotation above what is no definition. *)
+use tests/lang/mods/notes {Tag}
+
+@Tag("x")
+use std/io

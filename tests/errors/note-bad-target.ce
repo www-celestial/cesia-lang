@@ -1,0 +1,4 @@
+(* The targets are defn, value, struct, field and param. *)
+annotation Bad on [method]
+  X Int = 1
+end

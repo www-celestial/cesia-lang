@@ -1,0 +1,40 @@
+(** Annotations for tests/lang/annotations.ce, declared in a package of their own. *)
+
+annotation Command on [defn]
+  (** A command of a tool: its name and its help, collected with the function under it.
+
+        @Command("greet", Help = "Says hello.") *)
+  Name Text
+  Help Text = ""
+
+  defn Collect(label, f)
+    {Name: label.Name, Help: label.Help, Run: f}
+  end
+end
+
+annotation Tag on [defn, value, struct, field, param]
+  (** A word on anything, collected as it is.
+
+        @Tag("hot") *)
+  Word Text = ""
+end
+
+annotation Retry on [defn]
+  (** Retries the function under it: Wrap gives what replaces it, at load.
+
+        @Retry(Times = 2) *)
+  Times Int = 3
+
+  defn Wrap(label, f)
+    (args) -> "retried $(label.Times): $(f(args))"
+  end
+end
+
+annotation Where on [defn]
+  (** Where a function is: Collect's third parameter gets the entry of the label.
+
+        @Where *)
+  defn Collect(label, f, at)
+    "$(at.Name):$(at.Line)"
+  end
+end

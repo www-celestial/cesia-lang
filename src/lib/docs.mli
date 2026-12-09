@@ -1,5 +1,5 @@
-(** The reader of the documentation in the sources, which cesia test and cesia.Definitions need: the rest of it, cesia doc
-    and the natives Doc, DocNames and DocEntry, is the plugin cesia_docs.cmxs (src/docs/). A [(** *)] documents what it
+(** The reader of the documentation in the sources, which cesia test needs: the rest of it, cesia doc and the natives
+    Doc, DocNames, DocEntry and Definitions, is the plugin cesia_docs.cmxs (src/docs/). A [(** *)] documents what it
     belongs to: the definition whose body it opens, or the one-line definition at the end of whose line or just above which
     it is; a field, a parameter or the result at the end of its line. Natives have no source: [std/natives.ce] holds a
     [(** *)] for each, whose first line is its signature. *)
@@ -35,7 +35,3 @@ val language : string list
 (** The lines of a documentation that are examples, indented under its text, each with its line number: those of the
     [(** *)] at the top of the file first, then those of its names. *)
 val examples : string -> (int * string) list
-
-(** [cesia.Definitions(source)]: an Ok of what a source defines at its top, as the parser reads it, each [{Name, Owner,
-    Kind, Line, Column, Signature, Text}]; an Err of [{Line, Message}] for a source that doesn't read. *)
-val definitions : ctx -> t array -> t

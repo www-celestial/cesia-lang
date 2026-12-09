@@ -1,0 +1,4 @@
+note-method.ce:6:2: An annotation goes on the line above a definition at the top of a file, above a field, or before a parameter of such a function.
+  6 | @Tag("x")
+    |  ^
+exit 1

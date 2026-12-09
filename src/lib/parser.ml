@@ -25,6 +25,9 @@ type p = {
   mutable guard : (Pos.t * expr) option;  (* the [if c] of [return x if c], read by [expr] *)
   mutable imports : (string * (string * string * import)) list;  (* use x {B as C}: C to x, its path and the import *)
   mutable code : bool;  (* a statement other than a use is read at the top of the file *)
+  mutable top : string;  (* the function at the top of the file whose parameters are read, else "" *)
+  mutable noted : string list;  (* the labels read: @S@def;kind;part, which [note] checks for one twice on a place *)
+  mutable extra : (unit -> expr) list;  (* what annotations add to the file, made at its end ([noted], [targets]) *)
 }
 
 let error p pos (m : Messages.t) =
@@ -53,7 +56,7 @@ let tok_text = function
   | FALSE -> "false" | MISSING -> "missing" | PLUS -> "+" | MINUS -> "-" | STAR -> "*" | SLASH -> "/"
   | CARET -> "^" | ASSIGN -> "=" | EQEQ -> "==" | NE -> "!=" | LT -> "<" | LE -> "<=" | GT -> ">" | GE -> ">="
   | PLUSEQ -> "+=" | MINUSEQ -> "-=" | STAREQ -> "*=" | SLASHEQ -> "/=" | ARROW -> "->" | COLON -> ":"
-  | SEMI -> ";" | COMMA -> "," | DOT -> "." | DOTDOT -> ".." | QUESTION -> "?" | BANG -> "!" | LP -> "(" | RP -> ")" | LB -> "[" | RB -> "]" | LC -> "{" | RC -> "}"
+  | SEMI -> ";" | COMMA -> "," | DOT -> "." | DOTDOT -> ".." | QUESTION -> "?" | BANG -> "!" | AT -> "@" | LP -> "(" | RP -> ")" | LB -> "[" | RB -> "]" | LC -> "{" | RC -> "}"
 
 let unexpected p what =
   let t = cur p in
@@ -305,22 +308,25 @@ and it_sugar p (args : arg array) =
 
 (* The body of a function: its node ids restart from zero. *)
 and in_func p fname fpos parse =
-  let saved_id = p.next_id and saved_loop = p.loop and saved_fn = p.in_function in
+  let saved_id = p.next_id and saved_loop = p.loop and saved_fn = p.in_function and saved_top = p.top in
   p.next_id <- 0;
   p.loop <- None;
   p.in_function <- true;
+  p.top <- (if saved_fn then "" else fname);
   let params, ret, body = parse () in
   let nnodes = p.next_id in
   p.next_id <- saved_id;
   p.loop <- saved_loop;
-  p.in_function <- saved_fn;
+  p.in_function <- saved_fn; p.top <- saved_top;
   { fname; params; ret; body = Lazy.from_val body; nnodes; fpos; nvars = 0; var_names = [||]; captures = [||];
     maybe_undef = [||]; has_return = false; has_self_tail = false; kept = 0; cell_of = [||]; export_of = [||];
     no_number = None; named = false }
 
 (* NAME [TYPE] [= default]: a parameter, or a field of a struct in either form. *)
 and param p what =
+  let ls = labels p in
   let pname = word p what in
+  List.iter (fun i -> note p i p.top (if what = "a field name" then "field" else "param") pname) ls;
   let ptype = match (cur p).t with NAME _ -> Some (value_type p) | _ -> None in
   let default = if (cur p).t == ASSIGN then (advance p; Some (expr p)) else None in
   { pname; default; ptype }
@@ -741,13 +747,14 @@ and fields_lit p pos saved_index =
 
 (* struct Name { field, field = default }, or struct Name and a line end, then one field per line until end: a function
    that builds the struct. *)
-and struct_def p pos =
+and struct_def ?(on = false) p pos =
   if p.in_function then error p pos Messages.struct_nested;
   advance p;
   let sname = bound_name p "a struct name" in
+  if on then targets p pos sname;
   let f =
     in_func p sname pos (fun () ->
-        let ps = if p.toks.(p.i).t == NL then field_lines p else listed p LC RC "a field name" in
+        let ps = if p.toks.(p.i).t == NL then field_lines ~on:(if on then sname else "") p else listed p LC RC "a field name" in
         (* A field that takes missing has it as its default. *)
         let optional q =
           match q.ptype with
@@ -762,14 +769,61 @@ and struct_def p pos =
   node p pos (Fn_def (name sname, f))
 
 (* The fields of the block form, each alone on its line, up to end. *)
-and field_lines p =
+(* annotation S on [defn, value, struct, field, param] many, after S: the marks #S, #S@many and #S@T of each target. *)
+and targets p pos s =
+  p.i <- p.i + 1;
+  expect p LB "\"[\"";
+  let target p = let at = (cur p).pos in match (cur p).t with DEFN -> advance p; "defn" | STRUCT -> advance p; "struct"
+    | NAME ("value" | "field" | "param" as t) -> advance p; t | _ -> error p at Messages.note_target in
+  let ts = with_mode p Ignore (fun () -> comma_list p RB target) in
+  let ts = match (cur p).t with NAME "many" -> advance p; "many" :: ts | _ -> ts in
+  p.extra <- List.map (fun t () -> node p pos (Fn_def (name ("#" ^ s ^ t), in_func p "#" pos (fun () -> [||], None, [||]))))
+      ("" :: List.map (( ^ ) "@") ts) @ p.extra
+
+(* The labels @S, @pkg.S or @S(args) before a definition, a field or a parameter: the token after each @. *)
+and labels p = if (cur p).t != AT then [] else (advance p; let i = p.i in ignore (postfix p); skip_nl p; i :: labels p)
+
+(* The annotation a label names: its package's alias, or none, and its name. *)
+and labelled p i =
+  match p.toks.(i).t, p.toks.(i + 1).t, p.toks.(i + 2).t with
+  | NAME a, DOT, NAME s -> Some a, s | NAME s, _, _ -> imported p s | _ -> error p p.toks.(i).pos Messages.note_form
+
+(* A label on what [def] defines at the top of the file, a [kind] of target, [part] its field or parameter. *)
+and note p i def kind part =
+  if not (Lexer.is_plain_name def) then error p p.toks.(i).pos Messages.note_place;
+  let a, s = labelled p i in
+  let k = Printf.sprintf "@%s%s@%s;%s;%s" (Option.fold ~none:"" ~some:(fun a -> a ^ "~") a) s def kind part in
+  let many = List.mem k p.noted in
+  p.noted <- k :: p.noted;
+  p.extra <- (fun () -> noted p i (k ^ ";" ^ string_of_int (Pos.line p.toks.(i).pos)) (a, s) kind many) :: p.extra
+
+(* A label as a hidden function #@S@def;kind;part;line, () -> S(args), which program.Collected calls. It names S, then
+   S's marks first: what S's declaration doesn't allow there is refused at load, at the label (Messages.undefined). *)
+and noted p i k (a, s) kind many =
+  let at = p.toks.(i).pos in
+  let named n = node p at (match a with Some a -> Field (node p at (Var (name a)), n) | None -> Var (name n)) in
+  let f = in_func p "@" at (fun () ->
+      p.i <- i;
+      let e = match postfix p with
+        | { e = Call { callee = { e = Var _ | Field ({ e = Var _; _ }, _); _ }; args; _ }; _ } as e when args <> [||] -> e
+        | { e = Var _ | Field ({ e = Var _; _ }, _); _ } as e -> node p at (Call { callee = e; args = [||]; self_tail = false })
+        | _ -> error p at Messages.note_form in
+      let marks = [ s; "#" ^ s; "#" ^ s ^ "@" ^ kind ] @ if many then [ "#" ^ s ^ "@many" ] else [] in
+      [||], None, Array.of_list (List.map named marks @ [ node p at (Return { rvalue = Some e; tail = true }) ])) in
+  node p at (Fn_def (name ("#" ^ k), f))
+
+and field_lines ?(on = "") p =
   with_mode p Lines (fun () ->
       let out = ref [] in
       skip_nl p;
       while (cur p).t != END do
         if (cur p).t == EOF then unexpected p "end";
         (match (cur p).t, p.toks.(p.i + 1).t with
-         | NAME _, (NL | ASSIGN | COMMA | NAME _ | END) -> out := param p "a field name" :: !out
+         | NAME _, (NL | ASSIGN | COMMA | NAME _ | END) | AT, _ -> out := param p "a field name" :: !out
+         | DEFN, NAME ("Collect" | "Wrap" as m) when on <> "" ->
+           (match (advance p; function_expr p (cur p).pos).e with
+            | Fn_def (_, f) -> p.extra <- (fun () -> node p f.fpos (Fn_def (name (on ^ ":" ^ m), { f with fname = on ^ "." ^ m }))) :: p.extra
+            | _ -> ())
          | _ -> error p (cur p).pos Messages.struct_not_field);
         (match (cur p).t with
          | NL -> skip_nl p
@@ -1031,6 +1085,18 @@ and stmt p =
     advance p;
     guarded p (node p t.pos Break)
   | STRUCT -> struct_def p t.pos
+  | NAME "annotation" when (not p.in_function) && (match next_tok p, p.toks.(p.i + 2).t with NAME _, NAME "on" -> true | _ -> false) ->
+    struct_def ~on:true p t.pos
+  | AT ->
+    let ls = labels p in
+    let first = (cur p).t in
+    let s = stmt p in
+    (match s.e with
+     | (Fn_def (n, _) | Assign (n, _)) when not p.in_function ->
+       let kind = match s.e, first with Assign _, _ -> "value" | _, (STRUCT | NAME "annotation") -> "struct" | _ -> "defn" in
+       List.iter (fun i -> note p i n.text kind "") ls
+     | _ -> error p t.pos Messages.note_place);
+    s
   | INTERFACE -> interface_def p t.pos
   | USE ->
     if p.in_function then error p t.pos Messages.use_nested;
@@ -1154,9 +1220,10 @@ let hides p (body : block) =
 let program ?(hooks = false) ~file ~nesting toks =
   let p = { toks; file; nesting; hooks; i = 0; depth = 0; mode = Lines; next_id = 0; loop = None; in_function = false;
             in_index = 0; saw_end = false; stmt_at = 0; bound = []; first = None; its = 0; after_if = 0; guard = None;
-            imports = []; code = false } in
+            imports = []; code = false; top = ""; noted = []; extra = [] } in
   let body = block p (fun t -> t == EOF) in
   hides p body;
+  let body = Array.append body (Array.of_list (List.rev_map (fun f -> f ()) p.extra)) in
   { fname = ""; params = [||]; ret = None; body = Lazy.from_val body; nnodes = p.next_id; fpos = Pos.make 1 1; nvars = 0;
     var_names = [||]; captures = [||]; maybe_undef = [||]; has_return = false; has_self_tail = false; kept = 0;
     cell_of = [||]; export_of = [||]; no_number = None; named = false }

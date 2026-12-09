@@ -1,0 +1,7 @@
+(* Methods are no targets. *)
+use tests/lang/mods/notes {Tag}
+
+struct P { X }
+
+@Tag("x")
+(p P) Twice() = p.X * 2

@@ -1,0 +1,5 @@
+note-target.ce:4:2: Command doesn't go on a struct.
+  4 | @Command("x")
+    |  ^
+  Its declaration says where it goes: annotation Command on [...].
+exit 1

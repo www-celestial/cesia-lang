@@ -1,0 +1,5 @@
+(* A name the package lacks. *)
+use tests/lang/mods/notes
+
+@notes.Comand("x")
+f() = 1

@@ -1,0 +1,4 @@
+(* Only a parameter of a function at the top of a file takes an annotation. *)
+use tests/lang/mods/notes {Tag}
+
+f = (@Tag("x") y) -> y

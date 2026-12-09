@@ -445,8 +445,10 @@ let holds scope place =
    out, and an absolute folder holds a relative path as the relative one holds the absolute. With [name], the last name
    is the one acted on, and isn't followed; with [at], the path is checked where it truly leads, as the system holds an
    open file. *)
+let offline = ref false
+
 let granted ?(name = false) ?at w perm path =
-  w.grants.all || whole perm w.grants.perms
+  (not !offline) && (w.grants.all || whole perm w.grants.perms
   ||
   let where = lazy (match at with Some _ -> at | None -> Option.bind path (leads ~name)) in
   List.exists
@@ -459,7 +461,7 @@ let granted ?(name = false) ?at w perm path =
               | Read | Write ->
                 (match Lazy.force where with Some t -> holds scope t | None -> false)
               | Net | Exec | Env | Ffi | Native | Debug -> scope_matches perm scope target)))
-    w.grants.perms
+    w.grants.perms)
 
 (* Does a folder of read= or write= bound this permission? Without one, any path is granted, and nothing needs to be
    checked again where the system opened it. *)

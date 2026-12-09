@@ -126,13 +126,14 @@ let same_tree ctx a =
 type docs = {
   natives : (string * (ctx -> t array -> t)) list;
   command : home:(string -> string option) -> world -> string list -> int;
+  wrap : world -> int -> unit;
 }
 
 let docs = ref None
 let docs_loader = ref (fun () -> Error "no plugin in this program")
 let docs_code () = match !docs with Some d -> Ok d | None -> Result.bind (!docs_loader ()) (fun () -> Option.to_result ~none:"it gave nothing" !docs)
 
-let doc_native name native min_args max_args =
+let doc_native ?result name native min_args max_args =
   let code = ref None in
   let run ctx a =
     match !code with
@@ -144,7 +145,14 @@ let doc_native name native min_args max_args =
          f ctx a
        | Error reason -> Runtime.fail ctx Type (Messages.docs_plugin reason))
   in
-  name, Native.nat native min_args max_args run
+  name, Native.nat ?result native min_args max_args run
+
+(* At load, a module with labels (Parser.noted) has the plugin wrap what an annotation with a Wrap labels. *)
+let labelled w m =
+  if List.exists (fun (n, _) -> String.starts_with ~prefix:"#@" n) w.modules.(m).mnames then Result.iter (fun d -> d.wrap w m) (docs_code ())
+
+(* std/program, the loaded program, read-only: its code is in the documentation's plugin. *)
+let program = List.map (fun (n, most) -> doc_native n ("program." ^ n) (min most 1) most) [ "Collected", 1; "Notes", 1; "Params", 1; "Packages", 0 ]
 
 let natives ~libraries =
   let text name f = name, Native.nat ("cesia." ^ name) 1 1 (fun ctx a -> f ctx (Native.text_arg ctx ("cesia." ^ name) a.(0))) in
@@ -161,7 +169,7 @@ let natives ~libraries =
         records ctx.w [| "Name"; "Source" |] (List.map (fun (name, src) -> [| Text name; Text src |]) (libraries ())));
     "Toml", Native.nat ~result:true "cesia.Toml" 1 1 toml;
     doc_native "DocEntry" "cesia.DocEntry" 1 1;
-    "Definitions", Native.nat ~result:true "cesia.Definitions" 1 1 Docs.definitions;
+    doc_native ~result:true "Definitions" "cesia.Definitions" 1 1;
     "Keywords", Native.nat "cesia.Keywords" 0 0 (fun _ _ -> texts Lexer.words);
     text "Asset" (fun _ name -> match Embedded.asset name with Some s -> Text s | None -> Missing);
     "Uses", Native.nat ~result:true "cesia.Uses" 1 1 uses;

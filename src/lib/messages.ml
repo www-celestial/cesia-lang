@@ -31,7 +31,17 @@ let underscore_name name small capital =
 let private_member name =
   hinted (Printf.sprintf "The field or method \"%s\" is private to the package that declares it." name)
     "A field or a method is public when its first letter is a capital."
-let undefined name = plain (Printf.sprintf "Name \"%s\" doesn't exist." name)
+(* A mark of annotation S that a label names, and that S's declaration doesn't give: #S, #S@many or #S@target. *)
+let note n = match String.split_on_char '@' (String.sub n 1 (String.length n - 1)) with
+  | [ s ] -> hinted (s ^ " is no annotation: only what is declared as one goes after @.") ("Its package declares it as annotation " ^ s ^ " on [defn] ... end.")
+  | [ s; "many" ] -> hinted (s ^ " is already on this definition.") "Declare it many to allow it several times: annotation ... on [...] many."
+  | s :: t :: _ -> hinted (Printf.sprintf "%s doesn't go on a %s." s t) (Printf.sprintf "Its declaration says where it goes: annotation %s on [...]." s)
+  | [] -> plain n
+let note_place = plain "An annotation goes on the line above a definition at the top of a file, above a field, or before a parameter of such a function."
+let note_form = plain "An annotation is written @Name, @package.Name or @Name(arguments), with no () without arguments."
+let collect_stopped s long = plain (s ^ if long then ".Collect ran too long: it has 10,000,000 steps." else ".Collect runs offline: no file, network, process or environment.")
+let note_target = plain "An annotation goes on defn, value, struct, field or param."
+let undefined name = if String.starts_with ~prefix:"#" name then note name else plain (Printf.sprintf "Name \"%s\" doesn't exist." name)
 let package_unused name =
   hinted (Printf.sprintf "Name \"%s\" doesn't exist." name) (Printf.sprintf "%s is a package of std/: write use std/%s first." name name)
 let moved name p = plain (Printf.sprintf "%s is in std/%s: write use std/%s and %s.%s." name p p p name)
@@ -415,7 +425,7 @@ let changed_by_hand path = plain (Printf.sprintf "%s was changed by hand: run ce
 let not_installed folder = plain (Printf.sprintf "%s isn't installed: run cesia pkg install." folder)
 let use_dep upath =
   plain (Printf.sprintf "%s names no package: a use of deps/ is deps/OWNER/REPO then the path of a folder from its root, as the [deps] of cesia.toml bring it." upath)
-let no_name alias name = plain (Printf.sprintf "Module \"%s\" has no name \"%s\"." alias name)
+let no_name alias name = if String.starts_with ~prefix:"#" name then note name else plain (Printf.sprintf "Module \"%s\" has no name \"%s\"." alias name)
 let import_missing alias name near = { (no_name alias name) with hint = Option.map (Printf.sprintf "Did you mean %s?") near }
 let import_qualified alias orig local = plain (Printf.sprintf "%s.%s is imported by its use: write %s." alias orig local)
 let import_late = hinted "A use that names what it imports comes before the code of the file." "Move it up, before the first line of code."

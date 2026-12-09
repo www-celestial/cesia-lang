@@ -202,6 +202,7 @@ let is_definition line =
   String.starts_with ~prefix:"defn " line
   || String.starts_with ~prefix:"struct " line
   || String.starts_with ~prefix:"interface " line
+  || String.starts_with ~prefix:"annotation " line
   ||
   match receiver_end line with
   | Some i -> is_short_method line i
@@ -235,7 +236,7 @@ let text_of_block block =
    for the methods of an interface. *)
 let struct_signature r following =
   let rec fields = function
-    | l :: rest -> (match String.trim l with "end" -> [] | "" -> fields rest | f -> f :: fields rest)
+    | l :: rest -> (match String.trim l with "end" -> [] | "" -> fields rest | f when String.starts_with ~prefix:"defn " f -> [] | f -> f :: fields rest)
     | [] -> []
   in
   let r = String.trim r in
@@ -316,7 +317,7 @@ let entries_of ?(file = "") (count, codes, outside, docs) =
       let code = codes.(k) in
       if not (outside.(k) && is_definition code) then go (k + 1)
       else
-        (match drop_prefix "defn " code, drop_prefix "struct " code, drop_prefix "interface " code with
+        (match drop_prefix "defn " code, Option.fold ~none:(drop_prefix "annotation " code) ~some:Option.some (drop_prefix "struct " code), drop_prefix "interface " code with
          | Some first, _, _ ->
            let rec head j open_ = let o = open_ + opened codes.(j) in if o <= 0 || j + 1 >= count then j else head (j + 1) o in
            let h = head k 0 in
@@ -385,62 +386,3 @@ let examples src =
   head @ List.concat_map (fun e -> List.filter example e.lines) es
 
 let language = [ "natives"; "keywords" ]
-
-let definition_keys = Trie.names [| "Name"; "Owner"; "Kind"; "Line"; "Column"; "Signature"; "Text" |]
-
-(* cesia.Definitions(source): what a source defines at its top, as the parser reads it, each with the signature and the text
-   of its documentation. A name's column is that of its token, so an editor goes to the very word. *)
-let definitions ctx (a : t array) =
-  let w = ctx.w in
-  let src = Native.text_arg ctx "cesia.Definitions" a.(0) in
-  match
-    let toks = Lexer.tokens ~file:"" ~nesting:w.limits.nesting src in
-    toks, Parser.program ~file:"" ~nesting:w.limits.nesting toks
-  with
-  | exception Pos.Load_error { pos; text; _ } ->
-    Value.err w (Trie.record (Trie.names [| "Line"; "Message" |]) [| Int (Pos.line pos); Text text |])
-  | toks, fn ->
-    let names = Hashtbl.create 64 and structs = Hashtbl.create 8 in
-    Array.iter
-      (fun (tk : Lexer.token) ->
-         match tk.t with
-         | NAME n -> Hashtbl.add names (Pos.line tk.pos, n) (Pos.col tk.pos)
-         | STRUCT -> Hashtbl.replace structs tk.pos ()
-         | _ -> ())
-      toks;
-    let es = entries src in
-    let item (e : Ast.expr) =
-      let found ?signature ?(at = e.pos) kind owner name =
-        let line = Pos.line at in
-        let key = match owner with Some o -> o ^ "." ^ name | None -> name in
-        let doc = List.find_opt (fun d -> String.equal d.name key && d.line = line) es in
-        (* The first token of the name on the line where the definition starts: Area in (r Rect) Area. *)
-        let column = List.fold_left min max_int (Hashtbl.find_all names (line, name)) in
-        let signature = match signature, doc with Some s, _ -> s | None, Some d -> d.signature | None, None -> "" in
-        Trie.record definition_keys
-          [| Text name; (match owner with Some o -> Text o | None -> Missing); Text kind; Int line;
-             Int (if column = max_int then Pos.col at else column); Text signature;
-             Text (match doc with Some d -> d.text | None -> "") |]
-      in
-      match e.e with
-      | Fn_def (n, _) ->
-        (match Lexer.split_method n.text with
-         | Some (sname, static, m) -> [ found (if static then "static" else "method") (Some sname) m ]
-         | None -> [ found (if Hashtbl.mem structs e.pos then "struct" else "function") None n.text ])
-      | Assign (n, _) -> [ found "value" None n.text ]
-      (* [q, r] = num.Qr(m) gives q and r. *)
-      | Destructure (pt, _) ->
-        let rec names acc = function
-          | Ast.Pname n -> found "value" None n.text :: acc
-          | Pwild | Plit _ -> acc
-          | Parray ps | Pcons { cargs = ps; _ } -> Array.fold_left names acc ps
-          | Pstruct fs -> Array.fold_left (fun acc (_, q) -> names acc q) acc fs
-        in
-        List.rev (names [] pt)
-      | Interface i -> [ found "interface" None i.iname ]
-      (* A use: the name the code gives the package, its path as its signature; each import, its package's path and name. *)
-      | Use { upath; ualias; unamed } ->
-        found ~signature:upath "use" None ualias :: List.map (fun i -> found ~signature:(upath ^ "." ^ i.Ast.orig) ~at:i.ipos "import" None i.local) unamed
-      | _ -> []
-    in
-    Value.ok w (Arrays.list (Array.of_list (List.concat_map item (Array.to_list (Lazy.force fn.body)))))

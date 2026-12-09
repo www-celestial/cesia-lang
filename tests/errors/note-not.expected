@@ -1,0 +1,5 @@
+note-not.ce:4:2: Plain is no annotation: only what is declared as one goes after @.
+  4 | @Plain(1)
+    |  ^
+  Its package declares it as annotation Plain on [defn] ... end.
+exit 1

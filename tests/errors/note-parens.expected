@@ -1,0 +1,4 @@
+note-parens.ce:4:2: An annotation is written @Name, @package.Name or @Name(arguments), with no () without arguments.
+  4 | @Where()
+    |  ^
+exit 1

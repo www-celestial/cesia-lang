@@ -1,0 +1,5 @@
+note-twice.ce:5:2: Command is already on this definition.
+  5 | @notes.Command("b")
+    |  ^
+  Declare it many to allow it several times: annotation ... on [...] many.
+exit 1

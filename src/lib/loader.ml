@@ -537,6 +537,7 @@ let rec prepare_files ?(hooks = false) ?host ?natives ?report ?rewrite ?key ?out
     let prepared = made w ~first ~host ~package parsed layouts in
     (* A check runs nothing, and a type it refused has no check to make. *)
     if report = None then set_checks w (List.map (fun (_, m, _, layout) -> m, layout) prepared);
+    if report = None then List.iter (fun (_, m, _, _) -> Tooling.labelled w m) prepared;
     prepared
   in
   match saved, warm with
@@ -841,7 +842,7 @@ let std_groups () =
       "cesia", Tooling.natives ~libraries @ Engines.cesia @ [ "Check", Native.nat ~params:[| "paths"; "given" |] "cesia.Check" 1 2 check_native ];
       "debug", Debug.natives; "json", Json.natives; "regex", Regex.natives (); "columns", Columns.natives; "csv", Columns.csv_natives;
       "random", Rand.natives; "num", Rand.num; "value", [ "Len", Native.nat ~ret:(fun _ -> TI) "Len" 1 1 len ]; "quad", Quadrature.natives;
-      "ode", Ode.natives ]
+      "ode", Ode.natives; "program", Tooling.program ]
   @ Testing.natives
 
 (* A table of names, compared by String.equal: the generic one compares keys with the polymorphic compare. *)
@@ -998,6 +999,7 @@ let reload w path =
         resolved;
       follow_moved w ~first resolved;
       set_checks w (List.mapi (fun i (_, layout) -> first + i, layout) resolved);
+      List.iteri (fun i _ -> Tooling.labelled w (first + i)) resolved;
       Compile.retire_all w;
       Ok ()
 

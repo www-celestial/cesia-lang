@@ -10,6 +10,7 @@ val natives : libraries:(unit -> (string * string) list) -> (string * t) list
 type docs = {
   natives : (string * (ctx -> t array -> t)) list;
   command : home:(string -> string option) -> world -> string list -> int;
+  wrap : world -> int -> unit;  (** at load, what an annotation with a Wrap labels in a module, wrapped *)
 }
 
 (** Set by the plugin when it loads. *)
@@ -20,3 +21,7 @@ val docs_loader : (unit -> (unit, string) result) ref
 
 (** The documentation's code, its plugin loaded at the first ask. *)
 val docs_code : unit -> (docs, string) result
+
+(** At load, through the plugin, wraps what an annotation that has a Wrap labels in a module; then the natives of std/program. *)
+val labelled : world -> int -> unit
+val program : (string * t) list

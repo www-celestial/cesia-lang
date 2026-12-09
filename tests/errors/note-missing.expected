@@ -1,0 +1,4 @@
+note-missing.ce:4:2: Module "notes" has no name "Comand".
+  4 | @notes.Comand("x")
+    |  ^
+exit 1
