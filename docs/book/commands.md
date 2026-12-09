@@ -71,7 +71,7 @@ share of the memory limit; the files that `serial` of `[test]` names run alone, 
 ## cesia check
 
 ```bash
-cesia check [--json] [--stdin file.ce] [path...]
+cesia check [--json] [--fix] [--stdin file.ce] [path...]
 ```
 
 Reads the code and says what is wrong, without running any of it: syntax, names, the arguments of a known function, struct or
@@ -81,10 +81,36 @@ files of its package, as `use` reads them, and a test with its package; any othe
 the read permission only, so checking a project from elsewhere is safe. Ends with the code 1 when there is an error; warnings
 alone give 0.
 
+It also finds what runs but is surely a mistake, as the linters of other languages do: a variable, a parameter, an import or
+a private name never read, code that never runs, a condition always true, both sides of `==` the same, a key twice in a
+literal, a value computed and dropped, a loop that never loops. Each mark has a code, as `W0102`, and a page that explains it:
+[the error codes](../errors/index.md), or `cesia explain W0102`.
+
 | Option | What it does |
 |---|---|
-| `--json` | one JSON object per line, and nothing else: `file`, `line`, `column`, `end` (the column after the span), `severity` (`"error"` or `"warning"`), `message`, `hint` |
+| `--json` | one JSON object per line, and nothing else: `file`, `line`, `column`, `end` (the column after the span), `severity` (`"error"` or `"warning"`), `message`, `hint`, `code`, and `fixes`, each with its `title`, whether it is `safe`, and its `edits` (`line`, `column`, `endLine`, `endColumn`, `text`) |
+| `--fix` | makes the safe fixes in the files, as an import to add or a `use` never read to take out, then shows what is left; it needs the write permission, which it takes only with this option |
 | `--stdin file.ce` | the text of that file comes from the input instead of the disk, as an editor sends a buffer not yet saved |
+
+`[check]` of `cesia.toml` sets the level of each check, by its code or its name: `"error"`, `"warning"` or `"off"`.
+
+```toml
+[check]
+W0103 = "warning"          # unused parameters, off by default
+unused-variable = "error"
+```
+
+A comment `(* allow W0102 *)` on a line, or on the line above it, keeps that line from the check.
+
+## cesia explain
+
+```bash
+cesia explain [code]
+```
+
+Prints the page of an error code or a check, as `E0201` or `W0102`, or a check by its name, as `unused-variable`: what the
+message means, code that gives it, the fix, and why. With no code, lists every code and its title. The pages are in the
+binary, and on the site: [the error codes](../errors/index.md).
 
 ## cesia build
 

@@ -6,7 +6,8 @@ demande à un programme les erreurs et la documentation d'un fichier) en fait pl
 [cesia lsp](commands.md#cesia-lsp), un language server (le programme qui répond à ces demandes) qui vient dans le binaire :
 
 - ce que trouve [cesia check](commands.md#cesia-check), sous le code, pendant que vous tapez : un nom qui n'existe pas, un
-  appel avec de mauvais arguments, un résultat laissé sans traitement ;
+  appel avec de mauvais arguments, un résultat laissé sans traitement, chacun avec son code et un lien vers
+  [sa page](../errors/index.md), et ses corrections en corrections rapides ;
 - la documentation du nom sous le curseur, `list.Map` ou une fonction à vous ;
 - l'endroit où un nom est défini, dans votre projet ;
 - les noms d'un package après son point : `list.` liste `Map`, `Filter` et les autres.
@@ -21,7 +22,9 @@ Le protocole est LSP 3.17 : des messages en JSON, chacun après un en-tête `Con
 `initialize`, `shutdown` et `exit` ; il prend le texte entier d'un fichier à chaque changement, `textDocument/didOpen`,
 `didChange`, `didSave` et `didClose`, et vérifie les fichiers qui ont changé une fois que l'éditeur est resté calme
 pendant 50 ms, si bien que la frappe ne vérifie qu'une fois, puis il envoie `textDocument/publishDiagnostics`, les
-marques sous le code. Il répond à `textDocument/hover` par la documentation d'un nom, à `textDocument/definition` par
+marques sous le code, chacune avec son `code` et la page de ce code dans `codeDescription`. Il répond à
+`textDocument/codeAction` par les corrections des marques d'une plage, chacune un `quickfix` dont l'éditeur fait la
+modification, les sûres en premier. Il répond à `textDocument/hover` par la documentation d'un nom, à `textDocument/definition` par
 son endroit, et à `textDocument/completion`, après un `.`, par les noms d'un package. Les positions comptent des code
 units UTF-16 (les unités de 16 bits du codage UTF-16), comme le fait le protocole, si bien qu'une ligne avec un emoji est
 marquée au bon endroit.

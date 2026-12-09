@@ -531,6 +531,28 @@
 
 ### Tools
 
+- Error codes: each error of Cesia and each check of `cesia check` has a code, `E0201` or `W0102`, after its message, and
+  a page, in English and French, with code that gives it, the fix and why: the book Error codes, and `cesia explain CODE`
+  (a code, a check's name, or the whole message; alone, the list). A message with no hint of its own gets the help of its
+  page. A code keeps its meaning from one version to the next.
+- Did you mean: a name that doesn't exist names the nearest one in scope or a keyword, a name of a package, a field or a
+  method, a key of a dictionary, an argument's name, a type, a struct, a module of a `use`, and a name of `std/` with
+  the `use` to write; and so do the tables and fields of `cesia.toml`, the commands and options of `cesia`, the
+  permissions of `--allow` and the limits of `--limit`. Distances as CPython weighs them for its suggestions, with two
+  letters swapped as one edit (Damerau).
+- `cesia check` finds what runs but is surely a mistake, from the checks of pyflakes and ruff, Clippy, go vet and
+  staticcheck, ESLint's recommended rules, TypeScript's strict mode and pylint: a variable, a loop variable, a parameter
+  (off by default), an import, a `use` or a private name never read; a value overwritten before it is read, a parameter
+  overwritten before it is read, a swap that loses a value; code after `return` or `break`, a loop that never loops, a
+  loop whose condition nothing changes; a condition always true or false, an `else if` that repeats one above, both
+  branches of an `if` the same, both sides of `==`, `and` or `-` the same, a comparison with `true`; a variable assigned
+  to itself, a key twice in a literal, a parameter written twice, a division by zero; an empty body, a value computed
+  and dropped, an arm of a `match` that never runs, a `match` with no arm for some values, a typed function that can end
+  with `missing`, a permission of `cesia.toml` given too widely. 30 checks, each with its code, its name and its level:
+  `[check]` of `cesia.toml` sets it to `error`, `warning` or `off`, and `(* allow W0102 *)` keeps one line.
+- `cesia check --fix` makes the safe fixes (an import to add, a `use` never read to take out, a `!` the type misses, the
+  space before a `?`, `_` for a loop variable never read); `--json` gives each mark its `code` and its `fixes`, each with
+  its edits; `cesia lsp` sends the code and the link to its page with each mark, and offers the fixes as quick fixes.
 - `cesia build --target wasm file.ce` compiles a program ahead of time to WebAssembly: `file.wasm` and its loader
   `file.js`, which `node file.js` runs and a page runs as a module script, with the output, the errors, their places and
   the limits of `cesia run`, byte for byte. A first slice: integers of 63 bits checked, floats, texts, lists, maps,

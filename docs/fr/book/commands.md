@@ -72,7 +72,7 @@ elle n'est pas pour la ligne de commande.
 ## cesia check
 
 ```bash
-cesia check [--json] [--stdin file.ce] [path...]
+cesia check [--json] [--fix] [--stdin file.ce] [path...]
 ```
 
 Lit le code et dit ce qui ne va pas, sans en exécuter une ligne : la syntaxe, les noms, les arguments d'une fonction,
@@ -83,10 +83,38 @@ sources est lu avec les autres fichiers de son package, comme `use` les lit, et 
 fichier tient seul, comme un programme. Il ne demande que la permission de lire, donc vérifier un projet venu d'ailleurs
 est sans danger. Finit avec le code 1 quand il y a une erreur ; des warnings (des avertissements) seuls donnent 0.
 
+Il trouve aussi ce qui tourne mais est sûrement une erreur, comme les linters des autres langages : une variable, un
+paramètre, un import ou un nom privé jamais lu, du code qui ne s'exécute jamais, une condition toujours vraie, les deux côtés
+de `==` identiques, une clé deux fois dans un littéral, une valeur calculée puis jetée, une boucle qui ne boucle jamais.
+Chaque marque a un code, comme `W0102`, et une page qui l'explique : [les codes d'erreur](../errors/index.md), ou
+`cesia explain W0102`.
+
 | Option | Ce qu'elle fait |
 |---|---|
-| `--json` | un objet JSON par ligne, et rien d'autre : `file`, `line`, `column`, `end` (la colonne après l'étendue signalée), `severity` (`"error"` ou `"warning"`), `message`, `hint` |
+| `--json` | un objet JSON par ligne, et rien d'autre : `file`, `line`, `column`, `end` (la colonne après l'étendue signalée), `severity` (`"error"` ou `"warning"`), `message`, `hint`, `code`, et `fixes`, chacune avec son `title`, si elle est sûre (`safe`), et ses `edits` (`line`, `column`, `endLine`, `endColumn`, `text`) |
+| `--fix` | fait les corrections sûres dans les fichiers, comme un import à ajouter ou un `use` jamais lu à retirer, puis montre ce qui reste ; il demande la permission d'écrire, qu'il ne prend qu'avec cette option |
 | `--stdin file.ce` | le texte de ce fichier vient de l'entrée au lieu du disque, comme un éditeur envoie un buffer (le texte qu'il garde en mémoire) pas encore enregistré |
+
+`[check]` de `cesia.toml` fixe le niveau de chaque vérification, par son code ou son nom : `"error"`, `"warning"` ou
+`"off"`.
+
+```toml
+[check]
+W0103 = "warning"          # unused parameters, off by default
+unused-variable = "error"
+```
+
+Un commentaire `(* allow W0102 *)` sur une ligne, ou sur la ligne du dessus, soustrait cette ligne à la vérification.
+
+## cesia explain
+
+```bash
+cesia explain [code]
+```
+
+Affiche la page d'un code d'erreur ou d'une vérification, comme `E0201` ou `W0102`, ou d'une vérification par son nom, comme
+`unused-variable` : ce que veut dire le message, un code qui le donne, la correction, et pourquoi. Sans code, liste chaque
+code et son titre. Les pages sont dans le binaire, et sur le site : [les codes d'erreur](../errors/index.md).
 
 ## cesia build
 

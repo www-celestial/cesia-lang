@@ -5,12 +5,15 @@ fills in: a name, a value, a number. The second column is the hint that Cesia pr
 when it has one, then what to do, where neither says it. All of them live in one table of the source,
 `src/lib/messages.ml`, so a mistake always reads the same way.
 
-A message of a bug shows its file, line and column first, then the line with a mark under the place:
+A message of a bug shows its file, line and column first, then the line with a mark under the place, and its code at
+the end: [the page of each code](../errors/index.md) shows code that gives it, the fix and why, and `cesia explain E0309`
+prints it. A message with no hint of its own gets the help of its page on the line below.
 
 ```text
-shop.ce:3:15: Index 5 is outside this array of 3 elements.
+shop.ce:3:15: Index 5 is outside this array of 3 elements. [E0309]
   3 | io.Print(names[5])
     |               ^
+  Indexes go from 1 to value.Len(xs): check the index first.
 ```
 
 ![Two messages of Cesia, each part named: shop.ce:3:9, the file, line and column where it stopped, then the message, Index 5 is outside this array of 3 elements; the line of the code; a mark under the place; then a message of the parser with its hint on the line below, what to do.](images/messages-anatomy.svg)

@@ -7,12 +7,15 @@ où ni le message ni le hint ne le disent. Tous vivent dans une seule table du s
 même erreur se lit toujours de la même façon.
 
 Le message d'un bug montre d'abord son fichier, sa ligne et sa colonne, puis la ligne elle-même, avec une marque sous
-l'endroit :
+l'endroit, et son code à la fin : [la page de chaque code](../errors/index.md) montre un code qui le donne, la correction
+et pourquoi, et `cesia explain E0309` l'affiche. Un message sans hint à lui reçoit l'aide de sa page sur la ligne du
+dessous.
 
 ```text
-shop.ce:3:15: Index 5 is outside this array of 3 elements.
+shop.ce:3:15: Index 5 is outside this array of 3 elements. [E0309]
   3 | io.Print(names[5])
     |               ^
+  Indexes go from 1 to value.Len(xs): check the index first.
 ```
 
 ![Deux messages de Cesia, chaque partie nommée : shop.ce:3:9, le fichier, la ligne et la colonne où il s'est arrêté, puis le message, Index 5 is outside this array of 3 elements ; la ligne du code ; une marque sous l'endroit ; puis un message du parser avec son conseil sur la ligne du dessous, quoi faire.](../../book/images/messages-anatomy-fr.svg)

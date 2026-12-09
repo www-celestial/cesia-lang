@@ -5,7 +5,8 @@ Any editor works, since a program is a text file. An editor that speaks the
 [cesia lsp](commands.md#cesia-lsp), a language server that comes in the binary:
 
 - what [cesia check](commands.md#cesia-check) finds, under the code, as you type: a name that doesn't exist, a call with the
-  wrong arguments, a result left unhandled;
+  wrong arguments, a result left unhandled, each with its code and a link to [its page](../errors/index.md), and its fixes
+  as quick fixes;
 - the documentation of the name under the cursor, `list.Map` or a function of your own;
 - where a name is defined, in your project;
 - the names of a package after its dot: `list.` lists `Map`, `Filter` and the others.
@@ -18,7 +19,9 @@ output. The server reads the files and never writes one. Below, each editor's fe
 The protocol is LSP 3.17: messages of JSON, each after a `Content-Length` header. `cesia lsp` answers `initialize`,
 `shutdown` and `exit`; it takes the whole text of a file at each change, `textDocument/didOpen`, `didChange`, `didSave`
 and `didClose`, and checks the files that changed once the editor has been quiet for 50 ms, so typing checks once, then
-sends `textDocument/publishDiagnostics`, the marks under the code. It answers `textDocument/hover` with the documentation
+sends `textDocument/publishDiagnostics`, the marks under the code, each with its `code` and the page of that code in
+`codeDescription`. It answers `textDocument/codeAction` with the fixes of the marks of a range, each a `quickfix` whose
+edit the editor makes, the safe ones preferred. It answers `textDocument/hover` with the documentation
 of a name, `textDocument/definition` with its place, and `textDocument/completion`, after a `.`, with the names of a
 package. Positions count UTF-16 code units, as the protocol does, so a line with an emoji is marked at the right place.
 
