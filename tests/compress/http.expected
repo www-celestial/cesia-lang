@@ -1,0 +1,19 @@
+zstd zstd true true accept-encoding true
+br br true true accept-encoding true
+gzip gzip true true accept-encoding true
+deflate deflate true true accept-encoding true
+decoded true true true
+plain true missing accept-encoding
+weights br
+/small 200 missing
+/image 200 missing
+/secret 200 missing
+stream gzip true
+stream decoded 1441
+304 304 true true
+head  gzip true
+file 200 public, max-age=60 true
+file 304 304
+file 200 200
+file etag 304
+exit 0

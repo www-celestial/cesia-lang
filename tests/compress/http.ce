@@ -1,0 +1,69 @@
+(* std/http's Compress, Conditional and Static over the network, and Fetch's decode: each coding chosen by
+   Accept-Encoding and decoded by the client, what stays uncompressed, a streamed body, the 304s of a weak ETag and of a
+   file's Last-Modified, a HEAD's length. *)
+use std/compress
+use std/fiber
+use std/http
+use std/io
+use std/list
+use std/net
+use std/result
+use std/text
+use std/value
+
+page = text.Repeat(400, "<p>Émile before Zoé</p>\n")
+
+defn rows(send)
+  for k in 1..50
+    send("row $k, $(text.Repeat(20, "x"))\n")?
+  end
+  result.Ok(missing)
+end
+
+defn main()
+  z = compress.Open()?
+  app = http.App()
+    then http.Get("/page", r -> http.Html(page))
+    then http.Get("/small", r -> http.Plain("tiny"))
+    then http.Get("/image", r -> {Status: 200, Body: text.Repeat(2000, "\000"), Headers: [{Name: "content-type", Value: "image/png"}]})
+    then http.Get("/secret", r -> http.WithHeader("cache-control", http.CacheControl(noStore = true, noTransform = true), http.Html(page)))
+    then http.Get("/rows", r -> http.Stream(rows, headers = [{Name: "content-type", Value: "text/csv"}]))
+    then http.Static("/files", ".", cache = http.CacheControl(maxAge = 60, public = true))
+    then http.Wrap(http.Conditional)
+    then http.Wrap(http.Compress(z))
+  l = net.Listen(0)?
+  fiber.Spawn(() -> http.Serve(app, listener = l))
+  base = "http://127.0.0.1:$(net.Port(l))"
+  for coding in compress.Codings
+    raw = http.Fetch("$base/page", headers = [{Name: "Accept-Encoding", Value: coding}])?
+    back = compress.Decode(coding, raw.Body, z)?
+    io.Print(coding, http.HeaderValue("content-encoding", raw.Headers), text.ByteLength(raw.Body) < 300, back == page, http.HeaderValue("vary", raw.Headers), text.StartsWith("W/", http.HeaderValue("etag", raw.Headers)))
+  end
+  got = http.Fetch("$base/page", decode = z)?
+  io.Print("decoded", got.Body == page, value.IsMissing(http.HeaderValue("content-encoding", got.Headers)), value.IsMissing(http.HeaderValue("content-length", got.Headers)))
+  plain = http.Fetch("$base/page")?
+  io.Print("plain", plain.Body == page, http.HeaderValue("content-encoding", plain.Headers), http.HeaderValue("vary", plain.Headers))
+  weights = http.Fetch("$base/page", headers = [{Name: "Accept-Encoding", Value: "gzip;q=0.5, br;q=0.9, zstd;q=0"}])?
+  io.Print("weights", http.HeaderValue("content-encoding", weights.Headers))
+  for path in ["/small", "/image", "/secret"]
+    r = http.Fetch("$base$path", decode = z)?
+    io.Print(path, r.Status, http.HeaderValue("content-encoding", http.Fetch("$base$path", headers = [{Name: "Accept-Encoding", Value: "gzip"}])?.Headers))
+  end
+  streamed = http.Fetch("$base/rows", headers = [{Name: "Accept-Encoding", Value: "gzip"}])?
+  io.Print("stream", http.HeaderValue("content-encoding", streamed.Headers), compress.Decode("gzip", streamed.Body, z) == result.Ok(text.Join("", ["row $k, $(text.Repeat(20, "x"))\n" for k in 1..50])))
+  io.Print("stream decoded", text.ByteLength(http.Fetch("$base/rows", decode = z)?.Body))
+  tag = http.HeaderValue("etag", http.Fetch("$base/page", headers = [{Name: "Accept-Encoding", Value: "br"}])?.Headers)
+  again = http.Fetch("$base/page", headers = [{Name: "Accept-Encoding", Value: "br"}, {Name: "If-None-Match", Value: tag}])?
+  io.Print("304", again.Status, again.Body == "", http.HeaderValue("etag", again.Headers) == tag)
+  head = http.Fetch("$base/page", method = "HEAD", headers = [{Name: "Accept-Encoding", Value: "gzip"}])?
+  io.Print("head", head.Body, http.HeaderValue("content-encoding", head.Headers), text.Number(http.HeaderValue("content-length", head.Headers)) < 300)
+  file = http.Fetch("$base/files/http.ce")?
+  modified = http.HeaderValue("last-modified", file.Headers)
+  io.Print("file", file.Status, http.HeaderValue("cache-control", file.Headers), result.IsOk(http.ParseTime(modified)))
+  io.Print("file 304", http.Fetch("$base/files/http.ce", headers = [{Name: "If-Modified-Since", Value: modified}])?.Status)
+  io.Print("file 200", http.Fetch("$base/files/http.ce", headers = [{Name: "If-Modified-Since", Value: "Thu, 01 Jan 1970 00:00:00 GMT"}])?.Status)
+  io.Print("file etag", http.Fetch("$base/files/http.ce", headers = [{Name: "If-None-Match", Value: http.HeaderValue("etag", file.Headers)}])?.Status)
+  result.Ok(missing)
+end
+
+main()!

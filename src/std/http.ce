@@ -5,6 +5,9 @@
 use std/net
 use std/sys
 use std/bug
+use std/cesia
+use std/compress
+use std/date
 use std/dict
 use std/encode
 use std/fiber
@@ -57,6 +60,7 @@ Reason(status) = match status
   405 -> "Method Not Allowed"
   408 -> "Request Timeout"
   409 -> "Conflict"
+  412 -> "Precondition Failed"
   422 -> "Unprocessable Content"
   425 -> "Too Early"
   429 -> "Too Many Requests"
@@ -783,7 +787,7 @@ defn hostOf(target)
   if target.Port == (if target.Secure 443 else 80 end) target.Host else "$(target.Host):$(target.Port)" end
 end
 
-defn Fetch(url, method = "GET", body = "", headers = [], secure = missing, timeout = 300, maxBody = missing, peer = missing, http3 = missing, keep = missing)
+defn Fetch(url, method = "GET", body = "", headers = [], secure = missing, timeout = 300, maxBody = missing, peer = missing, http3 = missing, keep = missing, decode = missing)
   (** Asks a server: an Ok of {Status, Headers, Body}, as the server answered, or an Err when it can't be reached or its
       answer isn't HTTP. A 404 is a response, not an error: look at Status. For https, secure = tls.Client(api). A server
       silent for timeout seconds, as it starts TLS or between two reads of its response, gives an Err of kind
@@ -799,12 +803,21 @@ defn Fetch(url, method = "GET", body = "", headers = [], secure = missing, timeo
       fails; peer checks that address too. With keep, a place that Kept made, the connection stays open after the
       response for the next Fetch of the same keep to the same server, as the clients of Go and Java keep theirs: no
       new TCP connection, nor TLS handshake, for each request; without it, each Fetch opens its own and closes it.
+      With decode, an api of std/compress (compress.Open), the request asks for its codings in Accept-Encoding, unless
+      headers asks for others, and a body that comes compressed in them is decoded, as Go's client does: its
+      Content-Encoding and Content-Length headers are gone then, and maxBody bounds the body decoded too, a zstd
+      window 8 MiB (RFC 9659); a body that can't be decoded is an Err.
 
         Fetch("ftp://example.com/") then result.MapErr(it.Kind) --> result.Err("http")
         l = net.Listen(0)!
         fiber.Spawn(() -> Serve(App() then Get("/", r -> Plain("hi")), listener = l))
         mine(address) = if address == "127.0.0.1" result.Err({Kind: "http", Message: "not here"}) else result.Ok(missing) end
         Fetch("http://localhost:$(net.Port(l))/", peer = mine) --> result.Err({Kind: "http", Message: "not here"}) *)
+  if not value.IsMissing(decode) and not list.Any([value.IsText(h.Name) and text.Lower(h.Name) == "accept-encoding" for h in headers])
+    asking = list.Append({Name: "Accept-Encoding", Value: text.Join(", ", decode.Codings)}, headers)
+    got = Fetch(url, method = method, body = body, headers = asking, secure = secure, timeout = timeout, maxBody = maxBody, peer = peer, http3 = http3, keep = keep)
+    return if result.IsOk(got) and method != "HEAD" unpacked(got.Value, decode, maxBody) else got end
+  end
   target = ParseUrl(url)?
   if not (clean(method) and clean(target.Host) and clean(target.Path))
     return failed("This request has a space or a line end where it can't.")
@@ -833,6 +846,31 @@ defn Fetch(url, method = "GET", body = "", headers = [], secure = missing, timeo
     end
   end
   got
+end
+
+defn unpacked(response, api, maxBody)
+  (** A response of Fetch with its body decoded from its Content-Encoding, the codings undone from the last applied:
+      an Ok; the response as it came when a coding isn't one of api's; an Err when its body can't be decoded. *)
+  field = HeaderValue("content-encoding", response.Headers)
+  if not value.IsText(field) or response.Body == ""
+    return result.Ok(response)
+  end
+  codings = [if c == "x-gzip" "gzip" else c end for c in [text.Lower(text.Trim(x)) for x in text.Split(",", field)] if c != "identity" and c != ""]
+  if not list.All([c in api.Codings for c in codings])
+    return result.Ok(response)
+  end
+  plain = response.Body
+  for c in list.Reverse(codings)
+    got = compress.Decode(c, plain, api, most = if value.IsMissing(maxBody) compress.DefaultMost else maxBody end, window = if c == "zstd" 8388608 else missing end)
+    if result.IsErr(got)
+      return failed("The body of this response can't be decoded from $c: $(got.Error.Message)")
+    end
+    plain = got.Value
+  end
+  out = response
+  out.Body = plain
+  out.Headers = [h for h in response.Headers if h.Name != "content-encoding" and h.Name != "content-length"]
+  result.Ok(out)
 end
 
 defn overTcp(target, method, body, headers, secure, timeout, maxBody, peer, keep)
@@ -1347,35 +1385,479 @@ end
 types = {"html": "text/html; charset=utf-8", "css": "text/css", "js": "text/javascript", "json": "application/json",
   "png": "image/png", "jpg": "image/jpeg", "svg": "image/svg+xml", "txt": "text/plain; charset=utf-8", "wasm": "application/wasm"}
 
-defn FileResponse(path)
-  (** The response with the content of a file, typed by its extension, or a 404 if it can't be read.
+defn FileResponse(path, request = missing, cache = missing)
+  (** The response with the content of a file, typed by its extension, or a 404 if it can't be read. Given the request,
+      it has the file's ETag (strong, of its bytes) and Last-Modified (its time on the disk), and answers a cache that
+      holds it already with a 304, as Cached does; cache is its Cache-Control, as CacheControl writes it.
 
         FileResponse("src/tools/site.css").Headers --> [{Name: "content-type", Value: "text/css"}]
-        FileResponse("src/tools/nowhere.css").Status --> 404 *)
+        FileResponse("src/tools/nowhere.css").Status --> 404
+        asked = {Method: "GET", Path: "/", Query: "", Headers: [], Body: ""}
+        etag = HeaderValue("etag", FileResponse("src/tools/site.css", request = asked).Headers)
+        again = dict.Put("Headers", [{Name: "if-none-match", Value: etag}], asked)
+        FileResponse("src/tools/site.css", request = again).Status --> 304 *)
   parts = text.Split(".", path)
   kind = dict.GetOr(text.Lower(parts[value.Len(parts)]), "application/octet-stream", types)
-  match sys.Read(path)
-    result.Ok(data) -> {Status: 200, Body: data, Headers: [type(kind)]}
-    else -> NotFound()
+  data = sys.Read(path)
+  if result.IsErr(data)
+    return NotFound()
   end
+  out = {Status: 200, Body: data.Value, Headers: [type(kind)]}
+  if not value.IsMissing(cache)
+    out = WithHeader("cache-control", cache, out)
+  end
+  if value.IsMissing(request)
+    return out
+  end
+  stat = sys.Stat(path)
+  if result.IsOk(stat)
+    out = WithHeader("last-modified", FormatTime(stat.Value.Modified), out)
+  end
+  Cached(request, WithHeader("etag", ETag(data.Value), out))
 end
 
-defn Static(prefix, folder, a)
-  (** An application with a route added that serves the files of a folder under a URL prefix. A path can't leave the folder.
+defn Static(prefix, folder, a, cache = missing)
+  (** An application with a route added that serves the files of a folder under a URL prefix. A path can't leave the
+      folder. Each file has its ETag and Last-Modified, and a browser that holds it already gets a 304 (FileResponse);
+      cache is the Cache-Control of every file, as CacheControl(maxAge = 3600, public = true) writes it.
 
         assets = Handler(App() then Static("/assets", "src/tools"))
         assets({Method: "GET", Path: "/assets/site.css", Query: "", Headers: [], Body: ""}).Status --> 200
         assets({Method: "GET", Path: "/assets/../tools/site.css", Query: "", Headers: [], Body: ""}).Status --> 404 *)
-  serveFile(request) = static(folder, request.Params["*"])
+  serveFile(request) = static(folder, request.Params["*"], request, cache)
   Get("$prefix/*", serveFile, a)
 end
 
-defn static(folder, rest)
+defn static(folder, rest, request, cache)
   if ".." in text.Split("/", rest) or rest == ""
     NotFound()
   else
-    FileResponse("$folder/$rest")
+    FileResponse("$folder/$rest", request = request, cache = cache)
   end
+end
+
+(* ---- Caching: validators, conditional requests and Cache-Control, as RFC 9110 (sections 8.8 and 13) and RFC 9111
+   say, after Go's http.ServeContent and Django's ConditionalGetMiddleware. ---- *)
+
+defn ETag(body, weak = false)
+  (** The ETag of a body: a strong validator of its bytes, the first 128 bits of their BLAKE2b in hexadecimal, quoted
+      (RFC 9110, section 8.8.3); with weak, a weak one, W/ before it, for a body that may change in its bytes and not in
+      its meaning.
+
+        ETag("hello") --> "\"324dcf027dd4a30a932c441f365a25e8\""
+        ETag("hello", weak = true) --> "W/\"324dcf027dd4a30a932c441f365a25e8\"" *)
+  tag = "\"$(text.ByteSlice(8, 39, cesia.Fingerprint(value.Text(body))))\""
+  if weak "W/$tag" else tag end
+end
+
+defn CacheControl(maxAge = missing, sMaxAge = missing, public = false, private = false, noCache = false, noStore = false, mustRevalidate = false, immutable = false, staleWhileRevalidate = missing, noTransform = false)
+  (** The value of a Cache-Control header (RFC 9111, section 5.2.2): maxAge, the seconds a response stays fresh; sMaxAge,
+      the same for shared caches, as a CDN; public, that a shared cache may keep it, even for a request that carried
+      credentials; private, that only the browser may; noCache, that a cache asks the server again before each use;
+      noStore, that no cache keeps it, for what is personal; mustRevalidate, that a stale copy is never used;
+      immutable (RFC 8246), that it never changes while fresh, as a file whose name holds its hash;
+      staleWhileRevalidate (RFC 5861), the seconds a stale copy may still be used while a cache asks again;
+      noTransform, that nothing on the way changes it, Compress included.
+
+        CacheControl(maxAge = 3600, public = true) --> "public, max-age=3600"
+        CacheControl(maxAge = 60, sMaxAge = 600) --> "max-age=60, s-maxage=600"
+        CacheControl(noStore = true) --> "no-store" *)
+  bug.Assert(not (public and private), "A response is public or private, not both.")
+  seconds(name, n) = if value.IsMissing(n) [] else ["$name=$(list.Max([0, math.Floor(n)]))"] end
+  flag(name, on) = if on [name] else [] end
+  parts = list.Flatten([flag("public", public), flag("private", private), flag("no-cache", noCache), flag("no-store", noStore),
+    seconds("max-age", maxAge), seconds("s-maxage", sMaxAge), flag("must-revalidate", mustRevalidate), flag("immutable", immutable),
+    seconds("stale-while-revalidate", staleWhileRevalidate), flag("no-transform", noTransform)])
+  text.Join(", ", parts)
+end
+
+weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]   (* As date.Weekday counts them, from 1 for Monday. *)
+months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+defn FormatTime(seconds)
+  (** An instant, in seconds since 1970, as HTTP writes it in Date, Last-Modified and Expires: the IMF-fixdate of RFC
+      9110 (section 5.6.7), always in GMT; a fraction is dropped.
+
+        FormatTime(784111777) --> "Sun, 06 Nov 1994 08:49:37 GMT" *)
+  d = date.FromUnix(seconds)
+  pad(n) = text.PadLeft(2, "0", "$n")
+  "$(weekdays[date.Weekday(d)]), $(pad(d.Day)) $(months[d.Month]) $(text.PadLeft(4, "0", "$(d.Year)")) $(pad(d.Hour)):$(pad(d.Minute)):$(pad(d.Second)) GMT"
+end
+
+defn ParseTime(s)
+  (** The instant of a date as HTTP writes it: an Ok of its seconds since 1970, or an Err. The three forms of RFC 9110
+      (section 5.6.7) are read: IMF-fixdate, RFC 850's, whose two-digit year is the one fewer than 50 years ahead, and
+      C's asctime.
+
+        ParseTime("Sun, 06 Nov 1994 08:49:37 GMT") --> result.Ok(784111777)
+        ParseTime("Sunday, 06-Nov-94 08:49:37 GMT") --> result.Ok(784111777)
+        ParseTime("Sun Nov  6 08:49:37 1994") --> result.Ok(784111777)
+        result.IsErr(ParseTime("yesterday")) --> true *)
+  bad = result.Err({Kind: "http", Message: "Not a date of HTTP: $s."})
+  if not value.IsText(s)
+    return bad
+  end
+  words = [w for w in text.Split(" ", text.Trim(s)) if w != ""]
+  if value.Len(words) == 6 and words[6] == "GMT" and text.EndsWith(",", words[1])
+    fields = {Day: words[2], Month: words[3], Year: words[4], Clock: words[5]}
+  else if value.Len(words) == 4 and words[4] == "GMT" and text.EndsWith(",", words[1]) and value.Len(text.Split("-", words[2])) == 3
+    parts = text.Split("-", words[2])
+    fields = {Day: parts[1], Month: parts[2], Year: parts[3], Clock: words[3]}
+  else if value.Len(words) == 5
+    fields = {Day: words[3], Month: words[2], Year: words[5], Clock: words[4]}
+  else
+    return bad
+  end
+  clock = text.Split(":", fields.Clock)
+  if value.Len(clock) != 3
+    return bad
+  end
+  numbers = [fields.Day, fields.Year, clock[1], clock[2], clock[3]]
+  if not list.All([text.ByteLength(n) >= 1 and text.ByteLength(n) <= 4 and value.IsMissing(text.ByteFindAny("0123456789", 1, n, not = true)) for n in numbers])
+    return bad
+  end
+  month = list.IndexOf(fields.Month, months)
+  n = list.Map(text.Number, numbers)
+  year = n[2]
+  if text.ByteLength(fields.Year) == 2
+    (* RFC 9110: a two-digit year more than 50 years in the future is of the century before. *)
+    now = date.FromUnix(sys.Now()).Year
+    year = math.Div(now, 100) * 100 + year
+    if year > now + 50
+      year -= 100
+    end
+  end
+  if value.IsMissing(month) or n[1] < 1 or n[1] > date.DaysInMonth(year, month) or n[3] > 23 or n[4] > 59 or n[5] > 60
+    return bad
+  end
+  result.Ok(date.ToUnix(date.Date(year, month, n[1], n[3], n[4], list.Min([n[5], 59]))))
+end
+
+defn tagsOf(field)
+  (** The entity-tags of an If-Match or If-None-Match: a list of {Weak, Tag}, Tag with its quotes; ["*"] for *; missing
+      when the field is no list of entity-tags. A tag may hold a comma: they are read as quoted texts, not split. *)
+  s = text.Trim(field)
+  if s == "*"
+    return ["*"]
+  end
+  out = []
+  k = 1
+  n = text.ByteLength(s)
+  while k <= n
+    b = text.ByteSlice(k, k, s)
+    if b == " " or b == "," or b == "\t"
+      k += 1
+    else
+      weak = text.ByteSlice(k, k + 1, s) == "W/"
+      start = if weak k + 2 else k end
+      if text.ByteSlice(start, start, s) != "\""
+        return missing
+      end
+      close = text.ByteFind("\"", start + 1, s)
+      if value.IsMissing(close)
+        return missing
+      end
+      out = list.Append({Weak: weak, Tag: text.ByteSlice(start, close, s)}, out)
+      k = close + 1
+    end
+  end
+  out
+end
+
+defn matches(field, etag, strong)
+  (** Does an If-Match or If-None-Match match the current ETag? A strong comparison for If-Match, a weak one for
+      If-None-Match (RFC 9110, section 8.8.3.2); * matches any current representation. *)
+  tags = tagsOf(field)
+  if value.IsMissing(tags)
+    return false
+  end
+  if value.Len(tags) == 1 and value.IsText(tags[1])
+    return true
+  end
+  current = tagsOf(etag)
+  if value.IsMissing(current) or value.Len(current) != 1
+    return false
+  end
+  mine = current[1]
+  list.Any([t.Tag == mine.Tag and (not strong or not (t.Weak or mine.Weak)) for t in tags])
+end
+
+defn Precondition(request, etag = missing, modified = missing)
+  (** What the conditions of a request say of the current representation of what it names, its ETag and the seconds
+      of its last change, as RFC 9110 evaluates them (section 13.2.2): missing when the request goes on, 304 when a GET
+      or HEAD finds its cache up to date, 412 when a condition fails. A handler that changes something calls it before
+      it acts: a PUT with If-Match of an ETag that is no longer the current one gets 412, and nothing is lost.
+
+        getting(h) = {Method: "GET", Path: "/", Query: "", Headers: h, Body: ""}
+        Precondition(getting([{Name: "if-none-match", Value: "W/\"a\", \"b\""}]), etag = "\"b\"") --> 304
+        Precondition(getting([{Name: "if-modified-since", Value: "Sun, 06 Nov 1994 08:49:37 GMT"}]), modified = 784111777) --> 304
+        Precondition(getting([{Name: "if-modified-since", Value: "Sun, 06 Nov 1994 08:49:37 GMT"}]), modified = 784111778) --> missing
+        put = {Method: "PUT", Path: "/", Query: "", Headers: [{Name: "if-match", Value: "\"v1\""}], Body: ""}
+        Precondition(put, etag = "\"v2\"") --> 412 *)
+  h = request.Headers
+  safe = request.Method == "GET" or request.Method == "HEAD"
+  ifMatch = HeaderValue("if-match", h)
+  if value.IsText(ifMatch)
+    if not (value.IsText(etag) and matches(ifMatch, etag, true))
+      return 412
+    end
+  else
+    since = HeaderValue("if-unmodified-since", h)
+    if value.IsText(since) and not value.IsMissing(modified)
+      t = ParseTime(since)
+      if result.IsOk(t) and math.Floor(modified) > t.Value
+        return 412
+      end
+    end
+  end
+  ifNone = HeaderValue("if-none-match", h)
+  if value.IsText(ifNone)
+    if value.IsText(etag) and matches(ifNone, etag, false)
+      return if safe 304 else 412 end
+    end
+    return missing
+  end
+  since = HeaderValue("if-modified-since", h)
+  if safe and value.IsText(since) and not value.IsMissing(modified)
+    t = ParseTime(since)
+    if result.IsOk(t) and math.Floor(modified) <= t.Value
+      return 304
+    end
+  end
+  missing
+end
+
+(* The headers a 304 keeps of the 200 it stands for (RFC 9110, section 15.4.5). *)
+keptBy304 = ["cache-control", "content-location", "date", "etag", "expires", "vary", "last-modified"]
+
+defn NotModified(response)
+  (** The 304 that stands for a response a cache holds already: no body, and the headers that a 304 keeps of it,
+      Cache-Control, Content-Location, Date, ETag, Expires, Vary and Last-Modified.
+
+        NotModified(WithHeader("etag", "\"a\"", Plain("hi"))) --> {Status: 304, Body: "", Headers: [{Name: "etag", Value: "\"a\""}]} *)
+  headers = match response
+    {Headers: hs} -> hs
+    else -> []
+  end
+  {Status: 304, Body: "", Headers: [x for x in headers if value.IsText(x.Name) and text.Lower(x.Name) in keptBy304]}
+end
+
+defn Cached(request, response)
+  (** A response as the conditions of its request leave it: a 304 (NotModified) when the browser holds it already, by
+      its ETag or its Last-Modified, a 412 when a condition fails, else the response itself. Only a 2xx response is
+      looked at, as RFC 9110 asks.
+
+        page = WithHeader("etag", "\"v1\"", Html("<p>hi</p>"))
+        Cached({Method: "GET", Path: "/", Query: "", Headers: [{Name: "if-none-match", Value: "\"v1\""}], Body: ""}, page).Status --> 304
+        Cached({Method: "GET", Path: "/", Query: "", Headers: [], Body: ""}, page).Status --> 200 *)
+  if not (value.IsDict(response) and value.IsInt(dict.Get("Status", response)) and response.Status >= 200 and response.Status < 300)
+    return response
+  end
+  headers = dict.GetOr("Headers", [], response)
+  last = HeaderValue("last-modified", headers)
+  modified = if value.IsText(last) ParseTime(last) else result.Err(missing) end
+  verdict = Precondition(request, etag = HeaderValue("etag", headers), modified = if result.IsOk(modified) modified.Value else missing end)
+  if verdict == 304
+    NotModified(response)
+  else if verdict == 412
+    Plain("Precondition Failed", status = 412)
+  else
+    response
+  end
+end
+
+defn Conditional(next, request)
+  (** A middleware for GET and HEAD, as Django's ConditionalGetMiddleware: a 200 without an ETag gets the strong ETag of
+      its body, unless its Cache-Control says no-store or its body is streamed; then a browser that holds it already
+      gets a 304 (Cached), which spares the body on the network, though not its making: a handler that can tell its
+      version before making it calls Precondition first.
+
+        app = Handler(App() then Get("/", r -> Plain("hi")) then Wrap(Conditional))
+        first = app({Method: "GET", Path: "/", Query: "", Headers: [], Body: ""})
+        app({Method: "GET", Path: "/", Query: "", Headers: [{Name: "if-none-match", Value: HeaderValue("etag", first.Headers)}], Body: ""}).Status --> 304 *)
+  response = next(request)
+  if not (request.Method == "GET" or request.Method == "HEAD") or response.Status != 200
+    return response
+  end
+  headers = dict.GetOr("Headers", [], response)
+  control = HeaderValue("cache-control", headers)
+  streamed = value.IsSome(dict.Get("Stream", response))
+  if value.IsMissing(HeaderValue("etag", headers)) and not streamed and not (value.IsText(control) and text.Contains("no-store", text.Lower(control)))
+    response = WithHeader("etag", ETag(response.Body), response)
+  end
+  Cached(request, response)
+end
+
+defn Vary(name, response)
+  (** A response whose Vary header names one more header of the request that chose it, as a cache must know (RFC 9110,
+      section 12.5.5): its Vary header made once, the name added if it isn't there.
+
+        Vary("accept-encoding", Plain("hi")).Headers[2] --> {Name: "vary", Value: "accept-encoding"}
+        (Plain("hi") then Vary("accept-encoding") then Vary("accept-language")).Headers[2].Value --> "accept-encoding, accept-language" *)
+  headers = dict.GetOr("Headers", [], response)
+  out = response
+  for k in 1..value.Len(headers)
+    h = headers[k]
+    if value.IsText(h.Name) and text.Lower(h.Name) == "vary"
+      names = [text.Lower(text.Trim(x)) for x in text.Split(",", h.Value)]
+      if not (text.Lower(name) in names or "*" in names)
+        headers[k] = {Name: "vary", Value: "$(h.Value), $name"}
+        out.Headers = headers
+      end
+      return out
+    end
+  end
+  WithHeader("vary", name, response)
+end
+
+(* ---- Compression of responses: Content-Encoding negotiated from Accept-Encoding (RFC 9110, sections 8.4 and 12.5.3), on
+   std/compress, as Go's gzhttp and Django's GZipMiddleware do. ---- *)
+
+(** The media types that Compress compresses: text, and the formats of text or of code that are not compressed
+    already. A type of the list also matches with its parameters, as text/html; charset=utf-8; a type ending in +json or
+    +xml matches too.
+
+      list.Take(3, CompressedTypes) --> ["text/", "application/json", "application/javascript"] *)
+CompressedTypes = ["text/", "application/json", "application/javascript", "application/xml", "application/wasm", "image/svg+xml",
+  "application/manifest+json", "application/x-ndjson", "font/ttf", "font/otf"]
+
+(** The levels that Compress uses unless levels says others: fast ones, for a response made at each request.
+
+      CompressLevels --> {zstd: 3, br: 4, gzip: 6, deflate: 6} *)
+CompressLevels = {zstd: 3, br: 4, gzip: 6, deflate: 6}
+
+defn compressible(response, types)
+  (** Is the type of this response among types? *)
+  kind = HeaderValue("content-type", dict.GetOr("Headers", [], response))
+  if not value.IsText(kind)
+    return false
+  end
+  base = text.Lower(text.Trim(text.Split(";", kind)[1]))
+  text.EndsWith("+json", base) or text.EndsWith("+xml", base) or list.Any([text.StartsWith(t, base) and (text.EndsWith("/", t) or base == t) for t in types])
+end
+
+defn PickEncoding(request, codings)
+  (** The coding a response should have for a request: the one of codings that its Accept-Encoding takes with the
+      highest weight, the first of codings when two weigh the same; missing when it takes none, or has no
+      Accept-Encoding at all. A coding of weight 0 is refused; * stands for every coding it doesn't name; x-gzip is
+      gzip (RFC 9110, section 12.5.3).
+
+        PickEncoding({Headers: [{Name: "accept-encoding", Value: "gzip, deflate, br, zstd"}]}, ["zstd", "br", "gzip"]) --> "zstd"
+        PickEncoding({Headers: [{Name: "accept-encoding", Value: "br;q=0.5, gzip"}]}, ["zstd", "br", "gzip"]) --> "gzip"
+        PickEncoding({Headers: [{Name: "accept-encoding", Value: "*;q=0.1, zstd;q=0"}]}, ["zstd", "br"]) --> "br"
+        PickEncoding({Headers: []}, ["gzip"]) --> missing *)
+  field = HeaderValue("accept-encoding", request.Headers)
+  if not value.IsText(field)
+    return missing
+  end
+  weights = {}
+  for item in text.Split(",", field)
+    parts = text.Split(";", item)
+    name = text.Lower(text.Trim(parts[1]))
+    name = if name == "x-gzip" "gzip" else name end
+    q = 1.0
+    for p in list.Skip(1, parts)
+      kv = text.Split("=", text.Trim(p))
+      if value.Len(kv) == 2 and text.Lower(text.Trim(kv[1])) == "q"
+        n = text.Number(text.Trim(kv[2]))
+        q = if value.IsNumber(n) and n >= 0 and n <= 1 n else 0 end
+      end
+    end
+    if name != ""
+      weights[name] = q
+    end
+  end
+  best = missing
+  bestQ = 0
+  for coding in codings
+    q = dict.GetOr(coding, dict.GetOr("*", 0, weights), weights)
+    if q > bestQ
+      best = coding
+      bestQ = q
+    end
+  end
+  best
+end
+
+defn Compress(api, least = 1400, levels = CompressLevels, types = CompressedTypes)
+  (** A middleware that compresses responses in the coding a browser takes best among those of api (std/compress's
+      Open), as PickEncoding chooses: those of types (CompressedTypes) of least bytes or more, 1400 by default, about
+      what one packet holds; a streamed body piece by piece, each piece flushed so that it goes at once. A response
+      with its own Content-Encoding, a status 204, 206 or 304, or no-transform in its Cache-Control, stays as it is: a
+      handler that writes a secret beside what a visitor sent leaves it uncompressed that way, as BREACH could read it
+      through the size. Every response of those types says Vary: Accept-Encoding, compressed or not, for the caches; its
+      strong ETag becomes weak, as the bytes differ from those it was made of. levels is a map of the level of each
+      coding (CompressLevels). Run with --allow ffi=z, and ffi=brotlienc, ffi=brotlidec and ffi=zstd for those codings.
+
+        z = compress.Open(["gzip"])!
+        app = Handler(App() then Get("/", r -> Plain(text.Repeat(300, "hello "))) then Wrap(Compress(z)))
+        reply = app({Method: "GET", Path: "/", Query: "", Headers: [{Name: "accept-encoding", Value: "gzip"}], Body: ""})
+        HeaderValue("content-encoding", reply.Headers) --> "gzip"
+        compress.Decode("gzip", reply.Body, z) --> result.Ok(text.Repeat(300, "hello ")) *)
+  (next, request) -> compressed(api, least, levels, types, next(request), request)
+end
+
+defn compressed(api, least, levels, types, response, request)
+  (** The response of Compress. *)
+  if not value.IsDict(response) or not value.IsInt(dict.Get("Status", response))
+    return response
+  end
+  status = response.Status
+  headers = dict.GetOr("Headers", [], response)
+  coding = PickEncoding(request, api.Codings)
+  if status == 304
+    (* The 304 of a compressed response says what its 200 said: the browser compares the weak ETag it holds. *)
+    tag = HeaderValue("etag", headers)
+    return if value.IsText(coding) and value.IsText(tag) and text.StartsWith("\"", tag) weakened(response) else response end
+  end
+  if status < 200 or status == 204 or status == 206 or not compressible(response, types) or value.IsSome(dict.Get("Upgrade", response))
+    return response
+  end
+  out = Vary("accept-encoding", response)
+  control = HeaderValue("cache-control", headers)
+  if value.IsMissing(coding) or value.IsSome(HeaderValue("content-encoding", headers)) or (value.IsText(control) and text.Contains("no-transform", text.Lower(control)))
+    return out
+  end
+  level = dict.Get(coding, levels)
+  stream = dict.Get("Stream", response)
+  if value.IsSome(stream)
+    out.Stream = squeezed(api, coding, level, stream)
+  else
+    body = value.Text(response.Body)
+    if text.ByteLength(body) < least
+      return out
+    end
+    out.Body = compress.Encode(coding, body, api, level = level)
+  end
+  weakened(WithHeader("content-encoding", coding, out))
+end
+
+defn weakened(response)
+  (** A response whose strong ETag becomes weak, W/ before it. *)
+  headers = dict.GetOr("Headers", [], response)
+  out = response
+  out.Headers = [if value.IsText(h.Name) and text.Lower(h.Name) == "etag" and text.StartsWith("\"", h.Value) {Name: h.Name, Value: "W/$(h.Value)"} else h end for h in headers]
+  out
+end
+
+defn squeezed(api, coding, level, produce)
+  (** A streamed body compressed piece by piece: each piece written then flushed, so that it goes at once; the end of
+      the stream once produce returns. The encoder ends, and frees its memory, whatever produce did. *)
+  send -> squeezing(compress.Encoder(coding, api, level = level), produce, send)
+end
+
+defn squeezing(e, produce, send)
+  (** Runs produce on a send that compresses, then ends the encoder: the last bytes are sent only when produce ended
+      well. *)
+  made = fiber.Wait(fiber.Spawn(() -> produce(piece -> send("$(e.Write(piece))$(e.Flush())"))))
+  last = e.End()
+  if result.IsErr(made)
+    return made
+  end
+  if result.IsErr(made.Value)
+    return made.Value
+  end
+  send(last)
 end
 
 (** A text, or any value as its text, with &, <, >, " and ' written as HTML writes them: for what comes from outside, in
