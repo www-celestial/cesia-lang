@@ -378,5 +378,5 @@ shows.
 
 ## Next
 
-Your programs have parts, and can use the parts of others. The next chapter, [Permissions](permissions.md), says what a program
-may touch outside itself, and how much it may use.
+Your programs have parts, and can use the parts of others. The next chapter, [Annotations](annotations.md), puts labels on
+the definitions of those parts, which a program reads to find its commands, its routes and its services.

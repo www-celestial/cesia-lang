@@ -385,5 +385,5 @@ permissions que donne la ligne de commande, comme en Python, en Node ou en Go. L
 ## La suite
 
 Vos programmes ont des parties, et peuvent utiliser les parties des autres. Le chapitre suivant,
-[Permissions](permissions.md), dit ce qu'un programme a le droit de toucher hors de lui-même, et combien de ressources il
-peut utiliser.
+[Annotations](annotations.md), met des étiquettes sur les définitions de ces parties, qu'un programme lit pour trouver ses
+commandes, ses routes et ses services.

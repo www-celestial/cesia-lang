@@ -1,0 +1,4 @@
+collect-scoped.ce:17:8: Reads.Collect runs offline: no file, network, process or environment.
+  17 | program.Collected(Reads)
+     |        ^
+exit 1

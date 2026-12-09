@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="370" viewBox="0 0 840 370">
+<title>Quand les parties d'une annotation s'exécutent : au chargement, les étiquettes sont notées et rien ne s'exécute, sauf un Wrap ; main s'exécute ; le premier program.Collected appelle Collect une fois par étiquette et garde la liste ; l'outil appelle la commande qu'il a choisie</title>
+<style>
+text{font-family:system-ui, sans-serif;font-size:13px;fill:#1f2328}
+.c{font-family:ui-monospace, Menlo, Consolas, monospace;font-size:13px}
+.h{font-weight:600}
+.s{fill:#57606a}
+.k{fill:#3a5ad9;font-weight:600}
+</style>
+<rect width="840" height="370" fill="#fff"/>
+<text class="c h" x="16" y="30">$ cesia run tool.ce greet Ada</text>
+<circle cx="40" cy="70" r="6" fill="#3a5ad9"/>
+<text class="h" x="60" y="75">chargement</text>
+<text class="s" x="60" y="93">les use d'abord, puis tool.ce</text>
+<text x="370" y="75">chaque @Command(...) est noté : rien ne s'exécute</text>
+<text class="s" x="370" y="93">un Wrap remplace ici sa fonction, la plus proche d'abord</text>
+<circle cx="40" cy="134" r="6" fill="#3a5ad9"/>
+<text class="h" x="60" y="139">main s'exécute</text>
+<text class="s" x="60" y="157">le haut de tool.ce, ligne à ligne</text>
+<text x="370" y="139">un programme qui ne demande rien ne paie rien de plus</text>
+<circle cx="40" cy="198" r="6" fill="#3a5ad9"/>
+<text class="c k" x="60" y="203">program.Collected(Command)</text>
+<text class="s" x="60" y="221">la première question</text>
+<text x="370" y="203">Collect, une fois par étiquette, hors ligne, dans l'ordre de chargement</text>
+<text class="s" x="370" y="221">la liste est gardée : une deuxième question la donne aussitôt</text>
+<circle cx="40" cy="262" r="6" fill="#3a5ad9"/>
+<text class="c k" x="60" y="267">c.Run([&quot;Ada&quot;])</text>
+<text class="s" x="60" y="285">l'outil appelle ce qu'il a choisi</text>
+<text x="370" y="267">Cesia n'appelle jamais Run : c'est une valeur de la liste</text>
+<circle cx="40" cy="326" r="6" fill="#8c959f"/>
+<text class="h" x="60" y="331">fin</text>
+<line x1="40" y1="76" x2="40" y2="320" stroke="#8c959f" stroke-width="1.5"/>
+<text class="s" x="10" y="356">temps ↓</text>
+</svg>

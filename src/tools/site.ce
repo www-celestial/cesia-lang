@@ -2693,8 +2693,8 @@ end
 defn program(runs, chosen, mark, self)
   (** The program of the blocks chosen among those of a page: its use lines first, then each line of code on the line of the
       page where it is written, so that an error names that line. {Text, Uses}: Uses are the lines of the use lines. The
-      norun blocks that follow one another are one function that nothing calls. self is the folder of deps/ that names
-      this project, as selfOf gives it. *)
+      norun blocks that follow one another are one function that nothing calls, a label at the start of a line of theirs
+      the call it stands for. self is the folder of deps/ that names this project, as selfOf gives it. *)
   uses = []
   useLines = []
   at = {}
@@ -2718,6 +2718,9 @@ defn program(runs, chosen, mark, self)
           uses = list.Append(u, uses)
           useLines = list.Append(b.Line + i, useLines)
         end
+      else if b.Words.Norun and fresh[i] and text.StartsWith("@", t)
+        (* A label of a norun block, whose lines are a function's: checked as the call it stands for. *)
+        at[b.Line + i] = "_ = $(from(2, t))"
       else if value.IsSome(a) and a.Want == ""
         at[b.Line + i] = "bookShow($(b.Line + i), ($(a.Code)))"
       else if value.IsSome(a)

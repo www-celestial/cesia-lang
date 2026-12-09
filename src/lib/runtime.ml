@@ -441,11 +441,12 @@ let holds scope place =
       | exception Sys_error _ -> false)
   || match !real_path scope with Some s -> inside s place | None -> false
 
+let offline = ref false
+
 (* A folder of read= or write= holds a path when it holds where the path leads, both resolved: a link in it can't lead
    out, and an absolute folder holds a relative path as the relative one holds the absolute. With [name], the last name
    is the one acted on, and isn't followed; with [at], the path is checked where it truly leads, as the system holds an
    open file. *)
-let offline = ref false
 
 let granted ?(name = false) ?at w perm path =
   (not !offline) && (w.grants.all || whole perm w.grants.perms
@@ -464,8 +465,8 @@ let granted ?(name = false) ?at w perm path =
     w.grants.perms)
 
 (* Does a folder of read= or write= bound this permission? Without one, any path is granted, and nothing needs to be
-   checked again where the system opened it. *)
-let bounded w perm = not (w.grants.all || whole perm w.grants.perms)
+   checked again where the system opened it; offline, everything is checked first, and refused. *)
+let bounded w perm = not (!offline || w.grants.all || whole perm w.grants.perms)
 
 let deny ctx perm path = fail ctx Permission (Messages.denied (perm_name perm) path)
 

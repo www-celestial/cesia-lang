@@ -37,46 +37,48 @@ language.
 9. [Errors](errors.md): `Ok` and `Err`, `?` and `!`, steps on results, and bugs.
 10. [Types](types.md): types on fields, parameters and results, `?` for missing, interfaces.
 11. [Packages](packages.md): `use`, folders as packages, `cesia.toml`, tasks, code from other projects.
-12. [Permissions](permissions.md): `--allow`, `--limit`, and the permissions of a task.
-13. [Files](files.md): reading, writing, folders and paths, arguments and flags, other programs, the clock and local time.
-14. [Data](data.md): comprehensions, groups, counts and ranks, tables of columns from a CSV file, random samples.
-15. [Numbers and algorithms](numbers.md): std/math, std/num and LAPACK, the classic algorithms, sets, queues and heaps,
+12. [Annotations](annotations.md): labels above definitions, `Collect` and `Wrap` inside them, `program.Collected`,
+    and services by name with `std/inject`.
+13. [Permissions](permissions.md): `--allow`, `--limit`, and the permissions of a task.
+14. [Files](files.md): reading, writing, folders and paths, arguments and flags, other programs, the clock and local time.
+15. [Data](data.md): comprehensions, groups, counts and ranks, tables of columns from a CSV file, random samples.
+16. [Numbers and algorithms](numbers.md): std/math, std/num and LAPACK, the classic algorithms, sets, queues and heaps,
     and what each costs.
-16. [Graphs](graphs.md): lines, points, bars, histograms, heatmaps and densities as values, and animations of them,
+17. [Graphs](graphs.md): lines, points, bars, histograms, heatmaps and densities as values, and animations of them,
     drawn to SVG, and the methods each step follows.
-17. [3D objects](3d.md): parts made of triangles, boxes, cylinders, cones, spheres and STL files, moved and turned,
+18. [3D objects](3d.md): parts made of triangles, boxes, cylinders, cones, spheres and STL files, moved and turned,
     lit and shaded, with their edges and a camera, as a CAD program shows them, and how each step works.
-18. [Numerical methods](numerical.md): the zero of a function, its minimum, differential equations, integrals and
+19. [Numerical methods](numerical.md): the zero of a function, its minimum, differential equations, integrals and
     sparse systems, as `fzero`, `fminsearch`, `ode45`, `integral` and `A \ b`, with what each method promises, beside
     scipy and Octave.
-19. [Statistics](statistics.md): the laws of probability as values, their densities, tails, quantiles and draws, Monte
+20. [Statistics](statistics.md): the laws of probability as values, their densities, tails, quantiles and draws, Monte
     Carlo means with their intervals, the special functions under them, with what each method promises, beside R and
     scipy.
-20. [JSON and CSV](json.md): reading, writing, and checking what comes in; CBOR, the binary data of passkeys.
-21. [HTTP](http.md): a web server with routes and JSON, tested without the network, live screens, and the client.
-22. [Cryptography](crypto.md): hashes, passwords, encryption with a key or for someone, signatures, through libsodium,
+21. [JSON and CSV](json.md): reading, writing, and checking what comes in; CBOR, the binary data of passkeys.
+22. [HTTP](http.md): a web server with routes and JSON, tested without the network, live screens, and the client.
+23. [Cryptography](crypto.md): hashes, passwords, encryption with a key or for someone, signatures, through libsodium,
     and the RSA and ECDSA of ID tokens and passkeys, through OpenSSL.
-23. [Fibers](fibers.md): several things at once, `Spawn`, `Wait`, `Pmap` and channels.
-24. [SQLite](sqlite.md): tables, rows, queries with `?`, transactions and rows as structs.
-25. [SQL servers](sql.md): PostgreSQL, MySQL and MariaDB through the same calls, chosen by the URL; errors with
+24. [Fibers](fibers.md): several things at once, `Spawn`, `Wait`, `Pmap` and channels.
+25. [SQLite](sqlite.md): tables, rows, queries with `?`, transactions and rows as structs.
+26. [SQL servers](sql.md): PostgreSQL, MySQL and MariaDB through the same calls, chosen by the URL; errors with
     one set of codes, transactions that retry, batches, COPY, notifications, and TLS that a man in the middle can't undo.
-26. [Tests](tests.md): examples in the documentation, test functions, properties, snapshots, `cesia test`, and a site
+27. [Tests](tests.md): examples in the documentation, test functions, properties, snapshots, `cesia test`, and a site
     for your project.
-27. [The prompt and the debugger](debug.md): `--repl` beside a running program, breakpoints, stops on errors, fix and continue.
-28. [Cells](cells.md): a notebook in a `.ce` file, cells that run again when what they read changes, a session,
+28. [The prompt and the debugger](debug.md): `--repl` beside a running program, breakpoints, stops on errors, fix and continue.
+29. [Cells](cells.md): a notebook in a `.ce` file, cells that run again when what they read changes, a session,
     sliders, and a page to share.
-29. [Speed](speed.md): what becomes machine code as a program runs, and Cesia beside Python, Node, Java, Go, OCaml, Lua
+30. [Speed](speed.md): what becomes machine code as a program runs, and Cesia beside Python, Node, Java, Go, OCaml, Lua
     and LuaJIT, measured: start-up, loops, maps, fibers and a server.
-30. [Compiling to WebAssembly](wasm.md): `cesia build --target wasm`, a program in a page and in Node with the
+31. [Compiling to WebAssembly](wasm.md): `cesia build --target wasm`, a program in a page and in Node with the
     same output and errors, what it compiles, how, and its speed and size beside JavaScript.
-31. [C and C++](c.md): libraries of the system, their types, memory, callbacks, and C++ through a C layer.
-32. [Native packages](native.md): a package's engine in OCaml, compiled once, its permission, and how to write one.
-33. [A real program](project.md): a web service of notes on SQLite, with its tests, from `cesia new` to a server.
-34. [Solving a real problem](duplicates.md): which files of a folder are duplicates, in seven steps, from the first
+32. [C and C++](c.md): libraries of the system, their types, memory, callbacks, and C++ through a C layer.
+33. [Native packages](native.md): a package's engine in OCaml, compiled once, its permission, and how to write one.
+34. [A real program](project.md): a web service of notes on SQLite, with its tests, from `cesia new` to a server.
+35. [Solving a real problem](duplicates.md): which files of a folder are duplicates, in seven steps, from the first
     measure to the proof that it is solved: properties, the birthday bound, and the times beside Python.
-35. [How Cesia works](internals.md): the lexer, the parser, closures, values in memory, the hash trie of maps, the JIT,
+36. [How Cesia works](internals.md): the lexer, the parser, closures, values in memory, the hash trie of maps, the JIT,
     fibers and their scheduler, channels, the server on every core, the garbage collector and start-up, with their numbers.
-35. [Images](images.md): photos and drawings read, resized, cropped, turned, marked and written in the formats of the
+37. [Images](images.md): photos and drawings read, resized, cropped, turned, marked and written in the formats of the
     web, without their place unless kept, by libvips in a worker that a hostile file can't leave.
 
 Appendices, to look things up:
