@@ -44,3 +44,5 @@ isGroupsNamedInTheProblem() = inject.Of(from = [], given = [{At: "module a", Ser
   choose = "provide").Error == "tell is provided by module a and by module b: choose one with provide = {tell: ...}."
 isTheLastReplaceWins() = (c -> c.Services["tell"] == 2 and c.From["tell"] == "test")(inject.Of(from = [], given = {tell: 0},
   replace = [{At: "app", Services: {tell: 1}}, {At: "test", Services: {tell: 2}}])!)
+isWhoAsksNamed() = inject.Of(from = ["tests/lang/mods/services"], asked = [{By: "GET /hello", Asks: ["greetr"]}, "clock"]).Error ==
+  "GET /hello asks for greetr, and nothing gives it (did you mean greeter?)."

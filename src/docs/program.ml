@@ -113,13 +113,14 @@ let every ?only w f =
     incr m
   done
 
-(* What program.Collected made for each annotation, until a reload. *)
-let kept : (t * int * t) list ref = ref []
+(* What program.Collected made for each annotation, until a reload or a file more (a test run loads its files one by one). *)
+let kept : (t * (int * int) * t) list ref = ref []
 
 (* program.Collected(S): S's Collect on each label of S, in the order of load, then of lines; made once. *)
 let collected ctx (a : t array) =
   let w = ctx.w and s = a.(0) in
-  match List.find_opt (fun (s', r, _) -> same s s' && r = w.reloads) !kept with
+  let now = (w.reloads, Array.length w.modules) in
+  match List.find_opt (fun (s', r, _) -> same s s' && r = now) !kept with
   | Some (_, _, l) -> l
   | None ->
     let only = annotation ctx s and out = ref [] in
@@ -134,7 +135,7 @@ let collected ctx (a : t array) =
             :: !out
         end);
     let l = Arrays.list (Array.of_list (List.rev !out)) in
-    kept := (s, w.reloads, l) :: !kept;
+    kept := (s, now, l) :: List.filter (fun (s', _, _) -> not (same s s')) !kept;
     l
 
 (* program.Notes(d): the labels on a function or a struct, its parameters or its fields included, in their order. *)
