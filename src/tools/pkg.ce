@@ -187,6 +187,17 @@ defn codeFiles(dir)
   [n for n in listed.Value if text.EndsWith(".ce", n) and not text.EndsWith(".test.ce", n) and not text.StartsWith(".", n) and not isDir("$dir/$n")]
 end
 
+defn scriptFiles(dir)
+  (** The JavaScript modules of a package, its .js files: those that its js.Call names and those they import, which a
+      page compiled to WebAssembly loads from beside its code, come with the code. A folder of them alone, as Ceres's
+      web/, is taken as a package is. *)
+  listed = sys.List(dir)
+  if result.IsErr(listed)
+    return []
+  end
+  [n for n in listed.Value if text.EndsWith(".js", n) and not text.StartsWith(".", n) and not isDir("$dir/$n")]
+end
+
 defn sameFolder(target, wanted)
   (** Does a folder hold exactly these files, {Path, Source}, and nothing else? *)
   same = value.Equal(list.Sort(walk(target)), list.Sort(list.Map(it.Path, wanted)))
@@ -841,7 +852,7 @@ defn installDeps(lock, resolved, fresh)
       return result.Err("$path moved its tag $(p.Version): cesia.lock says $(text.Slice(1, 12, before[1].Commit)), and it is $(text.Slice(1, 12, p.Commit)) now. If that is right: cesia pkg update $label --to $(p.Version).")
     end
     packages = list.Sort(resolved.Brought[path])
-    files = list.Concat([projectFile], list.FlatMap(dir -> ["$dir/$n" for n in codeFiles("$(p.Dir)/$dir")], packages))
+    files = list.Concat([projectFile], list.FlatMap(dir -> ["$dir/$n" for n in list.Concat(codeFiles("$(p.Dir)/$dir"), scriptFiles("$(p.Dir)/$dir"))], packages))
     target = "deps/$path"
     wanted = [{Path: "$target/$rel", Source: sys.Read("$(p.Dir)/$rel")?} for rel in files]
     previous = list.Filter(l -> depPath(l.From) == path, lock.Deps)

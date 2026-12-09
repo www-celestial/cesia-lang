@@ -76,6 +76,26 @@ if [ $jspi = 1 ]; then
     echo "$ran" | head -10
   fi
 fi
+# A project made by cesia new holds a copy of the libraries in std/, as std/js/js.ce and std/websocket/websocket.ce: its
+# build takes js.Call there too, and the page's version of a package, as std/websocket's Close, whose own needs std/net.
+(cd "$tmp" && "$cesia" new vendored > /dev/null)
+cp -r tests/wasm/beside/. "$tmp/vendored/"
+printf 'use std/io\nuse std/sys\nuse std/websocket\n\nio.Print(if sys.Now() < 0 websocket.Close(missing) else "built" end)\n' > "$tmp/vendored/closes.ce"
+ran=$(cd "$tmp/vendored" && "$cesia" build --target wasm closes.ce 2>&1 && node closes.js 2>&1 < /dev/null; echo "exit $?")
+if [ $jspi = 1 ]; then
+  ran="$ran
+$(cd "$tmp/vendored" && "$cesia" build --target wasm page.ce 2>&1 && node page.js 2>&1 < /dev/null; echo "exit $?")"
+fi
+want='built\nexit 0'
+[ $jspi = 1 ] && want="$want\nbeside later\nexit 0"
+if [ "$ran" = "$(printf "$want")" ]; then
+  same=$((same + 1))
+  [ $verbose = 1 ] && echo "same a project's std/"
+else
+  differ=$((differ + 1))
+  echo "DIFFER: a project's std/"
+  echo "$ran" | head -10
+fi
 echo "wasm-test: $same same, $loads load errors the same at the build, $differ different, $skipped skipped"
 if [ -s "$tmp/skips" ]; then
   echo "skipped for:"

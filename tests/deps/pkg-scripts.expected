@@ -1,0 +1,10 @@
+deps/ana/paint: v1.0.0, src/brush, web.
+deps/ana/paint/cesia.toml
+deps/ana/paint/src/brush/brush.ce
+deps/ana/paint/src/brush/glue.js
+deps/ana/paint/web/more.js
+deps/ana/paint/web/paint.js
+deps/ana/paint/src/brush/glue.js
+deps/ana/paint/web/more.js
+deps/ana/paint/web/paint.js
+exit 0

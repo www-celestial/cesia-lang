@@ -181,6 +181,15 @@ let ver_name st (v : version) =
 
 let has_env (f : Ast.func) = Array.length f.captures > 0
 
+(* The package of std/ that a file is of, as the versions of src/web/ name them: std/text.ce, the binary's, and
+   std/text/text.ce, or another file of that folder, as a project made by cesia new holds a copy of the libraries, are
+   both std/text; another file is its path without .ce. *)
+let package_of path =
+  match String.split_on_char '/' path with
+  | [ "std"; file ] -> "std/" ^ Filename.remove_extension file
+  | "std" :: dir :: _ :: _ -> "std/" ^ dir
+  | _ -> Filename.remove_extension path
+
 (* The function of a page's version of a package, of this name: Plugin prepares those of src/web/. *)
 let page_fun st pkg name =
   match Hashtbl.find_opt st.pages pkg with
@@ -1294,10 +1303,10 @@ and call_expr fc e (call : call) : kind * ins list =
            | None -> unsupported fc e.pos (Printf.sprintf "%s.%s" (fst key) nat.nname)))
      | Fun { proto; env = [||] } ->
        let path = w.modules.(proto.pm).path in
-       if path = "std/js.ce" && proto.pname = "Call" then js_call fc e call
+       if package_of path = "std/js" && proto.pname = "Call" then js_call fc e call
        else
          (* A package that a page has a version of: its function of the same name. *)
-         (match page_fun fc.st (Filename.remove_extension path) proto.pname with
+         (match page_fun fc.st (package_of path) proto.pname with
           | Some p when p != proto -> static_call fc e call p
           | _ -> static_call fc e call proto)
      | _ -> dynamic_call fc e call)

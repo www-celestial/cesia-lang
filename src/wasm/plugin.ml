@@ -38,7 +38,7 @@ let build (ctx : Types.ctx) path =
         let main = Loader.prepare ~key:(Package.absolute path) ctx ~path ~src ~lookup:(Loader.lookup w) in
         (* The packages that a page has a version of, in src/web/, once the program uses them: their functions and
            natives of the same names are taken (Aot.call_expr). A version may use another package that has one. *)
-        let used pkg = Array.exists (fun (md : Types.modul) -> md.mname = pkg || md.path = pkg ^ ".ce") w.modules in
+        let used pkg = Array.exists (fun (md : Types.modul) -> md.mname = pkg || (md.path <> "" && Aot.package_of md.path = pkg)) w.modules in
         let rec more pages =
           match List.find_opt (fun (pkg, _) -> used pkg && not (List.mem_assoc pkg pages)) Pages.all with
           | Some (pkg, src) ->

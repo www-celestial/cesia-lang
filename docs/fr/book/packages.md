@@ -357,6 +357,9 @@ cesia pkg
 
 - git va chercher chaque tag une seule fois, dans un cache (un dossier qui garde ce qui a déjà été téléchargé) : un autre
   projet qui le prend n'a pas besoin du réseau.
+- Un package apporte ses fichiers `.ce`, sans ses tests, et ses modules JavaScript, les fichiers `.js` à côté d'eux que
+  `js.Call` nomme pour une page compilée en WebAssembly ; un dossier de fichiers `.js` seuls, comme `web` de Ceres, se
+  prend aussi.
 - Un projet qui n'a pas encore de tag se prend à un commit : `version` est alors le hash entier du commit, 40 chiffres
   hexadécimaux, comme `cesia pkg add github.com/someone/geometry@3f9c…` l'écrit. Un commit ne bouge jamais, comme un tag
   le peut ; git va chercher ce seul commit. Deux projets qui demandent le même à un commit doivent demander le même
