@@ -151,9 +151,10 @@ jobs:
           cp -R libraries/lib out/lib
           # The plugins that the binary loads from lib/, the JIT at the first hot unit, SQLite's natives and std/sql's
           # drivers of servers, std/image's engine, the debugger's and the documentation at their first call,
-          # http.Template's reader at its first template, the runner of cesia test, the compiler of cesia build and the
-          # memory that the workers of a server share; without the C debug info, as the binary.
-          for plugin in jit/cesia_jit.cmxs sqlite/cesia_sqlite.cmxs sqlnet/cesia_sqlnet.cmxs image/cesia_image.cmxs testing/cesia_testing.cmxs debug/cesia_debug.cmxs docs/cesia_docs.cmxs template/cesia_template.cmxs wasm/cesia_wasm.cmxs shared/cesia_shared.cmxs; do
+          # http.Template's reader at its first template, the runner of cesia test, the compiler of cesia build, the
+          # memory that the workers of a server share and Cesia_v1, which the engines of native packages (Cepheus's)
+          # link against, at the first engine; without the C debug info, as the binary.
+          for plugin in jit/cesia_jit.cmxs sqlite/cesia_sqlite.cmxs sqlnet/cesia_sqlnet.cmxs image/cesia_image.cmxs testing/cesia_testing.cmxs debug/cesia_debug.cmxs docs/cesia_docs.cmxs template/cesia_template.cmxs wasm/cesia_wasm.cmxs shared/cesia_shared.cmxs native/cesia_native.cmxs; do
             cp "_build/default/src/$plugin" out/lib/
             file="out/lib/$(basename "$plugin")"
             # Dune's files are read-only, and so is their copy: strip writes it.
@@ -163,6 +164,10 @@ jobs:
             else
               opam exec -- strip --strip-debug "$file"
             fi
+          done
+          # Each plugin that the binary loads by name is there: a release without cesia_native.cmxs loaded no engine.
+          for name in $(grep -o '"cesia_[a-z]*\.cmxs"' src/bin/main.ml | tr -d '"' | sort -u); do
+            [ -e "out/lib/$name" ] || { echo "lib/ lacks $name, which the binary loads." >&2; exit 1; }
           done
           # The native interface, for the authors of native packages: an engine is compiled against cesia_v1.cmi alone,
           # with the OCaml that cesia.Native() names, to load in the Cesia of this release (CESIA_NATIVE=lib/native); its

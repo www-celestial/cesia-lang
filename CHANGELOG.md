@@ -903,6 +903,9 @@
 
 ### Fixes
 
+- A release brings `lib/cesia_native.cmxs`, the native interface that the engine of a native package (Cepheus's client)
+  loads with: the releases from 1.1.0 to 1.2.1 lacked it, and no engine loaded in them ("cesia_native.cmxs: cannot open
+  shared object file"). Their release workflow now checks that each plugin the binary loads by name is in `lib/`.
 - `check.Read` with `texts = true` reads a list of texts, as a form gives a name sent more than once
   (`Tags=a&Tags=b`): it stopped on "a condition must be true or false" before.
 - Compiled to WebAssembly, `dict.GetOr` shares the default it gives back, as the native does: a list given as the
