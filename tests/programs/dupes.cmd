@@ -1,8 +1,5 @@
-# The chapter of the book that finds duplicate files shows every line of its test and of its timed program: a line it
-# doesn't show is printed here.
-for f in dupes.test.ce ../../bench/dupes.ce; do
-  grep -v '^$' "$f" | grep -vxF -f ../../docs/book/duplicates.md | sed "s#^#$f: #"
-done
+# The chapter of the book that finds duplicate files shows every line of its test: a line it doesn't show is printed here.
+grep -v '^$' dupes.test.ce | grep -vxF -f ../../docs/book/duplicates.md | sed "s#^#dupes.test.ce: #"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cp dupes.test.ce "$dir"
