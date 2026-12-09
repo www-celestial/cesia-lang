@@ -185,7 +185,8 @@ defn blocksAfter(blocks, tokens, indent)
       of the head of a block, when it is the if of a if c else b with its else on the line, a guard return x if c with no
       end after it, or one whose line goes on; else, as in Cesia 1.0, it starts a statement of its own. In the head of a
       block, an if after a value starts the body; after the else of a if c else b, an if opens a block; break if c is a
-      guard with no end after it. A struct or an interface written on one line opens none. do opens one right after the
+      guard with no end after it. A struct or an interface written on one line opens none. annotation opens one as struct
+      does when it starts a line, as annotation S on [defn]: elsewhere it is a name. do opens one right after the
       ) of a call, before a name or the line end: elsewhere it is a name. A do block on a line that starts with then,
       indented under its statement, has its body under that line: it is a "t", after a "c" for each step of that indent,
       which its end closes too. *)
@@ -208,7 +209,7 @@ defn blocksAfter(blocks, tokens, indent)
       while value.Len(out) > 0 and list.Last(out) == "c"
         out = list.DropLast(1, out)
       end
-    else if t in openers or t == "do"
+    else if t in openers or t == "do" or (t == "annotation" and k == 1 and n >= 3 and tokens[3] == "on")
       before = if k > 1 tokens[k - 1] else "" end
       rest = if k < n tokens[(k + 1)..n] else [] end
       opens = true
@@ -229,7 +230,7 @@ defn blocksAfter(blocks, tokens, indent)
         else
           opens = not ((returned and not ("end" in rest)) or list.Last(tokens) in going)
         end
-      else if t == "struct" or t == "interface"
+      else if t == "struct" or t == "interface" or t == "annotation"
         opens = not ("{" in rest)
       else if t == "do"
         opens = before == ")" and (k == n or startsName(tokens[k + 1]))

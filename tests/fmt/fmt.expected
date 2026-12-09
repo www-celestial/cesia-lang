@@ -39,6 +39,9 @@ struct Point
   X
   Y = 0   (** a default *)
 end
+annotation Tag on [defn]
+  Word Text = ""   (** a field of the label *)
+end
 help =
   "Commands"
 summed = list.Reduce(0, [1, 2, 3]) do total, x

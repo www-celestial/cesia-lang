@@ -186,7 +186,7 @@
   a maker's `Err`); `inject.Bind` reads a function's services once, `inject.Call` calls it, `inject.Asks` lists what it
   asks. From Go's uber-go/fx and google/wire, pytest's fixtures and FastAPI's `Depends`.
 - Nothing changes for a program without `@`: `annotation` stays a name everywhere but at the start of `annotation Name
-  on [`, and the tests of the language run unchanged.
+  on [`, and the tests of the language run unchanged. `cesia fmt` indents the body of an annotation as a struct's.
 
 ### Shapes
 
