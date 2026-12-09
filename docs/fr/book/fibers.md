@@ -426,9 +426,8 @@ un handle ne peut pas y aller (une panique).
   serveur comptent ensemble, et un verrou que le master libère quand un worker meurt.
 
 Chacun avec son lien dans [Références](references.md#fibers-et-channels) ;
-[Comment Cesia fonctionne](internals.md#les-fibers-et-le-scheduler) montre le scheduler (la partie qui décide quelle fiber
-tourne ensuite), et [Vitesse](speed.md#les-fibers-à-côté-des-goroutines-dasync-et-des-virtual-threads) les fibers à côté
-des goroutines, d'`async` et des virtual threads.
+[Sous le capot](internals.md#les-fibers-et-le-scheduler) montre le scheduler (la partie qui décide quelle fiber
+tourne ensuite).
 
 ## La suite
 

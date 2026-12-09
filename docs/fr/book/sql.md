@@ -303,25 +303,8 @@ chaque base et n'a aucun appel à lui pour les serveurs : les fonctions natives 
 ce plugin le pool, la connexion ou le curseur d'un serveur, ou une liste d'instructions, aux endroits où elles
 distinguent déjà un handle ou un texte de SQLite d'une mauvaise valeur. Un programme de SQLite ne charge aucune ligne
 du code d'un serveur, et exécute les mêmes instructions qu'avant l'arrivée des serveurs. Il ne demande aucune
-bibliothèque cliente : TLS passe par l'OpenSSL que Cesia utilise déjà. Deux autres façons ont d'abord été
-construites et mesurées sur les trois mêmes chemins, une ligne par sa clé, 1 000 lignes, et 1 000 inserts : libpq, la
-bibliothèque C de PostgreSQL, appelée depuis OCaml, et le protocole écrit en Cesia par-dessus [std/net]. La vitesse de
-chacune, médianes de 11 mesures chacune, alternées, sur PostgreSQL 18 sur la même machine, le client épinglé sur quatre
-cœurs et le serveur sur quatre autres :
-
-| | libpq depuis OCaml | le protocole en Cesia | le protocole en OCaml, gardé |
-|---|---|---|---|
-| une ligne par sa clé | 56,8 µs | 77,2 µs | 50,7 µs |
-| 1 000 lignes | 1 850 µs | 3 721 µs | 1 101 µs |
-| 1 000 inserts, en pipeline | 16,4 ms | 28,0 ms | 17,4 ms |
-| mémoire du processus | 16 Mo | 21 à 27 Mo | 12 Mo |
-
-Le protocole en OCaml lit 1 000 lignes 40 % plus vite que libpq (p < 0,001), car il décode le format binaire directement
-en valeurs de Cesia, là où libpq donne des textes à convertir à nouveau ; une ligne par sa clé et les inserts vont aussi
-vite (les écarts, 11 % et 6 %, sont dans le bruit : p = 0,10 et 0,60). Il ne demande aucune bibliothèque qu'un système
-pourrait ne pas avoir, ne lit ni fichier de mots de passe ni variable d'environnement en dehors des permissions du
-programme, et attend dans la fibre sur la socket elle-même : libpq, attendue de la même façon, s'est bloquée dans 2 de
-ses 11 mesures de 1 000 lignes, à attendre des données qu'elle avait déjà lues d'avance.
+bibliothèque cliente : TLS passe par l'OpenSSL que Cesia utilise déjà. Il ne lit ni fichier de mots de passe ni
+variable d'environnement en dehors des permissions du programme, et attend dans la fibre sur la socket elle-même.
 
 ## Pour aller plus loin
 

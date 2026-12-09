@@ -116,25 +116,6 @@ askApi("GET", "/api/v1/res40/7").Body -->
 askApi("PATCH", "/api/v1/res40/7").Status -->
 ```
 
-Ce que cela coûte, mesuré le 2026-11-25 sur la machine de [Vitesse](speed.md#à-côté-des-géants) : le handler appelé avec
-une requête et sans réseau, donc la route, ses params et la réponse du handler, en microsecondes, les médianes de 5
-lancements alternés avec la version d'avant l'arbre, qui essayait les routes une à une, et à côté du `ServeMux` de Go
-1.26.3 qui fait la même chose, son `ServeHTTP` appelé directement.
-
-| Routes, et celle demandée | Une à une | L'arbre | Le `ServeMux` de Go |
-|---|---:|---:|---:|
-| 10, la première | 3,0 | 3,1 | 0,32 |
-| 10, la dernière | 6,7 | 2,8 | 0,30 |
-| 100, la dernière | 44,8 | 2,8 | 0,28 |
-| 500, la dernière | 235 | 2,9 | 0,33 |
-| 500, un chemin qu'aucune ne prend : un `404` | 243 | 0,84 | 1,48 |
-| l'API ci-dessus, son dernier élément | 159 | 3,5 | 0,36 |
-
-Go est de 8 à 12 fois plus rapide sur une route qui répond, puisque son handler est compilé là où celui de Cesia tourne
-dans l'interpréteur : une requête qu'aucune route ne prend ne lance aucun handler, et reçoit son `404` de Cesia en
-0,84 µs, plus vite que Go. L'arbre coûte une fois ce que les routes essayées une à une ne coûtaient pas : 91 µs à
-construire pour les 200 routes de l'API, quand [http.Handler] est appelé, au démarrage d'un serveur.
-
 ## Du JSON en entrée
 
 [http.BodyJson] lit le corps d'une requête comme du JSON. Avec `From`, le corps est vérifié avant que votre code s'en
@@ -330,31 +311,7 @@ il termine avec 0 quand ils l'ont tous fait. Un programme qui ne peut pas démar
 s'arrête aussitôt, avec le code de son premier worker. `--workers` demande Linux ou macOS : sous Windows, un programme sert
 sur un seul cœur. C'est le modèle *pre-fork* de nginx : des processus, pas des threads (des fils d'exécution d'un même
 processus, qui partagent sa mémoire), si bien qu'un bug dans un worker ne peut pas toucher la mémoire d'un autre, et que le
-supervisor en démarre un nouveau ; [Comment Cesia fonctionne](internals.md#sur-chaque-cœur) le montre en détail.
-
-Mesuré le 2026-11-07 sur la machine de [Vitesse](speed.md#à-côté-des-géants), en une exécution de
-`tools/http-bench.sh`, le serveur sur deux cœurs physiques et leurs deux hyperthreads, et le client de charge sur les
-quatre autres ; en requêtes par seconde :
-
-| Charge | 1 processus | `--workers 2` | `--workers 4` | Go, 4 cœurs |
-|---|---:|---:|---:|---:|
-| route minimale, 100 connexions gardées ouvertes | 57 215 | 116 982 | 94 978 | 98 479 |
-| route minimale, 1 000 connexions gardées ouvertes | 34 752 | 67 890 | 84 188 | 89 337 |
-| route JSON, 100 connexions gardées ouvertes | 41 340 | 80 020 | 72 132 | 78 988 |
-| une nouvelle connexion par requête, 100 | 28 674 | 45 850 | 38 690 | 29 750 |
-
-```cesia allow=read,write
-use std/plot
-workers = plot.Bars(["tiny 100", "tiny 1,000", "JSON 100", "new 100"], [[57215, 34752, 41340, 28674],
-  [116982, 67890, 80020, 45850], [94978, 84188, 72132, 38690], [98479, 89337, 78988, 29750]],
-  label = ["1 process", "--workers 2", "--workers 4", "Go, 4 cores"], color = ["#9aaae8", "#3a5ad9", "#1d2d6c", "#000000"])
-cores = plot.Of([workers], title = "Requests per second on four cores, one run",
-  x = "route, connections", y = "requests per second", size = [640, 360])
-plot.Save(cores, "http-workers.svg") -->
-```
-
-Deux workers font le double d'un seul processus. Quatre ne gagnent qu'à 1 000 connexions, puisque la machine a quatre
-cœurs physiques, dont deux faisaient tourner le client.
+supervisor en démarre un nouveau ; [Sous le capot](internals.md#sur-chaque-cœur) le montre en détail.
 
 ### Une nouvelle version sans pause
 
@@ -403,9 +360,7 @@ Une métrique garde toutes les séries que font ses labels, autant qu'en fait le
 à un nombre de séries, au-delà duquel un nouveau jeu de labels compte dans une série de plus,
 `otel_metric_overflow="true"`, comme le font les SDK d'OpenTelemetry. Rien n'est écrit dans le log ni compté sauf si le
 programme le demande. Une ligne de log coûte environ 5 microsecondes et
-un comptage environ 3, ce que voit un serveur qui répond en 17 : sur un cœur, à 100 connexions gardées ouvertes, une route
-minimale répondait à 57 000 à 60 000 requêtes par seconde sans eux, 44 000 à 49 000 avec [http.Logger], et 50 000 à
-53 000 avec [http.Metrics], mesuré le 2026-11-07. Avec `--workers`, chaque worker compte ses propres requêtes, et un
+un comptage environ 3. Avec `--workers`, chaque worker compte ses propres requêtes, et un
 scrape (la lecture des compteurs par Prometheus) lit les comptes du worker qui lui répond ; leurs lignes de log ne se
 coupent pas les unes les autres.
 
@@ -715,39 +670,6 @@ dans une query ou un fragment en `%XX`, une valeur dans un script en JSON (un te
 un nombre reste comme avant), les échappements de JavaScript ou de CSS dans leurs chaînes au lieu de ceux de HTML (qu'un
 script ne décode jamais), les espaces d'un attribut sans guillemets, un nom refusé.
 
-#### Ce que ça coûte
-
-Mesuré le 2026-12-03 avec `bench/template.ce`, le `Template` de 1.2, qui échappait le HTML de la même façon partout,
-contre celui-ci : la médiane de 11 processus chacun, lancés tour à tour, charge 2,0 à 2,5, avec l'intervalle à 95 % du
-changement.
-
-| `bench/template.ce` | 1.2 | 1.3 | Changement |
-|---|---:|---:|---:|
-| La page de 20 factures, la source d'une ligne rendue 20 fois | 169,0 µs | 15,1 µs | -91,1 % [-91,6, -90,6] |
-| La source d'une ligne à sa première utilisation | 7,7 µs | 2,7 µs | -64,9 % [-67,1, -62,7] |
-| Une page de 4 Ko avec 24 slots à toutes sortes de places, à sa première utilisation | 21,4 µs | 16,6 µs | -22,4 % [-28,9, -20,0] |
-
-Une page rendue de nouveau échappe seulement ses valeurs, car les morceaux de sa source sont gardés. Une fois dans un
-processus, le premier template charge le plugin : un programme qui rend un template exécute 279 000 à 375 000
-instructions de plus et prend 0,15 à 0,21 ms de plus (3,33 ms au lieu de 3,19 pour un template d'un slot, 3,60 au lieu
-de 3,39 pour une page de 4 Ko : 21 processus chacun, charge 2,3), dont environ 0,11 ms pour le `dlopen` du plugin. Un
-programme qui utilise `std/http` sans template n'en charge rien et démarre comme avant (3,38 ms contre 3,43 ; 3,724
-millions d'instructions contre 3,729). La mémoire : le pic d'un tel
-programme est celui d'avant, 12,2 Mo, avec un template aussi ; 2 000 rendus de la page de 4 Ko culminent à 17,6 Mo au
-lieu de 31,0 Mo. Construisez donc une source une fois, un texte du programme ou un fichier lu au démarrage, et mettez ce
-qui change dans `{{name}}` : une source refaite à chaque requête est lue à chaque fois et jamais gardée, et ce qu'elle
-contient n'est pas échappé.
-
-#### Face à Go et Jinja2
-
-Le `html/template` de Go échappe aussi par place, et celui de Cesia suit son principe et ses tests. Il diffère là où le
-tableau le dit : Go refuse à `Execute` un template qu'il ne sait pas suivre, là où Cesia refuse seulement la valeur ; il
-laisse un scheme se former à travers le texte du template (plus haut) ; il ne vérifie ni les URL dans un `srcdoc`, ni
-les valeurs d'une animation SVG (`<animate attributeName="href" values="javascript:...">`), ni `tel:` ; et il prend toute chaîne de CSS pour une URL, si bien que
-`content: "{{t}}"` avec `Open: 10:30` donne `#ZgotmplZ`, là où Cesia ne vérifie que les chaînes qui sont des URL.
-Jinja2 et Django n'échappent que le HTML, de la même façon partout : avec Jinja2 3.1.6, la page plus haut donne
-`<a href="javascript:alert(1)" title=x onmouseover=alert(1)>`, deux scripts qui s'exécutent.
-
 ### Des requêtes d'un autre site
 
 Une page d'un autre site peut faire envoyer au navigateur d'un visiteur une requête à votre application, avec les
@@ -871,11 +793,7 @@ envoyer. [websocket.Dial] demande la permission `net` de l'hôte, comme [http.Fe
 contre le client les cas d'Autobahn|Testsuite, la suite de référence de la RFC 6455 : tous, sauf ceux des messages
 binaires à envoyer et de la compression (RFC 7692), qu'il ne fait pas.
 
-Mesuré sur une machine, face à un même serveur d'écho écrit en Go avec gorilla/websocket 1.5.3, en
-[médiane](glossary.md#median) de 11 essais : une connexion s'ouvre en 0,54 ms, un message de 100 octets fait l'aller et
-le retour en 34 µs, et un de 1,4 Mo, la capture d'écran d'une page en Base64, en 4,7 ms. Le client de Go,
-gorilla/websocket, est plus rapide : 0,47 ms, 23 µs et 3,3 ms. La WebSocket de Node 26 prend 55 µs et 6,5 ms, et 56 ms
-pour sa première connexion, parce qu'elle charge alors son client. Un programme ne lit le client que s'il le nomme : un
+Un programme ne lit le client que s'il le nomme : un
 serveur de [std/http] démarre comme avant.
 
 ## Live screens : std/live
@@ -1108,39 +1026,6 @@ dépassés, et l'application les garde dans [std/metrics] en deux histogrammes, 
 `live_delay_p99_seconds`, qu'une route montre à Prometheus avec `metrics.Text()`. Le nombre d'écrans ouverts est
 `live_screens_total`.
 
-### Ce que ça coûte
-
-Mesuré sur une machine de 8 cœurs, l'application sur 4 d'entre eux et les pages sur les 4 autres (un client de charge
-qui ouvre les écrans, puis publie à un rythme régulier des changements d'une ligne de 48 octets, chacun chronométré de
-sa publication à son arrivée sur chaque page), 21 runs alternés avec un hub (un point central qui relaie chaque message
-à tous) écrit à la main sur [std/websocket] dans la version d'avant : une seule fiber qui envoie le texte de chaque
-changement à toutes les connexions, sans renvoyer le résultat entier à une page lente. La médiane des p50 des runs, avec
-son intervalle à 95 % :
-
-| écrans | changements par seconde | hub écrit à la main | std/live | p99 de std/live |
-|---|---|---|---|---|
-| 1 | 50 | 0,44 ms (0,43 à 0,44) | 0,58 ms (0,56 à 0,60) | 0,74 ms |
-| 100 | 50 | 1,25 ms (1,17 à 1,27) | 2,67 ms (2,40 à 2,84) | 7,5 ms |
-| 1 000 | 50 | 5,7 ms (5,6 à 5,9) | 12,3 ms (11,8 à 13,3) | 40 ms |
-| 10 000 | 5 | 42 ms (42 à 44) | 294 ms (285 à 318) | 612 ms |
-
-```cesia allow=read,write
-screens = [1, 100, 1000, 10000]
-delays = plot.Of([plot.Line(screens, [0.44, 1.25, 5.7, 42], label = "hub, p50", dash = "dashed"),
-  plot.Line(screens, [0.58, 2.67, 12.3, 294], label = "std/live, p50", color = "#3a5ad9"),
-  plot.Line(screens, [0.74, 7.5, 40, 612], label = "std/live, p99", color = "#3a5ad9", dash = "dotted")],
-  title = "From a change to each screen: ms, median of 21 runs", x = "screens (log scale)", y = "milliseconds (log scale)",
-  xscale = "log", yscale = "log", note = "50 changes a second, 5 at 10,000 screens", size = [640, 380])
-plot.Save(delays, "http-live.svg") -->
-```
-
-Un écran de std/live prend environ deux fois le temps du hub. Il en fait plus : chaque écran est une fiber à lui qui
-écrit lui-même les messages de sa page, si bien qu'une page qui ne lit rien ne retient aucune autre, là où le hub
-l'attend. À 10 000 écrans et 50 000 changements par seconde à envoyer, std/live en envoie 47 600 par seconde, le hub
-51 200 : std/live prend du retard, et ses temps grandissent pendant le run. Un écran ouvert prend 29,2 KB de mémoire, la
-connexion du hub 23,2 KB. Un programme qui n'utilise pas [std/live] démarre comme avant : 2,92 ms (2,88 à 2,97) contre
-2,90 (2,85 à 2,94) pour `io.Print(1)`, 21 runs alternés.
-
 ## TCP : std/net
 
 Sous [std/http] se trouve [std/net], le TCP brut : [net.Listen] ouvre un listener, [net.Accept] attend une connexion,
@@ -1363,22 +1248,22 @@ autre. ngtcp2 rappelle Cesia pour ce qui arrive, des octets lus, des octets dont
 ouvert ; chaque callback (une fonction de Cesia que C appelle) ne fait que prévenir la fiber, qui agit une fois C revenu.
 ngtcp2 est atteint par [std/c], comme OpenSSL, sans une ligne de C : `--allow ffi=ssl` l'ouvre avec OpenSSL.
 
-Cesia parlait auparavant le QUIC propre à OpenSSL, et l'a quitté pour ce que les mesures ont montré : le congestion control
+Cesia parlait auparavant le QUIC propre à OpenSSL, et l'a quitté : le congestion control
 d'OpenSSL, NewReno seul, grandit sa fenêtre trop lentement quand les accusés de réception arrivent ensemble, et il n'a
-ni pacing, ni migration, ni 0-RTT ([Ce que ça coûte](#ce-que-ça-coûte-1)). Les routes, [std/http3] et toutes les fonctions
+ni pacing, ni migration, ni 0-RTT. Les routes, [std/http3] et toutes les fonctions
 de [std/quic] restent les mêmes ; un stream a en plus `Last(bytes)` et `Early`, `quic.Server` et `quic.Dial` prennent
 `congestion`, et `quic.Dial` prend `early`.
 
 | | ngtcp2 1.26 dans Cesia | Ce que cela veut dire |
 |---|---|---|
 | Les streams, le *flow control* (le débit réglé sur ce que l'autre côté peut prendre), la reprise des paquets perdus (RFC 9000, RFC 9002) | oui | |
-| Le congestion control | `congestion = "bbr"` (BBR dans sa version 3, celle de draft-ietf-ccwg-bbr, un projet de norme de l'IETF), `"cubic"` (RFC 9438), `"reno"` (RFC 9002) : BBR par défaut dans `http3.Server` et Centauri, d'après les mesures | [Ce que ça coûte](#ce-que-ça-coûte-1) |
+| Le congestion control | `congestion = "bbr"` (BBR dans sa version 3, celle de draft-ietf-ccwg-bbr, un projet de norme de l'IETF), `"cubic"` (RFC 9438), `"reno"` (RFC 9002) : BBR par défaut dans `http3.Server` et Centauri | |
 | Le pacing, et la taille des paquets trouvée sur le chemin (PMTUD, RFC 8899 : la plus grande que le chemin laisse passer) | oui : jusqu'à 1 452 octets | |
 | Retry (RFC 9000, section 8.1 : la vérification qu'un client est bien à son adresse), et NEW_TOKEN, qui l'épargne à un client qui revient | oui, actif par défaut | `validate = false` épargne un aller-retour, seulement pour les tests |
 | La *connection migration* (section 9) : une connexion continue quand l'adresse du client change, du wifi à la 4G, ou quand un NAT (le routeur qui partage une adresse entre plusieurs machines) lui en donne une autre | oui, le nouveau chemin vérifié d'abord ; un client qui se déplace prend un nouveau connection id (le numéro qui désigne sa connexion dans chaque paquet), et le serveur lui répond avec un nouvel id parmi ceux du client | [Quand la connexion tombe](#quand-la-connexion-tombe) prend le relais là où une migration ne peut rien, comme un serveur redémarré |
 | Le 0-RTT (RFC 9001, section 4.6), côté serveur et côté client (`early = true`) | oui, chaque ticket une seule fois ; une requête qui changerait quelque chose y reçoit 425 | |
 | Les datagrams (RFC 9221) | non | Chrome demande à un serveur WebTransport de dire qu'il les a ; il le dit, et aucun n'arrive jamais |
-| Le GSO d'UDP (le noyau qui découpe un gros envoi en paquets), l'ECN (un routeur qui marque un paquet au lieu de le jeter quand il sature) | non : tous deux demandent `sendmsg` avec ses données de contrôle, qu'aucune bibliothèque de Cesia ne donne | le GSO mesuré dans [Ce que ça coûte](#ce-que-ça-coûte-1) |
+| Le GSO d'UDP (le noyau qui découpe un gros envoi en paquets), l'ECN (un routeur qui marque un paquet au lieu de le jeter quand il sature) | non : tous deux demandent `sendmsg` avec ses données de contrôle, qu'aucune bibliothèque de Cesia ne donne | |
 
 Derrière un proxy qui prend les *early data* de TLS (les données envoyées avant la fin du handshake), comme nginx avec
 `ssl_early_data on` ou un CDN (un réseau de serveurs placés devant un site, près de ses visiteurs), une requête qui
@@ -1412,131 +1297,6 @@ Chaque ligne est un cas de `tests/quic/threats.ce`, mesuré (deux tours, les deu
 | La table de QPACK (la compression des headers de HTTP/3) remplie pour prendre la mémoire (RFC 9204, section 2.2.3) | la table fait 0 octet : aucune insertion, aucune référence à elle | une insertion ou une référence termine la connexion ; une tête de 20 Kio reçoit un 431 avant tout décodage de Huffman (le code qui raccourcit le texte des headers) |
 | Des streams par milliers | 100 à la fois dans chaque sens (MAX_STREAMS, le nombre que chaque côté permet à l'autre d'ouvrir), un de plus accordé quand un finit ; chaque tête dans le timeout | 1 000 à la fois : les 1 000 ont leur réponse ; une tête jamais finie, lâchée après le timeout |
 | Une requête en 0-RTT qui changerait quelque chose, un paiement | `425 Too Early` (RFC 8470) ; un GET reçoit sa réponse | un POST en 0-RTT : 425 ; le même après le handshake : 200 |
-
-### Ce que ça coûte
-
-Mesuré avec `bench/http3` (`setup.sh` construit ce qu'il faut ; `stacks.sh`, `rps.sh`, `migrate.sh`, `memory.sh`,
-`download.sh` et `startup.sh` mesurent) : une seule machine de 4 cœurs physiques, chaque mesure attachée à 2 d'entre
-eux, le serveur sur l'un et le client sur l'autre, pendant qu'une autre mesure peut tourner sur les 2 autres ; chaque
-lien dans un *network namespace* (un réseau à part, propre à ces programmes) où `netem` ajoute le délai et les pertes
-d'un vrai chemin. Chaque nombre est la médiane des tours, puis [le plus petit, le plus grand] ; 21 tours, les cas dans
-un autre ordre à chaque tour, et le test de Mann-Whitney entre deux cas (son p est la probabilité d'un écart au moins
-aussi grand si les deux cas ne différaient pas). Les géants : quic-go 0.66, Caddy 2 (sur quic-go), nginx 1.27 avec
-HTTP/3, et le serveur d'exemple de ngtcp2 1.26 lui-même. Le serveur de Cesia vérifie les adresses (Retry), un
-aller-retour de plus sur chaque nouvelle connexion, que les autres ne font pas ; les clients des mesures sont toujours
-nouveaux.
-
-![Un téléchargement de 1 Mo sur une nouvelle connexion par le HTTP/3 de Cesia sur ngtcp2 avec chaque congestion control, à côté de Cesia sur le QUIC d'OpenSSL tel qu'il était et de quic-go : sur un lien propre 26, 24 et 24 ms contre 17 et 8 ; sur 25 ms dans chaque sens et 1 % perdu, BBR 0,54 s, CUBIC 1,13 s, Reno 1,81 s, le QUIC d'OpenSSL 4,21 s, quic-go 1,59 s ; à travers un goulot de 20 Mbit/s, BBR 0,82 s, CUBIC 0,98 s, Reno 2,44 s, le QUIC d'OpenSSL 3,45 s, quic-go 1,77 s.](../../book/images/http3-congestion-fr.svg)
-
-**Sur un lien qui perd des paquets, BBR gagne, et de loin.** Un téléchargement de 1 Mo sur une nouvelle connexion,
-25 ms dans chaque sens et 1 % perdu (`stacks.sh d25l1`, 21 tours, la charge moyenne de la machine, le *load average* :
-le nombre moyen de tâches qui tournent ou attendent un cœur, à 4,3 [3,1 ; 7,2]) :
-
-| 1 Mo, 25 ms dans chaque sens, 1 % perdu | médiane | [le plus petit, le plus grand] |
-|---|---|---|
-| Cesia, HTTP/3 sur ngtcp2, BBR (par défaut) | 0,54 s | [0,51 ; 0,59] |
-| Cesia, HTTP/3 sur ngtcp2, CUBIC | 1,13 s | [0,49 ; 3,13] |
-| Cesia, HTTP/3 sur ngtcp2, Reno | 1,81 s | [0,59 ; 3,37] |
-| Cesia d'avant, HTTP/3 sur le QUIC d'OpenSSL | 4,21 s | [0,82 ; 6,17] |
-| quic-go, HTTP/3 | 1,59 s | [0,39 ; 2,79] |
-| le serveur d'exemple de ngtcp2, BBR | 0,47 s | [0,42 ; 0,62] |
-| Cesia, HTTP/1.1 sur TCP (le CUBIC de Linux) | 2,31 s | [0,92 ; 3,96] |
-
-BBR prend 0,13 fois le temps du QUIC d'OpenSSL (p = 2,9e-8), 0,34 fois celui de quic-go (p = 5e-6) et 0,23 fois celui
-de TCP (p = 2,9e-8) ; CUBIC va à 0,47 fois la vitesse de BBR (p = 3,1e-6). BBR (version 3, draft-ietf-ccwg-bbr) mesure
-le chemin, son débit et son aller-retour, et ne prend pas une perte isolée pour une congestion ; CUBIC et Reno divisent
-par deux ou réduisent leur fenêtre à chaque perte, et leur dispersion le montre : de 0,49 à 3,13 s pour CUBIC, selon que
-les pertes tombent tôt ou tard. Le BBR de Cesia prend 1,14 fois le temps du serveur de ngtcp2 lui-même (p = 7,7e-5) :
-l'aller-retour de son Retry, 50 ms sur 535.
-
-![Un téléchargement de 1 Mo sur 25 ms dans chaque sens et 1 % perdu, 21 tours : Cesia en HTTP/3 sur ngtcp2 avec BBR 0,54 s, avec CUBIC 1,13 s, avec Reno 1,81 s, Cesia sur le QUIC d'OpenSSL 4,21 s, quic-go 1,59 s, l'exemple de ngtcp2 avec CUBIC 1,67 s et avec BBR 0,47 s, Cesia sur TCP 2,31 s.](../../book/images/http3-lossy-fr.svg)
-
-Un vrai chemin a un *goulot*, son lien le plus lent, qui espace les paquets : à travers 20 Mbit/s (`stacks.sh d25l1r20`,
-les mêmes 25 ms et 1 %, charge moyenne 3,9 [2,2 ; 5,6]), BBR prend 0,82 s [0,79 ; 0,95], CUBIC 0,98 s (BBR 0,84 fois,
-p = 0,0031), Reno 2,44 s, le QUIC d'OpenSSL 3,45 s, quic-go 1,77 s, TCP 1,84 s : BBR 0,24 fois le QUIC d'OpenSSL,
-0,47 fois quic-go, 0,45 fois TCP (p sous 1e-5 pour les trois).
-
-![Un téléchargement de 1 Mo sur 25 ms dans chaque sens, 1 % perdu et 20 Mbit/s au plus, 21 tours : Cesia en HTTP/3 sur ngtcp2 avec BBR 0,82 s, avec CUBIC 0,98 s, avec Reno 2,44 s, Cesia sur le QUIC d'OpenSSL 3,45 s, quic-go 1,77 s, l'exemple de ngtcp2 avec BBR 0,79 s, Cesia sur TCP 1,84 s.](../../book/images/http3-bottleneck-fr.svg)
-
-Sur un mauvais réseau mobile, 100 ms dans chaque sens et 5 % perdus (`stacks.sh d100l5`, 5 tours, charge moyenne
-9,6), l'écart se creuse : BBR 2,30 s [2,23 ; 3,04], CUBIC 22,5 s, le QUIC d'OpenSSL 38,7 s, quic-go 19,5 s, le serveur
-de ngtcp2 lui-même avec BBR 2,68 s, le TCP de Cesia 29,6 s : BBR prend 0,06 fois le temps du QUIC d'OpenSSL, 0,12 fois
-celui de quic-go, 0,08 fois celui de TCP (p = 0,009, le plus petit que 5 tours puissent donner).
-
-Là où BBR perd : nulle part dans ces mesures, sinon sur un lien propre, où les trois se valent aux écarts du hasard près
-(24 à 26 ms) ; BBR est connu pour prendre plus que sa part à côté de flux CUBIC quand le buffer d'un goulot (la file où
-les paquets attendent) est peu profond (la version 3 le fait moins : elle ralentit désormais quand plus de 2 % de ses
-paquets se perdent), ce qu'une machine seule ne peut pas mesurer. BBR est donc le défaut, et CUBIC et Reno restent un
-réglage.
-
-**Ce que le QUIC d'OpenSSL faisait de travers** : une rafale à chaque aller-retour, puis plus rien jusqu'au retour de ses
-accusés de réception, une fenêtre (les octets qu'il peut avoir en route) de 4 à 12 paquets de 1 200 octets, jamais
-plus : son NewReno ne comptait un paquet dont la réception était accusée que tant que les octets en route restaient à
-moins de 3 paquets de la fenêtre, et les accusés de réception d'une rafale arrivent ensemble, si bien que seuls les
-trois premiers de chaque aller-retour comptaient (`cc_newreno.c`, `newreno_on_data_acked`). Le même NewReno dans ngtcp2
-décide à l'envoi de chaque paquet si la fenêtre était pleine, et étale ses envois (le *pacing*) : 1,81 s contre 4,21.
-Le journal du client, à l'époque :
-
-![Ce que le client reçoit par 50 ms (un aller-retour) d'un téléchargement avec pertes, avant ngtcp2 : quic-go jusqu'à 70 paquets, étalés sur l'aller-retour ; le QUIC d'OpenSSL seul et Cesia sur lui une rafale de 4 à 12 paquets, puis rien pendant un aller-retour, pendant 4 à 5 secondes.](../../book/images/http3-flights-fr.svg)
-
-**Sur un lien propre, les géants gagnent, et HTTP/3 coûte plus que HTTP/1.1 à tous.** Une requête coûte plus à Cesia
-par QUIC que par TCP : QUIC chiffre et accuse réception de chaque paquet dans le programme lui-même (en *user space*,
-hors du noyau), là où TCP laisse ce travail au noyau, et Cesia tient en Cesia les comptes des événements de ngtcp2, là
-où le QUIC d'OpenSSL faisait ses timers et ses accusés de réception en C :
-
-| lien propre | Cesia HTTP/1.1 | Cesia HTTP/3 sur ngtcp2 | Cesia d'avant, le QUIC d'OpenSSL | quic-go, Caddy, nginx : HTTP/3 | leur HTTP/1.1 |
-|---|---|---|---|---|---|
-| requêtes par seconde (GET /, 16 connexions, serveur sur 1 cœur, 21 tours) | 8 074 [1 923, 16 375] | 2 291 [653, 3 494] | 2 930 [1 171, 6 114] | 4 858 (quic-go), 5 221 (Caddy), 7 229 (nginx) | 11 993 (quic-go), 11 812 (nginx) |
-| un téléchargement de 1 Mo sur une nouvelle connexion | 16 ms [13, 142] | 26 ms [21, 79] (BBR), 24 (CUBIC) | 17 ms [14, 48] | quic-go 8 ms, l'exemple de ngtcp2 6 à 7 | |
-| la mémoire d'une connexion inactive (200 à la fois) | 119 Ko | 73 Ko [68, 73] | 93 Ko | quic-go 57, nginx 99 Ko | quic-go 25, nginx 23 Ko |
-
-Ici, Cesia est plus lent qu'avant : par tour, son HTTP/3 sert 0,73 fois les requêtes du QUIC d'OpenSSL [0,33 ; 1,58], et
-0,28 fois son propre HTTP/1.1 (la machine était occupée, sa charge moyenne à 7,6 [2,7 ; 26], d'où les bornes larges).
-Une petite requête tient en quelques paquets, et chaque paquet coûte les appels de ngtcp2 et leurs événements : le
-travail se fait par paquet, et sur un lien propre rien ne le cache. Un téléchargement sur un lien propre est borné par le
-processeur aussi : 1,55 fois le temps du QUIC d'OpenSSL (p = 4,4e-5, 21 tours, charge moyenne 2,2). Cette version
-espaçait ses rafales d'une milliseconde, le pas de la boucle de sockets ; le timer d'une rafale plus proche que cela
-n'attend plus maintenant, et la même mesure, sur une machine dont la charge moyenne était de 14,8, donne 1,26 fois le
-QUIC d'OpenSSL, p = 0,35 : aucune différence que cette machine puisse voir. La mémoire d'une connexion est moindre que
-par le QUIC d'OpenSSL (73 Ko contre 93) et que par le TCP de Cesia (119 Ko).
-
-Le *GSO* d'UDP (*generic segmentation offload* : le noyau découpe une grosse écriture en paquets) n'est pas dans le QUIC
-de Cesia : il demande `sendmsg` et ses données de contrôle, qu'aucune bibliothèque de Cesia ne donne. Ce qu'il
-apporterait, mesuré avec le serveur de ngtcp2 lui-même sur un lien propre, avec et sans lui (`download.sh clean`,
-7 tours) : 10 Mo en 23,8 ms contre 32,0 (1,34 fois plus vite), 1 Mo en 7,9 ms contre 6,3, rien. Dans Cesia, dont le coût
-est la tenue de ses comptes plutôt que ses appels au système, il apporterait moins.
-
-Quand l'adresse du client change au milieu d'un téléchargement de 10 Mo (`migrate.sh` : le client de quic-go déplace sa
-connexion sur une nouvelle socket, ou ouvre une nouvelle connexion et demande le reste), le serveur de Cesia garde
-maintenant la connexion :
-
-| l'adresse change après 2 Mo | jusqu'à l'octet suivant, lien propre | 25 ms dans chaque sens, 1 % perdu |
-|---|---|---|
-| quic-go, migration | 1,3 ms [0,4 ; 20] | 102 ms [101, 104] |
-| Cesia sur ngtcp2, migration (chaque tour a migré) | 46 ms [32, 105] | 155 ms [152, 361] |
-| Cesia sur ngtcp2, une nouvelle connexion par QUIC | 60 ms [44, 1 068] | 222 ms [209, 536] |
-| Cesia d'avant, une nouvelle connexion par le QUIC d'OpenSSL | 24 ms [15, 168] | 183 ms [171, 255] |
-| Cesia, une nouvelle connexion par TCP | 32 ms [15, 111] | 231 ms [217, 234] |
-
-(Les lignes du lien propre, 21 tours, ont tourné pendant que la machine était occupée, charge moyenne 12 ; celles avec
-pertes, 7 tours, à 4,1.) La migration de Cesia attend, du côté du serveur, le premier paquet du client venu de sa
-nouvelle adresse qui n'est pas une sonde (un *probe*, un paquet qui ne fait que tester le chemin ; RFC 9000,
-section 9.3), puis vérifie cette adresse avant d'y envoyer plus de trois fois ce qui en est venu, un aller-retour :
-environ un aller-retour de plus que celle de quic-go, toujours moins qu'une nouvelle connexion.
-
-Le démarrage : un programme qui charge [std/http3] et appelle `quic.Open()` démarre en 9,0 ms [8,4 ; 13,4] contre 4,3 ms
-pour un programme qui ne charge que [std/http] (21 lancements de chacun, alternés) : 4,7 ms pour la bibliothèque de
-ngtcp2, ses 115 fonctions liées, 12 autres trouvées par leur adresse, et ses callbacks (des fonctions de Cesia que C
-appelle) créés, une seule fois ; le QUIC d'OpenSSL prenait 2,4 (6,7 ms contre 4,3). Un programme qui ne sert que
-HTTP/1.1 ne paie rien.
-
-Le chemin TCP ne paie rien pour cela : le TCP de [std/http] est le même code qu'avant ; un client de HTTPS lit un fichier
-de plus quand il crée son contexte de TLS (le bundle d'autorités de Fedora, absent ailleurs).
-
-HTTP/3 est donc un réglage, jamais un remplacement : allumé pour une application dont les utilisateurs sont sur des
-téléphones, dans des trains et sur de mauvais réseaux, et pour les gros téléchargements par ces réseaux, où il va
-maintenant plusieurs fois plus vite que TCP ; éteint là où les requêtes sont petites, le lien propre et le processeur ce
-qui compte (voir [Références](references.md#le-serveur-et-le-réseau) pour la RFC 9002, la RFC 9438, BBR et ngtcp2).
 
 ## Pour aller plus loin
 

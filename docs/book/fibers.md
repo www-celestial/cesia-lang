@@ -397,9 +397,8 @@ function or a handle can't go there (a panic).
 - nginx, *ngx_http_limit_req_module* and its shared memory zones: rate limits that every worker of a server counts
   together, and a lock that the master frees when a worker dies.
 
-Each with its link in [References](references.md#fibers-and-channels); [How Cesia works](internals.md#fibers-and-the-scheduler)
-shows the scheduler, and [Speed](speed.md#fibers-beside-goroutines-async-and-virtual-threads) fibers beside goroutines,
-`async` and virtual threads.
+Each with its link in [References](references.md#fibers-and-channels); [Under the hood](internals.md#fibers-and-the-scheduler)
+shows the scheduler.
 
 ## Next
 

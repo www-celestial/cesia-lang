@@ -252,10 +252,9 @@ the breakpoints in its margin, and at a stop shows the line and the variables of
 ## Speed
 
 Only a line with a breakpoint, and every line while you step, goes to the debugger, but a program under it runs slower
-all the same: each statement passes a hook, a test of whether to stop there. Measured on 2026-11-08, `bench/fib.ce`,
-`fib(35)`, 5 runs of each alternated, median: 86 ms without the debugger, 870 ms under `--debugger debugger`, told
-`continue` at once, and 448 ms in the interpreter alone, without the JIT. Code that loops on numbers pays it most; code
-that waits on the network or the disk, as a server, barely sees it. As at the prompt and under `--watch`, a function of the program can be
+all the same: each statement passes a hook, a test of whether to stop there. Code that loops on numbers pays it most;
+code that waits on the network or the disk, as a server, barely sees it. As at the prompt and under `--watch`, a function
+of the program can be
 defined again while a call to it runs, with results of another type, so the code that uses its results stays in the
 interpreter, which takes a value of any type. Hot code still becomes native code, calls included; a function whose code
 holds a breakpoint stays in the interpreter, and at each stop native code goes back to the interpreter and becomes native
@@ -264,4 +263,5 @@ variables of the frame that runs it, but not those of the calls native code made
 
 ## Next
 
-You can look inside a running program. The next chapter, [Speed](speed.md), says what becomes machine code as it runs.
+You can look inside a running program. The next chapter, [Cells](cells.md), makes a notebook of a `.ce`
+file.

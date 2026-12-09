@@ -15,7 +15,7 @@ publisher moves it.
   <https://doi.org/10.1017/CBO9780511530104>. Persistent structures and their costs; [std/heap] is its leftist heap.
 - Phil Bagwell. "Ideal Hash Trees". Technical report, EPFL, 2001. <https://infoscience.epfl.ch/record/64398>. The hash array
   mapped trie, a node of 32 children chosen by 5 bits of hash and kept compact by a bitmap: the storage of a map past 32
-  keys once a write must keep the old map, in [How Cesia works](internals.md#maps-a-hash-table-then-a-hash-trie).
+  keys once a write must keep the old map, in [Under the hood](internals.md#maps-a-hash-table-then-a-hash-trie).
 - Michael J. Steindorfer, Jurgen J. Vinju. "Optimizing Hash-Array Mapped Tries for Fast and Lean Immutable JVM
   Collections". *OOPSLA 2015*, ACM, 783–800. <https://doi.org/10.1145/2814270.2814312>. CHAMP: a node with two bitmaps,
   its own keys inline and its kids apart, no lone key below a node, a drop that brings a key back up: the nodes of a
@@ -59,8 +59,7 @@ publisher moves it.
 - Mark Shannon. "PEP 659 – Specializing Adaptive Interpreter". 2021. <https://peps.python.org/pep-0659/>; and "What's
   New In Python 3.11", <https://docs.python.org/3/whatsnew/3.11.html>. An instruction of CPython rewritten, once it has
   run, for the kinds it met there: a call of a builtin written in C, as `len()`, then calls it straight, up to 20%
-  faster. Beside the interpreter's call of a native in Cesia, which [How Cesia works](internals.md#calls-of-natives)
-  measures.
+  faster.
 - K. C. Sivaramakrishnan, Stephen Dolan, Leo White, Tom Kelly, Sadiq Jaffer, Anil Madhavapeddy. "Retrofitting Effect
   Handlers onto OCaml". *PLDI 2021*, ACM. <https://doi.org/10.1145/3453483.3454039>. How OCaml 5 lays out its stacks: a
   handler of exceptions is installed by pushing the address of its code and the previous handler on the stack, a linked
@@ -274,7 +273,7 @@ publisher moves it.
   Long-Distance Networks", RFC 9438, 2023. <https://www.rfc-editor.org/rfc/rfc9438>; N. Cardwell, Y. Cheng, C. S. Gunn,
   S. H. Yeganeh, V. Jacobson. "BBR: Congestion-Based Congestion Control", ACM Queue 14(5), 2016; N. Cardwell, I.
   Swett, J. Beshay (editors). "BBR Congestion Control", draft-ietf-ccwg-bbr. <https://datatracker.ietf.org/doc/draft-ietf-ccwg-bbr/>
-  (BBR version 3, ngtcp2's). The congestion controls that [What it costs](http.md#what-it-costs-1) compares: OpenSSL
+  (BBR version 3, ngtcp2's). The congestion controls Cesia has spoken: OpenSSL
   4.1's NewReno (`ssl/quic/cc_newreno.c`, <https://github.com/openssl/openssl>) and ngtcp2 1.26's Reno, CUBIC and BBR
   (`lib/ngtcp2_cc.c`, `lib/ngtcp2_bbr.c`, <https://github.com/ngtcp2/ngtcp2>); BBR is the default of [std/http3].
 - M. Bishop (editor). "HTTP/3", RFC 9114, 2022. <https://www.rfc-editor.org/rfc/rfc9114>; C. Krasic, M. Bishop,

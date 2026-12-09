@@ -55,10 +55,10 @@ construction : le livre ne peut donc pas s'écarter du langage.
     marche chaque étape.
 19. [Méthodes numériques](numerical.md) : le zéro d'une fonction, son minimum, les équations différentielles, les
     intégrales et les systèmes sparse (dont la matrice est presque toute faite de zéros), comme `fzero`, `fminsearch`,
-    `ode45`, `integral` et `A \ b`, avec ce que promet chaque méthode, à côté de scipy et d'Octave.
+    `ode45`, `integral` et `A \ b`, avec ce que promet chaque méthode.
 20. [Statistiques](statistics.md) : les lois de probabilité comme valeurs, leurs densités, leurs queues,
     leurs quantiles et leurs tirages, les moyennes de Monte-Carlo avec leur intervalle, les fonctions spéciales en
-    dessous, avec ce que promet chaque méthode, à côté de R et de scipy.
+    dessous, avec ce que promet chaque méthode.
 21. [JSON et CSV](json.md) : lire, écrire, et vérifier ce qui arrive ; CBOR, les données binaires des passkeys.
 22. [HTTP](http.md) : un serveur web avec des routes et du JSON, testé sans le réseau, les live screens (des pages
     qui changent d'elles-mêmes), et le client.
@@ -76,23 +76,17 @@ construction : le livre ne peut donc pas s'écarter du langage.
 29. [Cells](cells.md) : un notebook (du code coupé en cells, des morceaux qui ont chacun leur résultat) dans un fichier
     `.ce`, des cells qui tournent de nouveau quand ce qu'elles lisent change, une session, des sliders (des curseurs), et
     une page à partager.
-30. [Vitesse](speed.md) : ce qui devient du code machine pendant qu'un programme tourne, et Cesia à côté de Python, Node,
-    Java, Go, OCaml, Lua et LuaJIT, mesuré : le démarrage, les boucles, les maps, les fibers et un serveur.
-31. [Compiler vers WebAssembly](wasm.md) : `cesia build --target wasm`, un programme dans une page et dans Node avec
-    la même sortie et les mêmes erreurs, ce qu'il compile, comment, et sa vitesse et sa taille à côté de JavaScript.
-32. [C et C++](c.md) : les bibliothèques du système, leurs types, la mémoire, les callbacks, et le C++ à travers une couche
+30. [Compiler vers WebAssembly](wasm.md) : `cesia build --target wasm`, un programme dans une page et dans Node avec
+    la même sortie et les mêmes erreurs, ce qu'il compile, et comment.
+31. [C et C++](c.md) : les bibliothèques du système, leurs types, la mémoire, les callbacks, et le C++ à travers une couche
     C.
-33. [Packages natifs](native.md) : le moteur d'un package en OCaml, compilé une fois, sa permission, et comment en écrire
+32. [Packages natifs](native.md) : le moteur d'un package en OCaml, compilé une fois, sa permission, et comment en écrire
     un.
-34. [Un vrai programme](project.md) : un service web de notes sur SQLite, avec ses tests, de `cesia new` jusqu'à un
+33. [Un vrai programme](project.md) : un service web de notes sur SQLite, avec ses tests, de `cesia new` jusqu'à un
     serveur.
-35. [Résoudre un vrai problème](duplicates.md) : quels fichiers d'un dossier sont des doublons, en sept étapes, de la
-    première mesure à la preuve que c'est résolu : les propriétés, la borne des anniversaires, et les temps à côté de
-    Python.
-36. [Comment Cesia fonctionne](internals.md) : le lexer, le parser, les closures, les valeurs en mémoire, le hash trie des
-    maps, le JIT, les fibers et leur scheduler, les channels, le serveur sur tous les cœurs, le garbage collector et le
-    démarrage, avec leurs chiffres.
-37. [Images](images.md) : des photos et des dessins lus, réduits, recadrés, tournés, marqués et écrits dans les formats
+34. [Résoudre un vrai problème](duplicates.md) : quels fichiers d'un dossier sont des doublons, en sept étapes, de la
+    première mesure à la preuve que c'est résolu : les propriétés et la borne des anniversaires.
+35. [Images](images.md) : des photos et des dessins lus, réduits, recadrés, tournés, marqués et écrits dans les formats
     du web, sans leur lieu sauf si on le garde, par libvips dans un worker qu'un fichier hostile ne peut pas quitter.
 
 Annexes, pour chercher quelque chose :
@@ -107,6 +101,8 @@ Annexes, pour chercher quelque chose :
   propres outils de Cesia sont écrits.
 - [PostgreSQL](postgresql.md) et [MySQL et MariaDB](mysql.md) : ce que std/sql fait sur chaque serveur, son URL, ses
   logins, ses types et ce que lui seul a.
+- [Sous le capot](internals.md) : un court regard à l'intérieur de Cesia, pour les curieux : le chemin d'un programme,
+  les maps, le JIT, les fibers, le serveur sur chaque cœur et le démarrage.
 - [Mots](glossary.md) : les noms des idées de ce livre, tels que les programmeurs les disent, chacun avec son chapitre.
 - [Références](references.md) : les articles, les standards et les livres que Cesia suit, chacun avec ce qu'il en a pris.
 

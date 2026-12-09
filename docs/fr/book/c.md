@@ -140,27 +140,7 @@ variadique ou un callback passent par *libffi*, une bibliothèque qui construit 
 pendant que le programme tourne ; Cesia la trouve sur le système au premier appel de ce genre, et n'a donc rien de plus à
 lier.
 
-Mesuré le 2026-11-08, `bench/ccall.ce` : 10 millions d'appels de la fonction `abs` du C dans une boucle,
-5 runs (des exécutions mesurées) de chaque en alternance, la médiane et la plage, du minimum au maximum :
-
-| | Appels par seconde |
-|---|---:|
-| Cesia, `std/c` | 11,8 millions (10,7 à 12,3) |
-| Python, `ctypes`, `bench/ccall.py` | 2,0 millions (1,97 à 2,06) |
-| LuaJIT, sa FFI, `bench/ccall.lua` | 818 millions (509 à 868) |
-
-```cesia allow=read,write
-use std/plot
-perSecond = [11.8e6, 2.0e6, 818e6]
-calls = plot.Of([plot.Points(1..3, perSecond, size = 8), plot.Text(1..3, perSecond, ["11.8 million", "2.0 million", "818 million"])],
-  title = "Calls of C's abs a second, median of 5 runs", y = "calls a second (log scale)", yscale = "log", ylim = [1e6, 2e9],
-  xticks = 1..3, xlabels = ["Cesia, std/c", "Python, ctypes", "LuaJIT, its FFI"], xlim = [0.5, 3.5], size = [640, 320])
-plot.Save(calls, "c-calls.svg") -->
-```
-
-Un appel coûte à Cesia environ 85 nanosecondes, 6 fois moins que `ctypes` de Python, et 70 fois plus que LuaJIT, dont le
-JIT (la partie qui change en code machine le code qui tourne souvent) compile l'appel dans le code machine de la boucle. Un
-appel à C vaut la peine pour un travail qui prend plus que cela, comme tout un calcul d'une bibliothèque, pas pour un petit
+Un appel coûte environ 85 nanosecondes. Un appel à C vaut la peine pour un travail qui prend plus que cela, comme tout un calcul d'une bibliothèque, pas pour un petit
 pas dans une boucle.
 
 ### Un appel qui prend du temps
@@ -194,26 +174,6 @@ moins vite tant qu'il attend (le manuel d'OCaml, chapitre "Parallel programming"
 toutes les 0,3 s dans un programme qui change sans cesse 20 000 listes, pendant 3 s : un domain qui attend 50 ms après
 chaque rafale a porté son vieux tas de 4,0 à 6,0 millions de mots au plus, 2 ms de 4,0 à 4,0, et 126 collectes du jeune
 tas au lieu de 1 040. `slow` est pour des appels d'une milliseconde ou plus, ou pour beaucoup à la suite.
-
-Mesuré le 2026-11-13, 50 connexions à la fois à un serveur de [std/http], chacune un [crypto.CheckPassword], pendant
-qu'une fiber demande `/ping` au même serveur toutes les 5 ms (`bench/signin.ce`) : avant, chaque connexion attendait les
-autres, et rien d'autre ne tournait ; avec `slow`, quatre à la fois sur cette machine de 8 cœurs.
-
-| | Les 50 | Une connexion, médiane | Plus longue attente de `/ping` |
-|---|---:|---:|---:|
-| sans `slow` | 3 645 ms | 3 641 ms | 3 646 ms |
-| avec `slow` | 1 518 ms | 800 ms | 66 ms |
-
-```cesia allow=read,write
-waits = plot.Bars(["all 50", "a sign-in", "wait of /ping"], [[3645, 3641, 3646], [1518, 800, 66]],
-  label = ["without slow", "with slow"])
-signins = plot.Of([waits], title = "50 sign-ins at once: milliseconds", y = "milliseconds", size = [640, 320])
-plot.Save(signins, "c-slow.svg") -->
-```
-
-Les 66 ms qui restent viennent avec les hashes qui tournent à la fois, chacun prenant puis rendant 64 Mio : quatre
-vérifications à la fois laissent une fiber qui dort 1 ms sans son tour jusqu'à 48 ms, deux 13 ms, une 2 ms
-(`CESIA_CORES=1`, `bench/signin-gap.ce`) ; une boucle de pur calcul, aussi longue, 3 ms avec quatre.
 
 ## C++
 

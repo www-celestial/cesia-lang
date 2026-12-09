@@ -5,8 +5,7 @@ Dans ce chapitre, vous trouvez où une fonction s'annule, avec [optimize.Root], 
 des intégrales, avec [quad.Integral], et vous résolvez des systèmes dont la matrice est sparse (presque toute faite de
 zéros), avec [sparse.Solve] : ce que font `fzero`, `fminunc`, `fminsearch`, `ode45`, `integral` et `A \ b` dans MATLAB,
 `brentq`, `minimize`, `solve_ivp`, `quad` et `spsolve` dans scipy. Chaque méthode vient d'un article, nommé ici avec ce
-qu'elle promet ; les tests de Cesia vérifient chaque promesse, et la dernière partie de chaque section dit, mesures à
-l'appui, comment elle se compare à scipy et à Octave.
+qu'elle promet ; les tests de Cesia vérifient chaque promesse.
 
 ## Le zéro d'une fonction
 
@@ -98,23 +97,6 @@ optimize.Root(x -> 1.0 / (x - 0.3), [0.0, 1.0]).Error.Message -->
 
 Un encadrement qui n'est pas fait de deux nombres différents, ou un `tol` négatif, est un bug de l'appelant : une panic
 (un arrêt du programme) qui le nomme.
-
-### À côté de TOMS 748
-
-Alefeld, Potra et Shi (1995) ont proposé TOMS 748, une méthode qui se sert d'interpolation cubique et prouve une
-meilleure efficacité. Sur leurs propres 154 problèmes, Root fait 2 761 appels de `f` en tout à pleine précision ; le
-`toms748` de scipy en fait 2 682, 2,9 % de moins, moins sur 88 problèmes et plus sur 46. À `tol = 5e-11` l'écart est de
-2,1 %, à `5e-8` de 0,5 %. La méthode de Brent reste : le gain est petit, et pas sur chaque problème. Le `brentq` de
-scipy fait 2 753 appels, puisqu'il s'arrête un float plus tôt.
-
-### La vitesse de Root
-
-Le zéro de $x^3 - 2x - 5$ sur `[2, 3]` jusqu'au dernier float, 20 000 fois dans une boucle : 2,18 µs par appel dans
-Cesia (intervalle à 95 % de la médiane de 101 lancements : 2,16 à 2,19), 11,7 µs pour le `brentq` de scipy (11,6 à
-11,9), chacun avec 8 appels de `f`, mesurés comme le sont les résolutions de
-[La vitesse de Solve](#la-vitesse-de-solve), le 2026-11-19. La boucle de Root tourne en code machine : le 2026-11-13,
-elle tournait dans l'interpréteur, puisque le JIT (le compilateur qui traduit le code en code machine pendant qu'il
-tourne) ne faisait pas de code machine d'une boucle qui appelle [math.Abs] ou [value.IsNumber], et prenait 7,1 µs.
 
 ## Le minimum d'une fonction
 
@@ -306,42 +288,6 @@ MINPACK, qui s'accordent avec les six chiffres de l'article.
   `n = 10` en fait 76 contre 38, l'erreur des différences ralentissant sa fin.
 - Simplex atteint un minimum à $10^{-8}$ près sur 38 cas, celui de Box étant l'exception ci-dessus, en 88 705 appels de
   `f`, là où le Nelder-Mead de scipy avec les mêmes coefficients en fait 90 002.
-
-### La vitesse de Minimize et de Simplex
-
-Rosenbrock étendue à 1 000 nombres, le gradient donné, depuis `(-1.2, 1, -1.2, 1, ...)`, et Rosenbrock à 2 depuis
-`(-1.2, 1)`, à `tol = 1e-8` : le temps d'un appel, à l'intérieur de chaque programme, la médiane de 101 lancements
-alternés, et du 41e au 61e d'entre eux, un intervalle qui contient la vraie médiane 95 fois sur 100, sur la machine de
-[Vitesse](speed.md#à-côté-des-géants), avec d'autres travaux qui y tournaient, le 2026-11-19 ; la ligne d'Octave, 21
-lancements le 2026-11-13.
-
-| | Minimize, n = 1 000 | Simplex, n = 2 |
-|---|---:|---:|
-| **Cesia** | **7,19 ms** (7,17 à 7,20) | **0,309 ms** (0,308 à 0,310) |
-| scipy 1.18.1, à la tolérance de Cesia | 6,42 ms (6,39 à 6,43) | 3,91 ms (3,88 à 3,93) |
-| scipy 1.18.1, à ses réglages par défaut | 6,08 ms (6,06 à 6,09) | 2,86 ms (2,84 à 2,88), 159 appels, `X` à $4 \cdot 10^{-5}$ près |
-| GNU Octave 11.3, `fminunc` et `fminsearch` | 32 s, 1 416 pas | 11,9 ms, 200 appels |
-
-Le tableau sur une échelle logarithmique, les 32 s d'Octave écrites 32 000 ms :
-
-```cesia allow=read,write
-use std/plot
-minimizeTimes = plot.Of([plot.Points([x - 0.1 for x in 1..4], [7.19, 6.42, 6.08, 32000], label = "Minimize"),
-  plot.Points([x + 0.1 for x in 1..4], [0.309, 3.91, 2.86, 11.9], label = "Simplex", shape = "square")],
-  title = "Minimize, n = 1,000, and Simplex, n = 2: ms a call", y = "milliseconds (log scale)", yscale = "log",
-  xticks = 1..4, xlabels = ["Cesia", "scipy, same tol", "scipy, defaults", "Octave"], size = [640, 360])
-plot.Save(minimizeTimes, "numerical-minimize.svg") -->
-```
-
-scipy gagne Minimize, 11 % de temps en moins à la tolérance de Cesia et 16 % à ses réglages par défaut : sa boucle est
-en Fortran et sa `f` en numpy, alors que chaque pas de la line search de Cesia fait une douzaine d'arrays de 1 000
-floats ; les deux boucles de la direction, qui coûtent le plus, tournent en code natif, sans arrays faits à chaque pas.
-Le `fminunc` d'Octave garde une matrice $n \times n$ entière. Simplex est 13 fois plus rapide que celui de scipy à la
-même tolérance : ses pas sont quelques petites opérations sur des arrays, là où ceux de scipy paient Python à chacune.
-
-Un programme qui appelle Root démarre 0,5 ms plus tard qu'un programme qui affiche 1, 3,71 ms contre 3,19, les médianes
-de 21 lancements une fois son code dans le [cache des packages chargés](internals.md#le-cache-des-packages-chargés) ; le
-premier lancement, qui le remplit, 5 ms plus tard.
 
 ## Les équations différentielles
 
@@ -684,134 +630,6 @@ g = plot.Grid([plot.Of([plot.Line(ts, ys[:, 1])], x = "t", y = "x", title = "x o
 plot.Save(g, "lorenz-grid.svg") -->
 ```
 
-### La vitesse de Solve
-
-Le système de Lorenz sur `[0, 100]` à `rtol = 1e-8` et `atol = 1e-10`, et sur `[0, 50]` aux réglages par défaut, la
-résolution seule, à l'intérieur de chaque programme, celle sur `[0, 50]` après l'autre : la médiane de 101 lancements de
-chacun, alternés, et l'intervalle à 95 % de cette médiane, sur la machine de [Vitesse](speed.md#à-côté-des-géants), avec
-d'autres travaux qui y tournaient, le 2026-11-19. Les programmes sont dans le texte de cette section ; MATLAB n'a pas été mesuré, faute de MATLAB sous la
-main.
-
-| | `[0, 100]`, `1e-8` | `[0, 50]`, par défaut |
-|---|---:|---:|
-| **Cesia**, `cesia run` | **56,6 ms** (56,5 à 56,8) | **1,84 ms** (1,82 à 1,86) |
-| **Cesia**, dans une cell d'une session | **57,8 ms** (57,6 à 58,1) | |
-| scipy 1.18.1, `solve_ivp`, RK45 | 605 ms (600 à 614) | 128 ms (127 à 129) |
-| GNU Octave 11.3, `ode45` | 7 549 ms (7 536 à 7 571) | 1 104 ms (1 102 à 1 107) |
-
-```cesia allow=read,write
-use std/math
-lorenzTimes = plot.Of([plot.Points([x - 0.1 for x in 1..4], [56.6, 57.8, 605, 7549], label = "[0, 100], 1e-8"),
-  plot.Points([x + 0.1 for x in 1..4], [1.84, math.Nan, 128, 1104], label = "[0, 50], defaults", shape = "square")],
-  title = "The Lorenz system: milliseconds, median of 101 runs", y = "milliseconds (log scale)", yscale = "log",
-  xticks = 1..4, xlabels = ["Cesia", "Cesia, cell", "scipy RK45", "Octave ode45"], size = [640, 360])
-plot.Save(lorenzTimes, "numerical-solve.svg") -->
-```
-
-Les trois prennent la même méthode, aux mêmes tolérances, et font à peu près le même travail : sur `[0, 100]`, Cesia
-fait 11 412 pas et appelle `f` 69 002 fois, scipy 10 859 pas et 67 214 appels, Octave 12 855 pas et 77 593 appels. Cesia
-est 11 fois plus rapide que scipy et 133 fois plus rapide qu'Octave sur la première résolution, et 70 et 600 fois sur la
-seconde. Sur cinq autres problèmes, les orbites d'Arenstorf et de Kepler et l'oscillateur de Van der Pol à $\mu = 10$,
-Cesia appelle `f` aussi souvent que scipy à 6 % près.
-
-Chaque pas fait 6 appels de `f` et environ 58 opérations sur des arrays de 3 floats. Le JIT de
-[Vitesse](speed.md#ce-qui-devient-du-code-machine) fait du code machine de la boucle du solveur et de `f`, d'abord au
-niveau 1 de MIR, puis au niveau 2 depuis un autre cœur une fois qu'elle est hot (assez lancée pour mériter du code plus
-rapide), comme le dit [Comment Cesia fonctionne](internals.md#ce-que-coûte-sa-fabrication) : la première résolution,
-11 412 pas, prend environ 5 µs par pas, la fabrication de son code comprise, et la seconde, 2 284 pas sur du code déjà
-fait, 0,8 µs par pas. La `f` d'une cell coûte ce que coûte une `f` de premier niveau, 57,8 ms contre 56,6. Le
-2026-11-13, quand ces boucles tournaient dans l'interpréteur, un pas prenait environ 11 µs, et la première résolution
-127 ms.
-
-Avec `stiff = true`, sur la même machine, le 2026-11-19 : le problème de Robertson sur `[0, 1e11]` à `rtol = 1e-6` et
-`atol = 1e-10`, puis celui de Van der Pol à $\mu = 1000$ sur `[0, 3000]` à `rtol = atol = 1e-6`, chacun résolu deux
-fois dans un même programme, celui de Robertson d'abord, dans un processus neuf, ce qui pour Cesia compte la fabrication
-par le JIT de la boucle du solveur ; le même programme avec le `Radau`, le `BDF` et le `LSODA` de scipy 1.18.1, et avec
-le `ode15s` et le `ode23s` de GNU Octave 11.3, aux mêmes tolérances. La médiane de 101 runs de chaque programme,
-alternés, 21 pour `ode23s`, dont un run prend 8 s, et l'intervalle à 95 % de cette médiane ; puis les pas, les appels
-de `f`, les factorisations LU (la décomposition d'une matrice en deux triangulaires, qui sert ensuite à chaque
-résolution), et l'erreur du dernier état face au `Radau` de scipy à `rtol = 1e-13`, qui donne
-$y_3(10^{11}) = 0.9999999791665128$ et $y_1(3000) = -1.510606936745774$. Celui de Robertson :
-
-| | Première résolution | Résolu de nouveau | Pas | Appels de `f` | Factorisations | Erreur de $y_3$ |
-|---|---:|---:|---:|---:|---:|---:|
-| **Cesia**, Rodas5P | **12,2 ms** (12,2 à 12,2) | **7,36 ms** (7,34 à 7,42) | 207 | 2 507 | 210 | 5,6e-13 |
-| scipy, `LSODA` | 9,11 ms (9,03 à 9,19) | 8,73 ms (8,64 à 8,82) | 856 | 1 561 | 125 | 2,9e-11 |
-| scipy, `BDF` | 133 ms (132 à 134) | 132 ms (131 à 133) | 649 | 1 826 | 131 | 5,0e-11 |
-| scipy, `Radau` | 147 ms (147 à 148) | 146 ms (145 à 147) | 371 | 2 875 | 384 | 1,8e-14 |
-| Octave, `ode15s` | 929 ms (925 à 933) | 923 ms (921 à 926) | 3 754 | 20 059 | | sous 1e-10 |
-| Octave, `ode23s` | 1 240 ms (1 230 à 1 249) | 1 251 ms (1 241 à 1 260) | 1 671 | 20 052 | | sous 1e-10 |
-
-Celui de Van der Pol, après celui de Robertson dans le même programme :
-
-| | Première résolution | Résolu de nouveau | Pas | Appels de `f` | Factorisations | Erreur de $y_1$ |
-|---|---:|---:|---:|---:|---:|---:|
-| **Cesia**, Rodas5P | **15,2 ms** (15,1 à 15,2) | **19,9 ms** (19,8 à 20,0) | 536 | 6 059 | 559 | 2,9e-6 |
-| scipy, `LSODA` | 11,3 ms (11,3 à 11,5) | 11,3 ms (11,2 à 11,4) | 1 305 | 2 549 | 138 | 2,8e-4 |
-| scipy, `BDF` | 279 ms (277 à 281) | 277 ms (277 à 279) | 1 258 | 3 904 | 293 | 2,2e-4 |
-| scipy, `Radau` | 360 ms (358 à 362) | 360 ms (358 à 363) | 919 | 7 702 | 636 | 7,2e-7 |
-| Octave, `ode15s` | 116 ms (115 à 117) | 116 ms (116 à 117) | 1 393 | 2 651 | | 2,3e-4 |
-| Octave, `ode23s` | 2 401 ms (2 367 à 2 420) | 2 405 ms (2 394 à 2 430) | 3 892 | 38 950 | | 1,4e-4 |
-
-Les premières résolutions des deux tableaux, sur une échelle logarithmique :
-
-```cesia allow=read,write
-stiffTimes = plot.Of([plot.Points([x - 0.1 for x in 1..6], [12.2, 9.11, 133, 147, 929, 1240], label = "Robertson"),
-  plot.Points([x + 0.1 for x in 1..6], [15.2, 11.3, 279, 360, 116, 2401], label = "Van der Pol", shape = "square")],
-  title = "Two stiff problems, first solve: milliseconds", y = "milliseconds (log scale)", yscale = "log",
-  xticks = 1..6, xlabels = ["Rodas5P", "LSODA", "BDF", "Radau", "ode15s", "ode23s"], size = [640, 360])
-plot.Save(stiffTimes, "numerical-stiff.svg") -->
-```
-
-Les deux d'Octave s'arrêtent à `t = 0` avec le premier pas qu'ils choisissent : sous `ode15s`, l'IDA de SUNDIALS
-(Hindmarsh et al. 2005) dit que son correcteur n'a pas convergé sur celui de Robertson et que son test d'erreur a échoué
-sur celui de Van der Pol ; les deux reçoivent donc `InitialStep = 1e-6`. Leur solution ne donne aucun compte : ses pas
-sont ses points moins un, ses appels de `f` sont comptés dans `f`, et son dernier état est affiché avec 10 chiffres, si
-bien qu'une erreur sous 1e-10 se montre ainsi. Les programmes sont ceux de cette section, les comptes en plus.
-
-**Là où un géant gagne, et pourquoi.** Le `LSODA` de scipy prend moins de temps que Cesia sur celui de Van der Pol, 11,3
-ms contre 15,2 et 19,9, et sur la première résolution de celui de Robertson, 9,1 contre 12,2 ; Cesia gagne celui de
-Robertson résolu de nouveau, 7,4 contre 8,7, va 9 à 24 fois plus vite que le `BDF` et le `Radau` de scipy, et 8 à 160
-fois plus vite que le `ode15s` et le `ode23s` d'Octave. `LSODA` est le Fortran d'ODEPACK (Petzold 1983), compilé avant
-de tourner : il commence par les méthodes d'Adams et passe aux méthodes *BDF* (backward differentiation formulas, qui
-tirent l'état suivant de plusieurs états d'avant) une fois le problème stiff, et une méthode BDF garde son jacobien et
-sa factorisation sur de nombreux pas, 125 factorisations pour 856 pas sur celui de Robertson. Rodas5P, une méthode à un
-pas, refait un jacobien à chaque pas, par différences, $n + 1$ appels de `f`, et factorise $W$ à chaque pas, 210 fois
-pour 207 pas ; et la boucle de ses étages tourne encore dans l'interpréteur, comme plus bas. À ces tolérances, le
-dernier état de `LSODA` est plus loin : 100 fois l'erreur de Cesia sur celui de Van der Pol ; pour l'égaler, `LSODA`
-demanderait un `rtol` plus serré, ce qui n'a pas été mesuré. `Radau` fait les plus petites erreurs, 7,2e-7 sur celui de
-Van der Pol, en 24 fois le temps de Cesia, ses itérations de Newton en Python. Résolu de nouveau, celui de Van der Pol
-prenait à Cesia plus de temps que la première fois, 19,9 ms contre 15,2 : pendant cette résolution, deux boucles du
-solveur de 2 tours chacune, qui copient une ligne des étages et une colonne du jacobien, devenaient chaudes, et le JIT
-en faisait du code machine, environ 2 ms chacune, sur le temps du programme lui-même ; ce code tournait ensuite plus
-lentement que l'interpréteur, car entrer et ressortir à chaque run coûte plus que ce que 2 tours gagnent. Depuis le
-2026-11-20, une boucle dont les runs font moins de 12 pas en moyenne reste dans l'interpréteur, et celui de Van der
-Pol résolu de nouveau prend 14,8 ms (14,3 à 15,0) contre 20,6 (20,2 à 21,3) avant, les médianes de 21 runs, alternés,
-sa première résolution 15,3 contre 15,2.
-
-Résolu de nouveau dans le même programme, une fois que le JIT a rendu `f` native, un pas de Robertson coûte environ
-36 µs : le jacobien par différences, la factorisation de $W$ et ses 8 résolutions tournent en code natif en environ
-10 µs de celles-ci, et le reste est la boucle des étages dans l'interpréteur. Sur une diffusion en 1-D de 100 points,
-53 pas prennent 70 ms avec `jacobian` donné, et 100 ms par différences, qui appellent `f` 100 fois de plus par pas.
-
-`s.At` d'un array de temps parcourt les pas une seule fois : chaque temps est dans le pas du temps d'avant, ou sinon son
-pas est cherché à partir de là, et la sortie dense d'un pas est préparée une fois pour tous les temps qui y tombent, en
-code natif qui ne fait aucun array pour chaque temps. Mesurés de la même façon, le 2026-11-19, les 5 000 temps du graphe
-ci-dessus, sur les 2 284 pas de Lorenz sur `[0, 50]`, prennent **0,50 ms** (0,50 à 0,51) ; 86,6 ms (86,2 à 87,7) le
-2026-11-18, avant ce parcours, quand chaque temps cherchait son pas par moitiés depuis le premier et calculait son état
-sur des arrays de 3. Les mêmes 5 000 temps dans un ordre mélangé prennent 1,9 ms, car chacun cherche de nouveau son pas,
-et un seul temps 1,5 µs. Le `sol.sol(t)` de scipy prend 46,9 ms (46,7 à 47,2) pour les 5 000 temps, 40,0 ms dans l'ordre
-mélangé, et 18,3 µs pour un seul : il trie les temps, trouve leurs pas avec `searchsorted`, puis appelle la sortie dense
-de chaque pas tour à tour, depuis Python. Il ne gagne nulle part ici, pas même avec peu de pas et beaucoup de temps :
-sur l'oscillateur `[y[2], -y[1]]` sur `[0, 10]`, 56 pas ici et 52 pour scipy, un million de temps prennent 18,8 ms (18,8
-à 18,9) contre 157,2 (156,9 à 157,5). Dans n'importe quel ordre, répétés ou non, les temps donnent les mêmes lignes,
-jusqu'au dernier bit.
-
-`use std/ode` ajoute au démarrage d'un programme le temps de lire son code et celui de std/optimize et de std/num, dont
-il se sert : 1,3 ms au plus rapide de 21 lancements (4,15 ms contre 2,86 pour un programme qui affiche 1, le
-2026-11-13), plus sur une machine occupée ; `use std/optimize` seul ajoute 0,45 ms. Un programme qui ne se sert d'aucun
-des deux démarre comme avant.
-
 ## Les intégrales
 
 [quad.Integral] calcule l'*intégrale* d'une fonction `f` de `a` à `b` : l'aire sous sa courbe, comptée en négatif là où
@@ -1046,35 +864,6 @@ us = num.Linspace(0.0, 1.0, 100)
 xs = num.Linspace(-0.5, 1.5, 200)
 plot.Save(plot.Of([plot.Area(us, 0.0 * us, h(us), label = "$(qh.Value) ± $(qh.Error)"), plot.Line(xs, h(xs))], title = "The integral of exp(-x²) from 0 to 1"), "integral.svg") -->
 ```
-
-### La vitesse d'Integral
-
-L'intégrale de $x^{-1/2} \log(1/x)$ de 0 à 1 aux valeurs par défaut, `rtol = 1e-10` et `atol = 1e-12`, 315 appels de `f`
-dans chaque langage : la médiane de 101 lancements de chacun, alternés, et l'intervalle à 95 % de cette médiane, sur la
-machine de [Vitesse](speed.md#à-côté-des-géants), avec d'autres travaux qui y tournaient, le 2026-11-19.
-Un premier appel est le premier dans un programme tout neuf ; ensuite, la moyenne de 1 000 appels dans le même programme.
-
-| | premier appel | ensuite, chaque appel |
-|---|---:|---:|
-| **Cesia** | 152 µs (144 à 158) | **44,6 µs** (44,3 à 45,0) |
-| scipy 1.18.1, `quad` | **109 µs** (108 à 109) | 79,8 µs (79,6 à 80,2) |
-| GNU Octave 11.3, `integral` | | 2 286 µs (2 280 à 2 293) |
-
-```cesia allow=read,write
-integralTimes = plot.Of([plot.Points([x - 0.1 for x in 1..3], [152, 109, math.Nan], label = "first call"),
-  plot.Points([x + 0.1 for x in 1..3], [44.6, 79.8, 2286], label = "then, each call", shape = "square")],
-  title = "One integral, 315 calls of f: microseconds", y = "microseconds (log scale)", yscale = "log",
-  xticks = 1..3, xlabels = ["Cesia", "scipy, quad", "Octave, integral"], xlim = [0.5, 3.5], size = [640, 340])
-plot.Save(integralTimes, "numerical-integral.svg") -->
-```
-
-Cesia est 1,8 fois plus rapide que scipy une fois son code lu, et 51 fois plus rapide qu'Octave, dont l'`integral`
-s'arrête aussi plus loin de 4, à 2.3e-11. scipy gagne le premier appel : Cesia lit et prépare alors le code de std/quad.
-Le temps part dans les appels de `f` : avec `math.Sqrt` comme `f`, son intégrale de 0 à 1 fait 231 appels en 21 µs,
-environ 90 ns chacun pour l'appel et le propre travail de la méthode, et le propre travail de `f` vient en plus. MATLAB
-n'a pas été mesuré, faute de MATLAB sous la main. `use std/quad` n'ajoute à son démarrage aucun temps qu'un programme
-puisse mesurer, 2,84 ms contre 2,89 pour un programme qui affiche 1, et un programme qui ne s'en sert pas démarre comme
-avant.
 
 ### La sécurité d'Integral
 
@@ -1327,45 +1116,6 @@ a = sparse.Add(sparse.Kron(sparse.Eye(k), t), sparse.Kron(t, sparse.Eye(k)))
 u = sparse.Solve(a, matrix.Ones(1, k * k) / ((k + 1.0) ^ 2))!
 plot.Heatmap(matrix.Reshape([k, k], u))
 ```
-
-### La vitesse des matrices sparse
-
-Sur la machine de [Vitesse](speed.md#à-côté-des-géants), le 2026-11-14 : les temps de Cesia sont la médiane de
-21 lancements, avec l'intervalle à 95 % de cette médiane ; ceux de scipy 1.18.1 et de GNU Octave 11.3, la médiane de
-5 lancements, et un lancement de chacun pour la grille de 1000 × 1000. Le produit a été mesuré le 2026-11-13.
-
-| | Cesia | scipy | Octave |
-|---|---:|---:|---:|
-| produit `a x`, Poisson 2-D, 300 × 300 points, 448 800 non-zéros | **1,32 ms** (1,31 à 1,35) | 0,62 ms | 2,2 ms |
-| `Solve`, Poisson 2-D, 300 × 300 points, premier appel du programme | **315 ms** (311 à 317) | 805 ms | 330 ms |
-| `Solve`, Poisson 2-D, 300 × 300 points, les appels suivants | **266 ms** (265 à 269) | | |
-| `Solve`, Poisson 2-D, 1000 × 1000 points | **3,85 s** (3,82 à 3,88) | 33,7 s | 8,1 s |
-| `Solve`, convection-diffusion, 300 × 300 points, LU | **360 ms** (357 à 362) | 801 ms | 563 ms |
-
-Le produit de Cesia prend 2,9 ns par non-zéro, comme l'explique [Vitesse](speed.md#ce-qui-devient-du-code-machine) ; la
-boucle de scipy lit ses lignes comme des entiers de 32 bits et n'en vérifie aucune. Pour `Solve`, le `\` d'Octave
-appelle CHOLMOD, supernodal lui aussi, ses blocs factorisés par LAPACK et BLAS, et UMFPACK pour LU ; le `spsolve` de
-scipy appelle SuperLU, qui factorise même une matrice symétrique comme une non symétrique. Avant les supernodes, la
-factorisation de Cesia avançait une colonne à la fois et attendait la mémoire : 679 ms sur la grille de 300 × 300, 24,1
-s sur celle de 1000 × 1000, 2,0 s pour la LU. Là où les géants gagnent encore : sur la grille de 300 × 300 points,
-l'ordre par AMD prend maintenant environ un quart de `Solve`, 70 ms, là où celui de SuiteSparse prend 45 ms. Sur les
-huit matrices Harwell-Boeing des tests, `Solve` prend de 0,33 ms (bcsstk01) à 15 ms (bcsstk14) : plus vite que scipy sur
-bcsstk14 (43 ms) et orsirr_1 (4,4 ms contre 5,4), plus lentement sur les six autres, jusqu'à 3,2 fois (west0479, 0,68
-ms) ; Octave est plus rapide sur chacune sauf orsirr_1, de 1,4 à 7 fois, surtout sur les plus petites, où les étapes de
-`Solve` autour de la factorisation (la transposée, la vérification de la symétrie, le résidu) coûtent plus que la
-factorisation. Un facteur qui reste très mince, comme celui du réseau électrique 1138_bus, paie ses fronts : chacun
-passe à son parent une mise à jour aussi grande que lui, et `Solve` y prend 1,82 ms, contre 1,52 ms une colonne à la
-fois avant.
-
-BLAS fait les produits des fronts sur un seul thread (un fil d'exécution du système), et sur deux à partir de 2^27
-multiplications-additions : l'OpenBLAS de la machine, construit avec OpenMP, prend ses 8 threads de lui-même, et sur une
-machine occupée par d'autres programmes ils rendaient les produits moyens des fronts de 5 à 30 fois plus lents qu'un
-seul thread. Sans BLAS, `Solve` fait les mêmes produits en OCaml, plusieurs fois plus lentement sur les grands fronts,
-et donne les mêmes bits sur chaque machine ; avec, les derniers bits d'une grande factorisation peuvent changer d'une
-bibliothèque à l'autre, comme ceux de `num.Solve`.
-
-`use std/sparse` n'ajoute rien de mesurable au démarrage d'un programme, une fois son code dans le cache des packages
-chargés.
 
 ### La sécurité des matrices sparse
 

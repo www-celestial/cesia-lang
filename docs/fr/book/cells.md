@@ -159,12 +159,10 @@ sous `cesia run`, il ne montre rien et rend seulement x. La page de [cells.Html]
 
 Les cells tournent au niveau du fichier, comme le prompt de `cesia run --repl` fait tourner du code : chacune voit les
 noms que les cells d'avant ont définis, et les uses écrits au-dessus d'elle. Elles tournent comme le ferait le
-programme, pas sous le hook du debugger (le crochet qu'il pose sur chaque pas), qui coûte environ dix fois plus :
-fib(35) dans une cell prend 56,8 ms, le même fichier sous `cesia run` 56,8 ms aussi (médianes de 21 lancements). Leurs
+programme, pas sous le hook du debugger (le crochet qu'il pose sur chaque pas), qui coûte environ dix fois plus. Leurs
 erreurs et les appels qui y mènent nomment le fichier et ses lignes. Une cell relancée qui définit une fonction avec le
 même code qu'avant garde le code machine que le JIT a fait avec elle : la cell de résolution d'un notebook de Lorenz,
-`lorenz` définie de nouveau et résolue de nouveau, prend 2,2 ms au lieu de 22,7, comme le dit
-[Comment Cesia fonctionne](internals.md#les-appels-à-travers-une-valeur) ; une fonction qui a changé, qui lit un nom d'une
+`lorenz` définie de nouveau et résolue de nouveau, n'est pas recompilée ; une fonction qui a changé, qui lit un nom d'une
 cell relancée depuis, comme `rho` une fois sa cell modifiée, ou qui appelle une autre fonction de sa cell, est refaite.
 
 Une session n'a que les permissions de son `allow`, tel que `--allow` les prend :
@@ -268,10 +266,7 @@ end
 Une demande donne au plus 1 000 lignes, moins pour une table de plus de 20 colonnes, au plus 20 000 cellules, et au plus
 256 colonnes ; le texte d'une cellule est coupé à 200 caractères. Un nom qui ne tient aucune table, un tri par une
 colonne que la table n'a pas, un tri qui n'est pas `{Column, Descending}` et un filtre qui n'est pas un texte sont chacun
-un Err. Le premier écran d'un frame de $10^6$ lignes et 3 colonnes arrive en 0,21 ms, et 100 de ses lignes, n'importe
-où, en 0,48 ms ; un tri de ses $10^6$ lignes par une colonne de floats prend 0,24 s dans la session, par une colonne
-d'entiers en décroissant 0,14 s et par une colonne de textes 0,40 s ; un filtre de deux mots sur ses 3 colonnes 1,8 s,
-et tapé plus loin 0,34 s (médianes de 21, sur la machine de [Vitesse](speed.md#à-côté-des-géants)).
+un Err.
 
 ### Une ligne et son point
 
@@ -345,10 +340,7 @@ end
 ```
 
 Un nom qui ne tient pas de table et un filtre qui n'est pas un texte sont chacun un Err, comme pour [cells.Rows]. Un
-filtre que la dernière demande de lignes de la table a déjà cherché n'est pas relu. Les totaux d'un frame de $10^6$
-lignes et 3 colonnes, une colonne d'entiers, une de floats et une de textes, prennent 65 ms dans la session ; filtrés par
-les deux mots `row 12`, que la dernière demande de lignes a cherchés et qui gardent 180 090 lignes, 32 ms (la médiane de
-trois lancements de 21, sur la machine de [Vitesse](speed.md#à-côté-des-géants)). Le travail est natif et sur des
+filtre que la dernière demande de lignes de la table a déjà cherché n'est pas relu. Le travail est natif et sur des
 colonnes entières : les valeurs manquantes d'une colonne d'autres valeurs que des nombres sont cherchées une fois qu'une
 recherche en trouve une, les NaN d'une colonne de floats une fois que sa somme est NaN.
 
@@ -490,7 +482,7 @@ cell qui lit l'un d'eux le trouverait sans valeur jusqu'à ce que sa cell ait to
 tient le nom, et la fonction lit le nouveau tout de suite. Le code machine d'une boucle qui le lit lit chaque nouveau
 nombre dans un slot, si bien qu'il garde son code : un pas du slider de `rho` dans le notebook de Lorenz, Set puis la cell
 de résolution relancée, prend 2,6 ms au lieu de 24, comme le dit
-[Comment Cesia fonctionne](internals.md#les-appels-à-travers-une-valeur). Set donne la valeur, son Text, le nombre tel que le fichier
+[Sous le capot](internals.md#les-appels-à-travers-une-valeur). Set donne la valeur, son Text, le nombre tel que le fichier
 l'écrit, que Snap donne, et ToRun, les cells à relancer : celles qui lisent le nom, directement ou par d'autres cells, dans l'ordre du fichier. La cell du slider n'en fait jamais
 partie, puisqu'elle ne contient rien d'autre.
 
@@ -514,12 +506,6 @@ defn Main()
   result.Ok(missing)
 end
 ```
-
-À côté d'un slider d'ipywidgets dans Jupyter, qui rappelle sa fonction à chaque mouvement, le `solve_ivp` de scipy
-1.18.1 sur le même système, RK45 aux mêmes tolérances, résolu de nouveau au nouveau `rho` : 136,4 ms (135,6 à 138,9) par
-pas, la résolution seule, contre **2,66 ms** (2,64 à 2,67) pour Set et la cell qu'il donne ; la moyenne de 20 pas après
-un premier, à l'intérieur de chaque programme, la médiane de 101 lancements alternés et l'intervalle à 95 % de cette
-médiane, sur la machine de [Vitesse](speed.md#à-côté-des-géants), le 2026-11-19.
 
 Set est un Err pour un nom qui n'est pas un input de l'analyse, une valeur qui n'est pas un nombre fini ou qui sort du
 min et du max du slider, et une session qui n'a pas encore de valeur pour le nom : la cell du slider tourne d'abord,

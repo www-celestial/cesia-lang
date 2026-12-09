@@ -86,9 +86,7 @@ sys.Rename("todo.txt.new", "todo.txt") -->
 After a power cut, the whole new text is in `todo.txt`, or still in `todo.txt.new` beside the old `todo.txt` when the
 rename didn't reach the disk: never a part of it, on the *journaling* filesystems of today (ext4, XFS, btrfs, APFS,
 NTFS), which write each change of a folder to a journal first, so that it is done whole or not at all. The price is the
-time the disk takes: on the machine of [Speed](speed.md#texts-and-files), 2.6 ms for a file of one line against 0.04 ms
-without, and 44 ms for 16 MB against 3.5, as Python, Node and Go take with their own fsync, since all wait for the same
-disk. A crash of the program alone, without `sync`, loses nothing: what it wrote is in the
+time the disk takes. A crash of the program alone, without `sync`, loses nothing: what it wrote is in the
 system's memory, which goes on to the disk; only the system or the power going down can lose it.
 
 ### Keeping its rights

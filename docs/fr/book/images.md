@@ -240,30 +240,3 @@ worker : chaque réponse a été un `Ok` ou un `Err` connu, et aucun worker n'a 
 
 Les murs sont ceux de Linux, sur x86-64 et arm64 : std/image tourne sur Linux. Il demande libvips 8.15 ou après
 (`libvips` sur Arch et Fedora, `libvips42` sur Debian et Ubuntu) et libffi.
-
-## Vitesse
-
-Une miniature d'une photo de 12 mégapixels (4 032 x 3 024, comme un téléphone les prend), de 400 pixels sur son plus grand
-côté, écrite en JPEG de qualité 75 : [voir les mesures](#mesures). Ce que std/image ajoute à libvips, c'est le démarrage
-de son worker, l'aller-retour vers le worker, une copie des octets dans chaque sens et les mots du programme ; le
-décodage et l'encodage sont ceux de libvips. Ses workers tournent côte à côte : avec des fibers, quatre photos se font en
-même temps.
-
-### Mesures
-
-| | les commandes de libvips, `vips` et `vipsthumbnail` | std/image |
-| --- | --- | --- |
-| une photo, un processus à elle (`vips thumbnail`, `cesia run`) | 146 ms, 20,5 Mio | 138 ms, 24,8 Mio |
-| 40 photos dans un processus, 4 threads | 47,7 ms par photo, 35,7 Mio | 52,2 ms par photo, 40,4 Mio |
-| la même chose, les deux écrivant des tables de Huffman optimisées | 50,2 ms par photo | 51,8 ms par photo |
-| 40 photos, 4 workers d'un thread, par des fibers | 48,9 ms par photo (son seul processus) | 18,9 ms par photo, 158 Mio |
-
-std/image écrit ses JPEG avec des tables de Huffman optimisées (le codage des données du fichier calculé pour cette image
-plutôt que pris tout fait), comme sharp le fait par défaut : ces miniatures sont 28 % plus petites, 3,6 Ko au lieu de
-5,0 Ko, pour environ 3 ms de plus chacune. Avec le même réglage, la commande de libvips et std/image prennent le même
-temps (Mann-Whitney p = 0,11 sur le temps, 0,82 sur le temps du processeur). Un worker démarre en 66 ms, dont 40 pour le
-démarrage de libvips lui-même, et garde environ 40 Mio avec libvips et ses codecs.
-
-Les chiffres sont ceux du travail qui a écrit std/image, sur la machine du projet, sur quatre de ses huit cœurs réservés,
-médiane de 11 mesures chacun, les deux côtés alternés, pendant que la charge allait de 2,7 à 4,8 ; [Vitesse](speed.md) dit
-comment Cesia mesure.

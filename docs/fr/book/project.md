@@ -259,5 +259,5 @@ io.Print(http.Fetch(base).Value.Body)
 - Lisez la référence : chaque nom de Cesia a sa page, avec ses exemples, dans la [Référence](ref/index.html). Appuyez
   sur `/` pour y chercher.
 - Lisez [Résoudre un vrai problème](duplicates.md), le chapitre suivant, pour aller d'un problème à la preuve qu'il est
-  résolu, et [Comment Cesia fonctionne](internals.md), pour savoir ce qui rend un programme rapide ou lent, et pourquoi
+  résolu, et [Sous le capot](internals.md), pour savoir ce qui rend un programme rapide ou lent, et pourquoi
   chaque garantie tient.

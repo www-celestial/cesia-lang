@@ -19,7 +19,7 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
 - Phil Bagwell. "Ideal Hash Trees". Rapport technique, EPFL, 2001. <https://infoscience.epfl.ch/record/64398>. Le hash
   array mapped trie, un nœud de 32 enfants choisis par 5 bits du hash et gardé compact par un bitmap (une suite de bits
   qui dit lesquels existent) : la façon de ranger une map de plus de 32 clés dès qu'une écriture doit garder
-  l'ancienne map, dans [Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+  l'ancienne map, dans [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 - Michael J. Steindorfer, Jurgen J. Vinju. "Optimizing Hash-Array Mapped Tries for Fast and Lean Immutable JVM
   Collections". *OOPSLA 2015*, ACM, 783–800. <https://doi.org/10.1145/2814270.2814312>. CHAMP : un nœud à deux bitmaps,
   ses propres clés rangées sur place et ses enfants à part, aucune clé seule sous un nœud, une suppression qui fait
@@ -71,8 +71,7 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
 - Mark Shannon. "PEP 659 – Specializing Adaptive Interpreter". 2021. <https://peps.python.org/pep-0659/> ; et "What's
   New In Python 3.11", <https://docs.python.org/3/whatsnew/3.11.html>. Une instruction de CPython réécrite, une fois
   qu'elle a tourné, pour les sortes de valeurs qu'elle y a vues : un appel d'une fonction intégrée écrite en C, comme
-  `len()`, l'appelle alors directement, jusqu'à 20 % plus vite. À côté de l'appel d'une native par l'interpréteur de
-  Cesia, que mesure [Comment Cesia fonctionne](internals.md#les-appels-de-natives).
+  `len()`, l'appelle alors directement, jusqu'à 20 % plus vite.
 - K. C. Sivaramakrishnan, Stephen Dolan, Leo White, Tom Kelly, Sadiq Jaffer, Anil Madhavapeddy. "Retrofitting Effect
   Handlers onto OCaml". *PLDI 2021*, ACM. <https://doi.org/10.1145/3453483.3454039>. Comment OCaml 5 dispose ses piles :
   un *handler* d'exceptions (le code qui rattrape une exception) s'installe en poussant sur la pile l'adresse de son
@@ -313,7 +312,7 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   S. H. Yeganeh, V. Jacobson. "BBR: Congestion-Based Congestion Control", ACM Queue 14(5), 2016 ; N. Cardwell, I.
   Swett, J. Beshay (éditeurs). "BBR Congestion Control", draft-ietf-ccwg-bbr. <https://datatracker.ietf.org/doc/draft-ietf-ccwg-bbr/>
   (BBR version 3, celui de ngtcp2). Les *congestion controls* (les règles qui fixent le débit d'après ce que le réseau
-  laisse passer) que compare [Ce que ça coûte](http.md#ce-que-ça-coûte-1) : le NewReno d'OpenSSL 4.1
+  laisse passer) que Cesia a parlés : le NewReno d'OpenSSL 4.1
   (`ssl/quic/cc_newreno.c`, <https://github.com/openssl/openssl>) et les Reno, CUBIC et BBR de ngtcp2 1.26
   (`lib/ngtcp2_cc.c`, `lib/ngtcp2_bbr.c`, <https://github.com/ngtcp2/ngtcp2>) ; BBR est celui de [std/http3] par défaut.
 - M. Bishop (éditeur). "HTTP/3", RFC 9114, 2022. <https://www.rfc-editor.org/rfc/rfc9114> ; C. Krasic, M. Bishop,

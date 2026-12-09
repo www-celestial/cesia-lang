@@ -145,10 +145,10 @@ stand in a line that goes on with x; out of a session, as under `cesia run`, it 
 
 The cells run at the file level, as the prompt of `cesia run --repl` runs code: each sees the names the cells before it
 defined, and the uses written above it. They run as the program would, not under the hook of the debugger, which costs
-about ten times: fib(35) in a cell takes 56.8 ms, the same file under `cesia run` 56.8 ms too (medians of 21 runs). Their
+about ten times. Their
 errors and the calls that lead to them name the file and its lines. A cell run again that defines a function with the
 same code as before keeps the machine code the JIT made with it: the solve cell of a Lorenz notebook, `lorenz` defined
-again and solved again, takes 2.2 ms instead of 22.7, as [How Cesia works](internals.md#calls-through-a-value) says;
+again and solved again, isn't compiled again;
 a function that changed, that reads a name of a cell run again since, as `rho` once its cell was edited, or that calls
 another of its cell, is made again.
 
@@ -243,10 +243,7 @@ end
 
 An ask gives at most 1,000 rows, fewer for a table of more than 20 columns, at most 20,000 cells, and at most 256 columns;
 a cell's text is cut at 200 characters. A name that holds no table, a sort by a column the table hasn't, a sort that
-isn't `{Column, Descending}` and a filter that isn't a text are each an Err. The first screen of a frame of $10^6$ rows
-and 3 columns comes in 0.21 ms, and any 100 rows of it in 0.48 ms; a sort of its $10^6$ rows by a column of floats takes
-0.24 s in the session, by a column of integers decreasing 0.14 s and by a column of texts 0.40 s; a filter of two words
-over its 3 columns, 1.8 s, and typed further, 0.34 s (medians of 21, on the machine of [Speed](speed.md#beside-the-giants)).
+isn't `{Column, Descending}` and a filter that isn't a text are each an Err.
 
 ### A row and its point
 
@@ -318,10 +315,7 @@ end
 ```
 
 A name that holds no table and a filter that isn't a text are each an Err, as for [cells.Rows]. A filter that the last
-ask of rows of the table matched is not read again. The totals of a frame of $10^6$ rows and 3 columns, a column of
-integers, one of floats and one of texts, take 65 ms in the session; filtered by the two words `row 12`, which the last
-ask of rows matched and which keep 180,090 rows, 32 ms (the median of three runs of 21, on the machine of
-[Speed](speed.md#beside-the-giants)). The work is native and on whole columns: the missing values of a column of other
+ask of rows of the table matched is not read again. The work is native and on whole columns: the missing values of a column of other
 values than numbers are looked for once a search finds one, the NaNs of a column of floats once its sum is NaN.
 
 ### Tables written in the file
@@ -454,7 +448,7 @@ and given to the name **in place**. A cell run again first forgets the names it 
 cell that reads one of them would find it without a value until its own cell ran again; Set changes the number the name
 holds, and the function reads the new one at once. The machine code of a loop that reads it reads each new number from a
 slot, so it keeps its code: a step of the slider of `rho` in the Lorenz notebook, Set then the solve cell run again,
-takes 2.6 ms instead of 24, as [How Cesia works](internals.md#calls-through-a-value) says. Set gives the value, its Text, the number as the file writes it, which Snap gives, and ToRun, the cells to run
+takes 2.6 ms instead of 24, as [Under the hood](internals.md#calls-through-a-value) says. Set gives the value, its Text, the number as the file writes it, which Snap gives, and ToRun, the cells to run
 again: those that read the name, directly or through other cells, in file order. The slider's own cell is never among them, since it holds
 nothing else.
 
@@ -478,12 +472,6 @@ defn Main()
   result.Ok(missing)
 end
 ```
-
-Beside a slider of ipywidgets in Jupyter, which calls its function again at each move, scipy 1.18.1's `solve_ivp` of the
-same system, RK45 at the same tolerances, solved again at the new `rho`: 136.4 ms (135.6 to 138.9) a step, the solve
-alone, against **2.66 ms** (2.64 to 2.67) for Set and the cell it gives; the mean of 20 steps after a first one, inside
-each program, the median of 101 runs alternated and the 95 % interval of that median, on the machine of
-[Speed](speed.md#beside-the-giants), on 2026-11-19.
 
 Set is an Err for a name that is no input of the analysis, a value that is no finite number or is outside the slider's
 min and max, and a session that has no value for the name yet: the slider's cell runs first, as [cells.ToRun] gives it.

@@ -286,23 +286,8 @@ URL of a server or list of statements, so that a program that doesn't use one ne
 [std/sqlite3] that it calls hand a server's pool, connection or cursor, or a list of statements, to that plugin, at the
 places where they already tell a handle or a text of SQLite's from a wrong value. A program of SQLite loads no line of a
 server's code, and runs the instructions it ran before servers came. It needs no client library: TLS goes through the OpenSSL that
-Cesia already uses. Two other ways were built first and measured on the same three paths, a row by its key, 1,000 rows,
-and 1,000 inserts: libpq, PostgreSQL's own C library, called from OCaml, and the protocol written in Cesia over
-[std/net]. How fast each was, the medians of 11 runs each, alternated, on PostgreSQL 18 on the same machine, the client pinned to four
-cores and the server to four others:
-
-| | libpq from OCaml | the protocol in Cesia | the protocol in OCaml, kept |
-|---|---|---|---|
-| a row by its key | 56.8 µs | 77.2 µs | 50.7 µs |
-| 1,000 rows | 1,850 µs | 3,721 µs | 1,101 µs |
-| 1,000 inserts, pipelined | 16.4 ms | 28.0 ms | 17.4 ms |
-| memory of the process | 16 MB | 21 to 27 MB | 12 MB |
-
-The protocol in OCaml reads 1,000 rows 40 % faster than libpq (p < 0.001), since it decodes the binary format straight
-into Cesia's values, where libpq gives texts to convert again; a row by its key and the inserts are as fast (the
-differences, 11 % and 6 %, are within the noise: p = 0.10 and 0.60). It needs no library that a system may lack, reads no
-password file nor environment variable behind the program's permissions, and waits in the fiber on the socket itself:
-libpq, waited for the same way, hung in 2 of its 11 runs of 1,000 rows, waiting for data it had already read ahead.
+Cesia already uses. It reads no password file nor environment
+variable behind the program's permissions, and waits in the fiber on the socket itself.
 
 ## Further reading
 

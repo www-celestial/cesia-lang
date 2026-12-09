@@ -199,41 +199,6 @@ and one written here would be a primitive written by hand; [crypto.Random], from
 encryption of [crypto.Seal] and [crypto.BoxSeal], the signatures of [crypto.Sign], and the Argon2 of
 [crypto.HashPassword].
 
-What it changes, measured on 2026-11-25 on the machine of [Speed](speed.md#beside-the-giants), in microseconds, the
-medians of 5 runs alternated with the version before, which called libsodium's BLAKE2b and `sodium_memcmp` through
-[std/c] and wrote the hex in Cesia, and beside Python 3.14.10's `hashlib.blake2b` and `hmac.compare_digest`:
-
-| Call | Before | Now | Python |
-|---|---:|---:|---:|
-| [crypto.Blake2b] of a secret of 64 bytes, 32 out | 3.56 | 0.47 | 0.67 |
-| the same, then [encode.Hex] | 19.2 | 0.87 | 0.62 |
-| [crypto.IsSame] of 32 bytes | 3.38 | 0.16 | 0.12 |
-| the check of a session: the hash of its secret, in hex, compared with the one kept | 23.5 | 1.18 | 0.84 |
-| the same check behind a route of [std/http], the secret read from a cookie | 30.8 | 4.7 | |
-
-Python is still faster where it calls its C at once, by 0.1 to 0.3 µs: Cesia's calls go through the interpreter.
-
-The signatures, measured on 2026-11-26 on the same machine, an Intel Core i7-4720HQ, by `bench/signatures.ce` and
-`bench/signatures.js`: microseconds per call, the mean of 2,000 calls after 200, then the median of 21 runs alternated
-with Node 26.13 and the lowest and highest, the load average between 1.0 and 1.6. The message has 400 bytes, as the
-signing input of a JWT; the keys are RSA of 2048 bits and P-256. Cesia calls the libcrypto 3.5.9 of the system, Node
-links OpenSSL 4.1.0. Node's first column parses its key once, into a KeyObject; its second takes the DER at each call,
-as [crypto.VerifyWith] and [crypto.SignWith] do:
-
-| Call | Cesia | Node, a KeyObject | Node, DER at each call |
-|---|---:|---:|---:|
-| [crypto.VerifyWith] RS256 | 76.1 [74.4, 81.5] | 36.9 [35.1, 38.3] | 64.0 [61.5, 74.5] |
-| [crypto.VerifyWith] ES256 | 145.0 [142.7, 184.9] | 102.7 [100.5, 106.8] | 128.3 [127.0, 138.0] |
-| [crypto.SignWith] ES256 | 98.1 [96.0, 151.2] | 41.7 [40.4, 44.3] | 92.2 [90.4, 95.2] |
-| [crypto.HmacSha1] of 8 bytes, the count of TOTP | 6.25 [5.95, 6.76] | 5.93 [5.62, 7.57] | |
-
-**Where Node wins, and why:** a KeyObject is parsed once and keeps what OpenSSL computes for a key at its first use,
-the Montgomery form of an RSA modulus, the tables of a point; [crypto.VerifyWith] takes its key as DER, a text, parses
-it and sets it up at each call, some 30 µs of RSA. Against Node given the DER each time, Cesia is 6 to 19 % slower: it
-copies the key, the signature and the message into blocks of memory before each call, a few µs for these 950 bytes.
-For a sign-in, one check of a few dozen µs is nothing beside the round trip to the provider, or the 70 ms of a
-password's Argon2.
-
 ## Further reading
 
 Bernstein on Salsa20 and Poly1305, Bernstein and others on Ed25519, Aumasson and others on BLAKE2, Biryukov and others on

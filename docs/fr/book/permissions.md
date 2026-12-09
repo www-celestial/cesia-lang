@@ -165,7 +165,7 @@ Les pas et la profondeur sont comptés de la même façon par l'interpréteur et
 change en code machine ce qui tourne souvent) : une limite arrête donc un programme au même pas, quel que soit celui des
 deux qui l'exécute ; la mémoire est le heap d'OCaml (la mémoire où OCaml range les valeurs), regardé tous les millions de
 pas et avant chaque grosse allocation, comme l'explique
-[Comment Cesia fonctionne](internals.md#la-mémoire-et-le-garbage-collector). Une limite atteinte arrête le programme avec
+[Sous le capot](internals.md#la-mémoire-et-le-garbage-collector). Une limite atteinte arrête le programme avec
 l'exit code 1 (le nombre que le programme rend à celui qui l'a lancé). Dans une fiber (une fonction qui tourne à côté
 des autres dans le même programme), une limite de mémoire ou d'imbrication n'arrête que cette fiber, comme la requête
 d'un serveur ; les pas appartiennent au programme entier.

@@ -6,8 +6,7 @@ de Poisson, chacune une valeur avec sa densité, sa fonction de répartition, se
 que donnent `pnorm` et `qt` dans R et `norm` et `t` dans scipy, et la moyenne de tirages au hasard avec son intervalle,
 une estimation de Monte-Carlo. En dessous se trouvent les fonctions spéciales de [std/special] : les fonctions gamma et
 bêta, la fonction d'erreur, et les rapports gamma et bêta incomplets. Chacune vient d'une méthode publiée, nommée ici
-avec ce qu'elle promet, et la dernière partie de chaque section dit à quel point elle s'en approche, mesurée contre des
-valeurs calculées à 70 chiffres et contre R et scipy.
+avec ce qu'elle promet, et les tests vérifient à quel point elle s'approche de valeurs calculées à 70 chiffres.
 
 ## Les lois de probabilité
 
@@ -156,26 +155,6 @@ tinv(0.975, 9), chi2inv(0.95, 4), binocdf(5, 20, 0.3), poisspdf(0:2, 4)
   sont calculées à travers $\lambda = x / a$ et la série de Stirling,
   $\sqrt{a / 2\pi}\, e^{a(\log\lambda - \lambda + 1)} / \Gamma^{\text{*}}(a)$, pour que deux grands logarithmes ne
   s'annulent jamais : les facteurs des rapports incomplets de std/special.
-
-### À côté de R
-
-Sur 300 points au hasard pour chaque loi, ses paramètres répartis de $e^{-3}$ à $e^{8}$, `x` autour du gros de la loi et
-jusque dans les queues, et `p` de $10^{-200}$ à 1, les réponses de Cesia sont à moins de 2 $\epsilon$ de celles de R
-4.6.2 en médiane, pour chaque méthode de chaque loi. Là où elles diffèrent davantage, les valeurs à 70 chiffres ont été
-calculées, et c'est Cesia qui était la plus proche, de loin :
-
-| R 4.6.2 | Cesia | La valeur exacte |
-|---|---|---|
-| `pbeta(0.14303666358300993, 380.44661739092425, 34.46702297684653)` : 6.27888829438920e-275 | 6.27625470304679e-275 | 6.27625470304513e-275 |
-| `qgamma(1.16e-14, 0.1966, lower.tail = FALSE)` à $1{,}2 \times 10^{-10}$ près dans sa queue | à $8 \times 10^{-16}$ près | |
-| `qchisq(5.13e-14, 2668.04, lower.tail = FALSE)` à $2{,}3 \times 10^{-8}$ près | à $2{,}3 \times 10^{-14}$ près | |
-| `qf(0.996, 0.5516, 1.8333, lower.tail = FALSE)` à $1{,}8 \times 10^{-11}$ près | à $10^{-18}$ près | |
-| `dpois(19102, 18785.69)` à $1{,}7 \times 10^{-12}$ près | à $10^{-16}$ près | |
-| `qt(8.93e-71, 0.434)` : $-\infty$ pour la queue du haut | $1{,}8195 \times 10^{160}$ | |
-
-Les queues sont données par l'erreur relative de la queue en la réponse, $|F(x) - p| / p$, la mesure d'un quantile. R a
-raison sur tous les autres, et il est plus proche que Cesia sur quelques-uns : là où un paramètre est sous environ
-$10^{-2}$, `pbeta` garde tous ses chiffres là où le `BetaInc` de Cesia en perd jusqu'à quelques centaines d'$\epsilon$.
 
 ### Les tirages au hasard
 
@@ -577,13 +556,6 @@ promettent 14 chiffres « when precision is not restricted by inherent error » 
 l'erreur inhérente). Là où un argument est sous environ $10^{-3}$, `BetaInc` perd jusqu'à environ 2 500 $\epsilon$ dans
 la queue près de $x = 1$, là où R garde tous ses chiffres.
 
-### La vitesse des fonctions spéciales
-
-Sur la machine de [Vitesse](speed.md#à-côté-des-géants), un appel sur un nombre coûte environ 0,4 µs pour `LogGamma`,
-1 µs pour `GammaInc` et `BetaInc`, l'appel lui-même pour l'essentiel ; le calcul à l'intérieur est du code machine fait
-par le JIT (le compilateur qui traduit le code en code machine pendant qu'il tourne) : `special.Erf` sur un array de
-$10^6$ floats prend environ 70 ms, 70 ns par élément.
-
 ## Monte-Carlo
 
 [stats.MonteCarlo] estime une moyenne en tirant au hasard : une intégrale comme la moyenne d'une fonction en des points
@@ -623,7 +595,7 @@ l'intervalle soit de $10^{-3}$ ou moins ; un lancement a donné `Mean = 0.747162
 | `Level` | le niveau demandé |
 
 Un batch fait par des opérations sur des arrays coûte bien moins qu'autant d'appels d'une fonction qui donne un seul
-tirage, comme le montre [Vitesse](#vitesse). Avec `n`, le dernier batch est coupé, pour que exactement `n` tirages
+tirage. Avec `n`, le dernier batch est coupé, pour que exactement `n` tirages
 servent. Avec `tol`, le test est fait après chaque batch, ou tous les 1 000 tirages un par un, à partir de 1 000 tirages
 ; `most`, $10^9$ par défaut, borne les tirages.
 
@@ -674,8 +646,8 @@ mc
 plot.Of([plot.Histogram(math.Exp(-num.Uniform(100000) ^ 2))], x = "e^(-u^2)", y = "draws")
 ```
 
-À `tol = 1e-4`, la première cell fait 15,6 millions de tirages, presque tout son temps passé dans `f`, comme le montre
-[Vitesse](#vitesse). Le même histogramme, fait ici et dessiné en SVG :
+À `tol = 1e-4`, la première cell fait 15,6 millions de tirages, presque tout son temps passé dans `f`.
+Le même histogramme, fait ici et dessiné en SVG :
 
 ```cesia allow=read,write
 use std/plot
@@ -784,85 +756,6 @@ r.Error.Message -->
 Une panic dans `f` passe au travers, comme tout bug. Un mauvais argument est une panic qui le nomme : un `f` qui n'est
 pas une fonction, ni `n` ni `tol` ou les deux, un `n` qui n'est pas un entier de 2 à `most`, un `tol` qui n'est pas un
 nombre fini au-dessus de 0, un `level` hors de $(0, 1)$, un `most` sous 2, ou sous 1 000 avec `tol`.
-
-## Vitesse
-
-Sur la machine de [Vitesse](speed.md#à-côté-des-géants), avec d'autres travaux qui y tournaient, le 2026-11-13 : la
-médiane de 21 lancements de chacun, alternés, et l'intervalle à 95 % de cette médiane ; Cesia dans son build `release`,
-R 4.6.2, et scipy 1.18.1 avec numpy 2.5.4. Chaque temps est pris à l'intérieur du programme, autour du travail seul.
-
-| | Cesia | R 4.6.2 | scipy 1.18.1 |
-|---|---:|---:|---:|
-| `Normal(0, 1).Quantile(p)`, un appel dans une boucle | 1,13 µs (1,10 à 1,20) | `qnorm` 1,39 µs | `norm.ppf` 88 µs ; `special.ndtri` 0,35 µs |
-| `Normal(0, 1).Cdf(xs)`, $10^6$ points | 70,5 ms (69,2 à 74,1) | `pnorm` 60 ms | `norm.cdf` 45 ms |
-| `StudentT(10).Quantile(p)` | 61,7 µs (60,2 à 65,0) | `qt` 2,65 µs | `t(10).ppf` 77,9 µs |
-| `ChiSquared(10).Quantile(p)` | 23,4 µs (22,5 à 24,3) | `qchisq` 2,55 µs | `chi2(10).ppf` 78,7 µs |
-| `Beta(2, 3).Quantile(p)` | 36,7 µs (36,1 à 38,8) | `qbeta` 3,2 µs | `beta(2, 3).ppf` 82,6 µs |
-| `Lm` de $10^6$ lignes sur 10 colonnes, avec sa table | 559 ms (546 à 619) | `lm` et `summary` 1 279 ms | `linalg.lstsq` et la QR des erreurs 656 ms |
-
-Les quantiles du tableau sur une échelle logarithmique, la loi normale de scipy par `norm.ppf` :
-
-```cesia allow=read,write
-quantiles = plot.Of([plot.Points([x - 0.15 for x in 1..4], [1.13, 61.7, 23.4, 36.7], label = "Cesia", color = "#3a5ad9"),
-  plot.Points(1..4, [1.39, 2.65, 2.55, 3.2], label = "R", shape = "square"),
-  plot.Points([x + 0.15 for x in 1..4], [88, 77.9, 78.7, 82.6], label = "scipy", shape = "triangle")],
-  title = "One quantile: microseconds, median of 21 runs", y = "microseconds (log scale)", yscale = "log",
-  xticks = 1..4, xlabels = ["Normal", "StudentT(10)", "ChiSquared(10)", "Beta(2, 3)"], size = [640, 360])
-plot.Save(quantiles, "statistics-quantiles.svg") -->
-```
-
-**Là où Cesia gagne.** Le modèle linéaire prend moins de la moitié du temps de R, et moins que celui de scipy : les
-réflexions de Householder, colonne par colonne, sont du code machine. Un seul quantile normal coûte moins que le `qnorm`
-de R appelé dans une boucle de R.
-
-**Là où les autres gagnent.** R est de 10 à 23 fois plus rapide sur les quantiles de Student, du khi-deux et de la loi
-bêta : chaque pas de leur solver (le code qui résout l'équation) appelle `special.GammaInc` ou `special.BetaInc`, une
-fonction avec un paramètre par défaut qui vérifie la sorte de ses arguments, et le JIT ne fait pas encore de code
-machine d'un tel appel, si bien que le solver tourne dans l'interpréteur, environ 10 µs par pas pour cinq ou six pas.
-numpy est plus rapide sur un array entier de cdf normales, avec ses boucles en C.
-
-**Monte-Carlo.** Sur la même machine, le 2026-11-14 : les temps de Cesia sont les médianes de 21 lancements et
-l'intervalle à 95 % de chacune ; numpy 2.5.4 avec scipy 1.18.1, et Octave 11.3.0, les médianes de 5 lancements, dans la
-même session. Chaque temps est pris à l'intérieur du programme, autour du travail seul. Le `tinv` d'Octave fait partie
-de son package statistics, pas installé ici : son quantile vient du `betaincinv` du cœur d'Octave, comme le calcule
-`tinv`.
-
-| | Cesia | numpy et scipy | Octave 11.3 |
-|---|---:|---:|---:|
-| $10^6$ tirages en un batch, et leur intervalle | 9,2 ms (9,1 à 9,6) | 10,1 ms | 33,1 ms |
-| dont les tirages, `num.Uniform`, `rng.random`, `rand` | 4,4 ms (4,0 à 4,6) | 4,7 ms | 11,3 ms |
-| l'intervalle de $10^6$ tirages déjà faits | 19,4 ms la première fois, le JIT chargé et compilant ; 4,0 ms après | 5,4 ms | 38,5 ms |
-| $10^7$ tirages par batches de $10^5$, le travail de `MonteCarlo` seul | 40,2 ms (39,3 à 42,0) | | |
-| $10^6$ tirages un par un, un appel de `f()` chacun, et leur intervalle | 24,8 ms (23,8 à 25,6) | 149 ms, `np.fromiter` | 6 714 ms, `arrayfun` |
-| la cell ci-dessus, `tol = 1e-4` : 15,6 millions de tirages de $e^{-u^2}$ par batches de $10^5$ | 676 ms (665 à 708) | 244 ms | 1 035 ms |
-
-Le travail de `MonteCarlo` seul a été mesuré sur un batch fait une fois et redonné par `f`, pour qu'aucun tirage ne soit
-fait.
-
-**Là où Cesia gagne.** Les tirages uniformes : `num.Uniform` remplit son array en une seule boucle d'OCaml, le pas de
-SplitMix64 comme celui de `random.Float`, environ 3,5 ns par tirage, aussi vite que le générateur de numpy. Les tirages
-un par un : `f()` et le tirage de `random.Float()` qu'il contient sont du code machine, si bien qu'un appel de `f` pour
-chacun coûte un sixième du générateur de Python et un 270e de l'`arrayfun` d'Octave. Le travail de `MonteCarlo`
-lui-même, ses deux passages sur chaque bloc en code machine, environ 4 ns par tirage, coûte moins que la moyenne et
-l'écart type de numpy. Et ni numpy ni Octave n'ont la boucle de `tol`.
-
-**Là où les autres gagnent.** La cell prend 2,8 fois le temps de numpy, même si elle bat Octave : un tirage de
-$e^{-u^2}$ coûte 33 ns dans Cesia, 15 dans numpy, sur des batches de $10^5$ qu'un seul cœur prend. L'essentiel vient de
-`x ^ 2`, qui appelle le `pow` de la bibliothèque C pour chaque élément, 23 ns, là où numpy met au carré, `x * x`, en 0,5
-ns. `pow` donne à chaque élément les bits que `^` donne à ce nombre seul ; un carré par `x * x`, arrondi une seule fois,
-diffère du `pow(x, 2)` de la glibc dans le dernier bit d'environ un double au hasard sur 2 300. `math.Exp` prend 7,2 ns
-par élément, l'`exp` de numpy 6,2. Avant le 2026-11-14, `num.Uniform` était une boucle de Cesia qui appelait
-`random.Float` pour chaque nombre, 40 ns chacun, `x ^ 2` mettait chaque élément dans une box (un bloc de mémoire à
-part), 110 ns, `-` et `math.Exp` le mettaient dans une box à l'entrée et à la sortie d'une closure (une fonction qui
-garde les variables de l'endroit où elle est écrite), et un appel `f()` restait dans l'interpréteur : la cell prenait 2
-912 ms, les tirages un par un 118 ms, $10^6$ tirages 50 ms, les médianes de 21 lancements du binaire de main à côté de
-ceux-ci.
-
-`use std/stats` ajoute 1,2 ms au démarrage d'un programme une fois que le cache des packages chargés le contient (4,2 ms
-contre 3,0 pour un programme qui affiche 1), 11,8 ms la première fois (14,8 ms) : ses 3 100 lignes, et celles de
-std/special, std/frame et std/num, dont il se sert ; 4,21 ms contre 4,20 pour le binaire de main avant `MonteCarlo`, et
-14,85 contre 14,59 la première fois, dans le bruit. Un programme sans lui démarre comme avant : 3,03 ms contre 3,08 pour
-le binaire de main. Ce sont les médianes de 21 lancements, alternés, le 2026-11-13.
 
 ## Sécurité
 

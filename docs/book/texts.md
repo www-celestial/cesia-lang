@@ -109,8 +109,6 @@ text.Count("aa", "aaaa") -->
 
 A part of one byte, as a line end, is counted eight bytes at a time, a trick called *SWAR*, SIMD within a register: the
 eight bytes are read as one 64-bit word, and a few operations on the word find all the bytes equal to the part at once.
-Counting the 2.9 million line ends of a text of 100 MB takes 35 ms, where `value.Len(text.Split("\n", s)) - 1` takes
-790 ms, as it makes every line (medians of 3 runs, on the machine of [Speed](speed.md#beside-the-giants)).
 
 ### Replacing
 
@@ -304,9 +302,7 @@ once from its own bytes, each window of the text is compared with the right piec
 piece from right to left, and a mismatch moves the window on by as much as the part's repeats allow. Its time is linear
 in the text whatever the part, and it keeps no table: a part of 10 MB costs no memory of its size, under
 `--limit memory` or not, and a part that can't fit in what is left of the text costs no work at all. Where nothing of the
-last window is known to match, it first skips to the next place of the part's rarest byte. A word at the end of a text of 100 MB is
-found in 39 ms, 41 ms with `fold`, against 317 ms for a lower-case copy of the text then a search;
-[Speed](speed.md#texts-and-files) puts these beside Python, Node and Go.
+last window is known to match, it first skips to the next place of the part's rarest byte.
 
 A search counts against `--limit steps` the bytes it read, from where it started to the end of what it found: finding
 the next line end of a large text, line after line, costs each line once, not the whole text each time.
@@ -363,9 +359,7 @@ text.IsUtf8(text.FromBytes([0xE9, 0x74, 0xE9])) -->
 ```
 
 The last is `été` in Latin-1, an older encoding of one byte a character, as old files hold. The check reads eight bytes of
-ASCII at a time, by one test of their high bits, and decodes a character only where a byte isn't ASCII: 26 ms for a text
-of 100 MB of ASCII, 46 ms when one character in 33 has an accent, against 116 ms for OCaml's own `String.is_valid_utf_8`,
-which decodes every byte (medians of 3 runs, same machine).
+ASCII at a time, by one test of their high bits, and decodes a character only where a byte isn't ASCII.
 
 ## Unicode: one form, and the order of a language
 

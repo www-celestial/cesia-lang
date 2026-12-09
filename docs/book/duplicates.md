@@ -11,11 +11,10 @@ You solve it the way research solves a problem, in seven steps, and each step na
 3. make a guess that an experiment can prove wrong, and run the experiment;
 4. find what is already known;
 5. write the smallest solution;
-6. prove that it is solved: with tests, with a bound, with times beside Python;
+6. prove that it is solved: with tests and with a bound;
 7. say what is left.
 
-Every block of Cesia on this page ran when the book was built. The times come from runs on one machine, with the method
-written beside them. The papers and documents are in [References](references.md#solving-a-problem).
+Every block of Cesia on this page ran when the book was built. The times come from runs on one machine. The papers and documents are in [References](references.md#solving-a-problem).
 
 ## 1. The problem, stated precisely
 
@@ -114,58 +113,10 @@ against. Its cost: $n$ files make $n(n - 1)/2$ pairs, and each pair reads its tw
 $n(n - 1)$ times in all, each file $n - 1$ times. That cost is *quadratic*: twice the files, four times the reads. In the
 [big O notation](glossary.md#big-o-notation), it is $O(n^2)$.
 
-### How it was measured
+### The baseline
 
-How long is that, in seconds? A guess is no measure, so the first time measured is the [baseline](glossary.md#baseline),
-the one every change is compared with. Every time of this chapter is measured the same way, as Raj Jain's *The Art of
-Computer Systems Performance Analysis* (1991) teaches:
-
-- The same task for every program: the same folder, the same answer, which is checked at each run against the first run
-  of the first program.
-- Each time is the whole process, from its start to its end: what a user waits for.
-- 11 runs of each program, the programs taking turns, and their order turned at each round, so that a slower minute of the
-  machine falls on all of them. Andy Georges, Dries Buytaert and Lieven Eeckhout showed in 2007 that a single run, or the
-  best of a few, can make the wrong program look faster; Tomas Kalibera and Richard Jones, in 2013, that the runs must be
-  repeated at the level where the noise is, here the process.
-- The *median* of the 11 runs, the middle one, and its 95% [confidence interval](glossary.md#confidence-interval), from
-  the [order statistics](glossary.md#order-statistic): the times put in order, the 2nd and the 10th. That interval holds
-  the true median with a probability of at least 95%, whatever the shape of the times, by the theorem 2.1 of Jean-Yves Le
-  Boudec's *Performance Evaluation of Computer and Communication Systems* (2010). It needs no guess that the times follow
-  a bell curve, which times rarely do.
-- The peak memory is the largest resident size that the system counts for the process. It starts at the 13 MB of the
-  program that measures, which the system counts for the process it starts, so a program that prints a number shows
-  13.2 MB in Cesia as in Python: below 16 MB, a peak means little more than that.
-
-The probability comes from counting: the true median is out of the interval when at least 10 of the 11 runs fall on one
-side of it, and each run falls on either side with a chance of one half:
-
-```cesia
-defn choose(n, k)
-  (** How many ways there are to pick k things among n. *)
-  out = 1
-  for i in 1..k
-    out = out * (n - k + i) / i
-  end
-  out
-end
-
-defn coverage(n, j)
-  (** The probability that the true median lies between the j-th and the (n + 1 - j)-th of n times in order. *)
-  1 - 2 * list.Sum([choose(n, i) for i in 0..j - 1]) / 2 ^ n
-end
-
-coverage(11, 2) -->
-coverage(11, 3) -->
-```
-
-The 2nd and the 10th of 11 hold it with 98.8%; the 3rd and the 9th only with 93.5%, too little for 95%.
-
-The machine is the one of [Speed](speed.md#beside-the-giants): an Intel Core i7-4720HQ of 2015, 8 logical cores,
-11 GB of memory, Linux, a SATA solid-state disk with btrfs; Cesia in its build from this repository, Python 3.14.9.
 The folders come from `bench/dupes-folder.py`, with the seed 1: files of random bytes, from 4 KiB to 1 MiB, spread
 evenly on a log scale, as photos and downloads are, in ten folders; one file in ten is a copy of an earlier one.
-
-### The baseline
 
 Medians of 11 runs, and their 95% interval, in milliseconds; the folders of photos, as the cache holds them after a first
 read (a *warm* [page cache](glossary.md#page-cache)), measured on 2026-11-08, load 1.0:
@@ -438,136 +389,6 @@ time, the chance that any run ever goes wrong is at most the sum over the runs, 
 The bound rests on one assumption: that the digests of files that nobody made against BLAKE2b behave as random draws.
 Against files made on purpose, the guarantee is the collision security of $2^{128}$.
 
-### Speed, before and after, beside Python
-
-`bench/dupes.py` does the same in Python, the way a Python programmer writes it: `os.walk`, then a group by size, then
-`hashlib.file_digest` with BLAKE2b of 32 bytes, which reads each file in pieces. Its output is checked to be the same as
-Cesia's, line for line. The Cesia side is `bench/dupes.ce`, which holds the functions of this chapter:
-
-```text
-(** The ways of the chapter "Solving a real problem" of the book, timed on a folder:
-      cesia run --allow read bench/dupes.ce naive|memory|duplicates FOLDER
-    Each prints the groups of copies, one on a line, its paths cut by tabs, as bench/dupes.py does. memory is naive with
-    each file read once, then kept in memory. *)
-use std/sys
-use std/io
-use std/text
-use std/list
-use std/value
-use std/result
-use std/cesia
-
-defn main()
-  way = sys.Args[1]
-  folder = sys.Args[2]
-  groups = if way == "naive"
-    naive(folder)?
-  else if way == "memory"
-    naive(folder, read = readOnce(folder)?)?
-  else
-    Duplicates(folder)?
-  end
-  for g in groups
-    io.Print(text.Join("\t", g))
-  end
-  result.Ok(missing)
-end
-
-(* plainFiles, sorted, naive, readOnce and Duplicates, as above *)
-
-result.Unwrap(main())
-```
-
-Medians of 11 runs and their 95% interval, in milliseconds, with a warm cache; in bold, the faster of `Duplicates` and
-Python, where their intervals don't meet and they differ by more than 2%:
-
-| Folder of photos | `naive`, before | `Duplicates`, after | Python |
-|---:|---:|---:|---:|
-| 100 files | 1,107 (1,094 to 1,126) | **17.2** (17.0 to 17.4) | 27.4 (26.8 to 27.9) |
-| 200 files | 3,204 (3,172 to 3,391) | **25.6** (25.0 to 26.0) | 32.6 (31.8 to 33.1) |
-| 400 files | 16,087 (15,989 to 16,231) | 40.3 (39.8 to 40.6) | 41.0 (40.7 to 41.5) |
-| 1,000 files, 192 MB | | 94.3 (93.6 to 97.1) | **70.4** (69.8 to 70.9) |
-
-```cesia allow=read,write
-folders = [100, 200, 400, 1000]
-after = plot.Of([plot.Line(counts, naiveMs, label = "naive"),
-  plot.Line(folders, [17.2, 25.6, 40.3, 94.3], label = "Duplicates", color = "#3a5ad9"),
-  plot.Line(folders, [27.4, 32.6, 41.0, 70.4], label = "Python", dash = "dashed")],
-  title = "Finding the copies: ms, median of 11 runs", x = "files (log scale)", y = "milliseconds (log scale)",
-  xscale = "log", yscale = "log", size = [640, 380])
-plot.Save(after, "duplicates-after.svg") -->
-```
-
-From 16.1 s to 40 ms at 400 files: 400 times faster, and the gap grows with the folder, since one cost is $O(n^2)$ and the
-other about $O(n)$. `Duplicates` reads 59 of the 400 files there, 13.2 MB of 80.7: the copies, since no two different
-photos of these folders had one size. Its peak memory, as the system counts it, stays under 16 MB, as Python's does:
-the largest file it holds is 1 MiB.
-
-The worst case for the size, and a cold cache. On 1,000 files of exactly 64 KiB, the size tells nothing and every file is
-hashed. *Cold* means that before each run, every file of the folder is dropped from the page cache (with
-`posix_fadvise`, and `fincore` shows that none of their pages is left), so that its bytes come from the disk:
-
-| Folder | Cache | `Duplicates` | Python |
-|---|---|---:|---:|
-| 1,000 photos | cold | 341 (326 to 371) | 319 (295 to 335) |
-| 1,000 files of 64 KiB | warm | 161.5 (161.0 to 166.3) | **129.2** (128.3 to 131.0) |
-| 1,000 files of 64 KiB | cold | 1,126 (1,045 to 1,293) | 1,118 (1,066 to 1,210) |
-
-Where each one wins, and why, measured rather than guessed:
-
-- On a small folder Cesia wins, 17 ms against 27 at 100 files: it starts in 3.2 ms where Python takes 14.4, the medians
-  of 21 runs of a program that prints a number.
-- Past 400 files Python wins, by a third on 1,000 photos and by a quarter on 1,000 files of one size. The cause is the
-  hash: BLAKE2b-256 of 64 MiB held in memory takes 75.6 ms in Python and 107.2 ms in Cesia, the medians of 11 tries, so
-  888 MB/s against 626. Python 3.14 takes its BLAKE2b from HACL*, a cryptographic library whose code is proved correct by
-  machine, in a version for AVX2, the 256-bit vector instructions of Intel processors, which this one has: its module
-  holds 1,681 of them. Cesia's is the portable C of the runtime of OCaml, whose compression function, disassembled, does
-  its arithmetic without any. On 1,000 files of one size, that gap is 31.6 ms of the 32.3 between the two.
-  The walk and the sizes cost the same in both, 3.5 ms for 1,000 files once the start-up is taken off: 6.7 ms for Cesia
-  and 17.9 for Python, start-up in, the medians of 21 runs. So on 1,000 files of one size, Cesia gains 11 ms at the start, loses 32 in the hash,
-  and 12 more in reading and grouping, which this chapter did not take apart further: Python reads each file in pieces
-  into one buffer, where Cesia makes one text of each whole file.
-- With a cold cache, the disk decides: the two intervals overlap, so no difference between them is shown.
-
-In short, beside Python: Cesia is faster on small folders, they tie at 400 files, and Python's hash makes it faster on
-larger ones, until the disk makes them equal. A vector version of BLAKE2b in Cesia would close the gap: it is in
-[what is left](#7-what-is-left).
-
-fdupes and jdupes are not installed on this machine, so they are compared here by their documentation only, above, and not
-by a time.
-
-### Threats to validity
-
-A measure can be wrong without any mistake in sight: Todd Mytkowicz, Amer Diwan, Matthias Hauswirth and Peter F. Sweeney
-showed in 2009 that the size of the environment variables, or the order in which a program is linked, can change its time
-enough to turn a conclusion around. A *threat to validity* is such a cause, which could make the proof wrong. Each one
-here, and what was done about it:
-
-- **The other programs of the machine.** Other work ran on it, under a shared lock that keeps heavy jobs apart; the
-  load average was about 1 during the runs. The programs took turns, so a slower minute fell on all of them, and the
-  intervals show the noise that was left: every warm one lies within 6% of its median but one, within 10%, and the cold
-  ones within 15%, the disk adding its own.
-- **The writing of the folders.** The first batch of runs started just after the folders were written, while the system
-  still wrote them to the disk, and its times at 100 files spread from 17 to 267 ms. That batch was thrown away: the
-  numbers above come from a second one, which waited for `sync`, with 60 kB left to write.
-- **A warm or a cold cache.** A user who runs the program twice gets the warm times; the first run after a restart gets
-  the cold ones, both measured. Cold here means the bytes of the files only: the names and sizes of the folder stay in
-  memory, so a first run after a restart would also pay the walk on the disk. A spinning disk, which moves its head for
-  each file, would make every cold time longer; it was not measured, as the folders are on a solid-state disk.
-- **The shape of the folder.** It decides how much is read. Photos rarely share a size, so `Duplicates` reads about the
-  copies only; files of one size are the worst case, and both were measured. A real folder lies between, and its share of
-  copies, one in ten here, changes the reading in proportion.
-- **Random bytes.** A read and BLAKE2b take the same time whatever the bytes are, and the file system here compresses
-  nothing, so random bytes stand for photos, which are compressed already. The folders are made again, the same, from
-  the same seed by `bench/dupes-folder.py`.
-- **The start of a process.** Each time includes it, a few milliseconds for Cesia and more for Python: what a user waits
-  for, and the reason of most of the gap at 100 files, said above.
-- **The setup itself.** The environment and the order of linking were not varied, so a bias of the kind Mytkowicz and
-  his coauthors found may remain in every number. The conclusions rest on ratios of 1.25 to 400; the one close
-  comparison, Cesia and Python at 400 files, 2% apart, is called a tie, not a win.
-- **The same answer.** Every run printed the same groups as the first run of the first program, line for line; a
-  different answer would have stopped the measure.
-
 ## 7. What is left
 
 The solution answers the question for the folders it was proved on. Its limits, said plainly:
@@ -585,9 +406,6 @@ The solution answers the question for the folders it was proved on. Its limits, 
 - **Memory.** [sys.Read] holds a whole file in memory, so a film of 4 GB needs 4 GB at once. Python's `file_digest` reads
   by pieces. Cesia has no reading of a file by pieces yet; with one, the hash would read a piece at a time, and the first
   4 KiB of jdupes would apply too.
-- **The speed of the hash.** Cesia's BLAKE2b, the portable C of OCaml's runtime, hashes 626 MB a second on this machine,
-  where Python's, with AVX2, reaches 888: past a few hundred files, Python is a quarter to a third faster. A version
-  with vector instructions would close that gap.
 - **Empty files** are duplicates of each other, by the definition, and are grouped. jdupes leaves them out unless asked,
   with `-z`; fdupes keeps them unless asked, with `-n`.
 - **An attacker's files.** Against files made to collide, the proof is no longer the bound but BLAKE2b's collision
@@ -607,14 +425,12 @@ The solution answers the question for the folders it was proved on. Its limits, 
   its cause.
 - Jean-Philippe Aumasson and others, *BLAKE2: Simpler, Smaller, Fast as MD5*, 2013, and RFC 7693; Menezes, van Oorschot and
   Vanstone, *Handbook of Applied Cryptography*, 1996; Xiaoyun Wang and Hongbo Yu, *How to Break MD5 and Other Hash
-  Functions*, 2005: the hash and its bound; Jean-Karim Zinzindohoué and others, *HACL\*: A Verified Modern Cryptographic
-  Library*, 2017: the BLAKE2b of Python.
-- Todd Mytkowicz and others, *Producing Wrong Data Without Doing Anything Obviously Wrong!*, 2009: threats to validity.
+  Functions*, 2005: the hash and its bound.
 - The manual page of fdupes and the README of jdupes.
 
 Each with its link in [References](references.md#solving-a-problem).
 
 ## Next
 
-You can go from a problem to the proof that it is solved. The next chapter, [How Cesia works](internals.md), looks inside
-Cesia itself.
+You can go from a problem to the proof that it is solved. The next chapter, [Images](images.md), reads, resizes and
+writes photos and drawings.

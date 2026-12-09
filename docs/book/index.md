@@ -49,11 +49,9 @@ language.
 18. [3D objects](3d.md): parts made of triangles, boxes, cylinders, cones, spheres and STL files, moved and turned,
     lit and shaded, with their edges and a camera, as a CAD program shows them, and how each step works.
 19. [Numerical methods](numerical.md): the zero of a function, its minimum, differential equations, integrals and
-    sparse systems, as `fzero`, `fminsearch`, `ode45`, `integral` and `A \ b`, with what each method promises, beside
-    scipy and Octave.
+    sparse systems, as `fzero`, `fminsearch`, `ode45`, `integral` and `A \ b`, with what each method promises.
 20. [Statistics](statistics.md): the laws of probability as values, their densities, tails, quantiles and draws, Monte
-    Carlo means with their intervals, the special functions under them, with what each method promises, beside R and
-    scipy.
+    Carlo means with their intervals, the special functions under them, with what each method promises.
 21. [JSON and CSV](json.md): reading, writing, and checking what comes in; CBOR, the binary data of passkeys.
 22. [HTTP](http.md): a web server with routes and JSON, tested without the network, live screens, and the client.
 23. [Cryptography](crypto.md): hashes, passwords, encryption with a key or for someone, signatures, through libsodium,
@@ -67,18 +65,14 @@ language.
 28. [The prompt and the debugger](debug.md): `--repl` beside a running program, breakpoints, stops on errors, fix and continue.
 29. [Cells](cells.md): a notebook in a `.ce` file, cells that run again when what they read changes, a session,
     sliders, and a page to share.
-30. [Speed](speed.md): what becomes machine code as a program runs, and Cesia beside Python, Node, Java, Go, OCaml, Lua
-    and LuaJIT, measured: start-up, loops, maps, fibers and a server.
-31. [Compiling to WebAssembly](wasm.md): `cesia build --target wasm`, a program in a page and in Node with the
-    same output and errors, what it compiles, how, and its speed and size beside JavaScript.
-32. [C and C++](c.md): libraries of the system, their types, memory, callbacks, and C++ through a C layer.
-33. [Native packages](native.md): a package's engine in OCaml, compiled once, its permission, and how to write one.
-34. [A real program](project.md): a web service of notes on SQLite, with its tests, from `cesia new` to a server.
-35. [Solving a real problem](duplicates.md): which files of a folder are duplicates, in seven steps, from the first
-    measure to the proof that it is solved: properties, the birthday bound, and the times beside Python.
-36. [How Cesia works](internals.md): the lexer, the parser, closures, values in memory, the hash trie of maps, the JIT,
-    fibers and their scheduler, channels, the server on every core, the garbage collector and start-up, with their numbers.
-37. [Images](images.md): photos and drawings read, resized, cropped, turned, marked and written in the formats of the
+30. [Compiling to WebAssembly](wasm.md): `cesia build --target wasm`, a program in a page and in Node with the
+    same output and errors, what it compiles, and how.
+31. [C and C++](c.md): libraries of the system, their types, memory, callbacks, and C++ through a C layer.
+32. [Native packages](native.md): a package's engine in OCaml, compiled once, its permission, and how to write one.
+33. [A real program](project.md): a web service of notes on SQLite, with its tests, from `cesia new` to a server.
+34. [Solving a real problem](duplicates.md): which files of a folder are duplicates, in seven steps, from the first
+    measure to the proof that it is solved: properties and the birthday bound.
+35. [Images](images.md): photos and drawings read, resized, cropped, turned, marked and written in the formats of the
     web, without their place unless kept, by libvips in a worker that a hostile file can't leave.
 
 Appendices, to look things up:
@@ -92,6 +86,8 @@ Appendices, to look things up:
   are written with.
 - [PostgreSQL](postgresql.md) and [MySQL and MariaDB](mysql.md): what std/sql does on each server, its URL, logins,
   types and what only it has.
+- [Under the hood](internals.md): a short look inside Cesia, for the curious: the path of a program, maps, the JIT,
+  fibers, the server on every core and start-up.
 - [Words](glossary.md): the names of the ideas of this book, as programmers say them, each with its chapter.
 - [References](references.md): the papers, standards and books Cesia follows, each with what it took from them.
 

@@ -148,7 +148,7 @@ forever(1)
 
 The steps and the depth are counted by the interpreter and by the machine code of the JIT alike, so a limit stops a
 program at the same step whichever runs it; the memory is the heap of OCaml, looked at every million steps and before
-each large allocation, as [How Cesia works](internals.md#memory-and-the-garbage-collector) explains. A limit reached
+each large allocation, as [Under the hood](internals.md#memory-and-the-garbage-collector) explains. A limit reached
 stops the program with exit code 1. In a fiber, a memory or nesting limit stops that fiber only, as the request of a
 server; the steps belong to the whole program.
 

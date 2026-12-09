@@ -20,7 +20,7 @@ Voir [Compiler vers WebAssembly](wasm.md).
 Le coût moyen d'une opération sur une longue suite d'opérations, quand la plupart sont bon marché et quelques-unes chères.
 [list.Append] sur une liste que rien d'autre ne tient écrit dans des cases libres gardées après la dernière, et en double
 le nombre quand il n'en reste plus : une copie de temps en temps, un temps constant par élément en moyenne. Voir
-[Comment Cesia fonctionne](internals.md#value-semantics-et-copy-on-write).
+[Sous le capot](internals.md#value-semantics-et-copy-on-write).
 
 ## Anonymous function
 
@@ -59,7 +59,7 @@ essayer la suivante quand l'une échoue. Un pattern comme `(a+)+$` prend alors u
 Quitter le code machine pour revenir à l'interpréteur quand un pari du JIT se révèle faux, chaque variable étant remise là
 où l'interpréteur la garde, pour que le programme reprenne au même statement. Les autres JIT appellent cela
 deoptimization. Le JIT de Cesia fait son bail juste avant le statement dont le guard a échoué : voir
-[Comment Cesia fonctionne](internals.md#paris-guards-et-bails).
+[Sous le capot](internals.md#paris-guards-et-bails).
 
 ## Baseline
 
@@ -101,7 +101,7 @@ unboxed est le nombre machine nu, dans un registre ou un slot (une place de tail
 les valeurs de toute sorte, et unboxed dans une version d'une fonction que l'inférence a typée, dans un array de floats,
 dans une map ou une struct dont toutes les valeurs sont des floats, et dans le code machine, où une variable qui tient un
 float le garde dans un registre pendant toute la boucle : une boucle de floats n'alloue donc rien. Voir
-[Comment Cesia fonctionne](internals.md#ce-quil-produit).
+[Sous le capot](internals.md#ce-quil-produit).
 
 ## Breakpoint
 
@@ -129,14 +129,13 @@ clé sous eux, et un nœud du niveau suivant pour les bits que plusieurs partage
 prend moins de mémoire qu'un trie à buckets (des petits paquets de clés), et aucun nœud ne tient une clé seule en dessous
 de lui. Une map de Cesia de plus de 32 clés en devient un à sa première écriture qui doit garder l'ancienne map ;
 jusque-là, tant qu'un seul nom la tient, c'est une hash table : voir
-[Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+[Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Checkpoint
 
 Un moment où l'interpréteur arrête de compter pour regarder le programme : au moins tous les 10 000 pas, il vérifie les
 limites de pas et de profondeur, et tous les millions de pas, un checkpoint complet, il vide la sortie, vérifie la
-mémoire, recharge un fichier modifié et laisse tourner les autres fibers : voir
-[Comment Cesia fonctionne](internals.md#pas-et-checkpoints).
+mémoire, recharge un fichier modifié et laisse tourner les autres fibers.
 
 ## Closure
 
@@ -148,7 +147,7 @@ Une closure de Cesia garde les valeurs que ces noms avaient quand elle a été c
 
 Exécuter un syntax tree en changeant d'abord chacun de ses nœuds en une fonction du langage hôte, une closure, qui appelle
 les closures de ses enfants : le travail de regarder un nœud est fait une fois, pas à chaque pas. L'interpréteur de Cesia
-est écrit ainsi, en OCaml : voir [Comment Cesia fonctionne](internals.md#lexécution--des-closures-comme-code).
+est écrit ainsi, en OCaml : voir [Sous le capot](internals.md#le-chemin-dun-programme).
 
 ## Collision resistance
 
@@ -186,29 +185,27 @@ colonnes entières est parallèle : voir [Fibers](fibers.md) et `CESIA_CORES` da
 ## Confidence interval
 
 Un intervalle qui contient la vraie valeur d'une mesure avec une probabilité donnée, comme 95 % : plus il est large, plus
-la mesure est bruitée. Les temps de [Vitesse](speed.md#à-côté-des-géants) donnent la médiane de leurs runs (leurs
-exécutions) et l'intervalle à 95 % de cette médiane, tiré des rangs des runs triés, sans rien supposer de leur
-répartition.
+la mesure est bruitée.
 
 ## Continuation
 
 Le reste d'un calcul, tenu comme une valeur que l'on peut reprendre : ce qu'il reste à faire à une fiber quand elle se met
 en attente. Les effect handlers d'OCaml 5 la donnent, une seule fois, et le scheduler de Cesia la reprend quand ce que la
-fiber attend est prêt : voir [Comment Cesia fonctionne](internals.md#comment-une-fiber-sarrête-et-repart).
+fiber attend est prêt : voir [Sous le capot](internals.md#comment-une-fiber-sarrête-et-repart).
 
 ## Copy-on-write
 
 Partager une valeur jusqu'à ce que l'un de ceux qui la tiennent écrive dedans, et ne la copier qu'à ce moment-là. Une
 liste, une struct ou une map de Cesia porte un bit qui dit si un seul endroit la tient : une écriture la change sur place,
 et une écriture dans une valeur partagée la copie d'abord. Cela donne la value semantics au prix d'une copie seulement là
-où une copie est nécessaire : voir [Comment Cesia fonctionne](internals.md#value-semantics-et-copy-on-write).
+où une copie est nécessaire : voir [Sous le capot](internals.md#value-semantics-et-copy-on-write).
 
 ## CSP
 
 Communicating sequential processes : le modèle de C. A. R. Hoare, de 1978, où des processus ne partagent aucune mémoire et
 ne font qu'échanger des messages sur des channels, un envoi et une réception qui se rencontrent. Les channels de Go le
 suivent, et ceux de Cesia aussi : voir [Fibers](fibers.md#channels) et
-[Comment Cesia fonctionne](internals.md#channels).
+[Sous le capot](internals.md#les-fibers-et-le-scheduler).
 
 ## Data frame
 
@@ -232,7 +229,7 @@ attendent et que rien au-dehors ne peut en réveiller une, Cesia arrête le prog
 
 La règle qui veut qu'un nom reçoive une valeur avant d'être lu, sur chaque chemin du code. Cesia la vérifie au chargement
 du fichier : un nom lu trop tôt est donc une erreur avant que rien ne tourne. Voir
-[Comment Cesia fonctionne](internals.md#les-noms--le-resolver).
+[Sous le capot](internals.md#le-chemin-dun-programme).
 
 ## Delta debugging
 
@@ -274,7 +271,7 @@ Cesia, un `call --> value` en retrait dans un commentaire `(**` en est un, et `c
 Des types qui appartiennent aux valeurs, vérifiés quand une opération s'exécute, plutôt qu'aux variables, vérifiés avant
 que le programme tourne. Cesia a un typage dynamique, avec des types que vous pouvez écrire, vérifiés quand une valeur
 arrive, et des types que l'inférence prouve pour rendre le code plus rapide : voir
-[Types](types.md#vérifié-quand-une-valeur-arrive) et [Comment Cesia fonctionne](internals.md#les-types--inférence-et-versions).
+[Types](types.md#vérifié-quand-une-valeur-arrive) et [Sous le capot](internals.md#le-chemin-dun-programme).
 
 ## Edit distance
 
@@ -286,14 +283,14 @@ qu'on appelle aussi la distance de Levenshtein : 3 de `kitten` à `sitting`. [al
 
 Une partie d'un programme qui attrape un *effect*, une demande que fait le code à l'intérieur d'elle, comme une exception,
 mais qui peut reprendre le code qui l'a faite. OCaml 5 en a, et chaque fiber de Cesia se met en attente en faisant un
-effect : voir [Comment Cesia fonctionne](internals.md#comment-une-fiber-sarrête-et-repart).
+effect : voir [Sous le capot](internals.md#comment-une-fiber-sarrête-et-repart).
 
 ## Epoll
 
 L'interface de Linux qui dit lesquelles de nombreuses sockets (les bouts d'une connexion réseau) sont prêtes à lire ou à
 écrire, pour un coût qui ne grandit qu'avec celles qui sont prêtes. Le scheduler de Cesia l'attend quand aucune fiber
 n'est prête, et attend `select` sur macOS et Windows ; `EPOLLEXCLUSIVE` fait qu'une nouvelle connexion ne réveille qu'un
-worker de `--workers` : voir [Comment Cesia fonctionne](internals.md#attendre-le-système).
+worker de `--workers` : voir [Sous le capot](internals.md#comment-une-fiber-sarrête-et-repart).
 
 ## Equivalence relation
 
@@ -343,7 +340,7 @@ hypothèse prédit que lire chaque fichier une seule fois fait disparaître pres
 Une fonction qui tourne à côté des autres dans le même programme, avec sa propre stack (la pile de ses appels en cours), menée par le langage plutôt que
 par le système : on l'appelle aussi un green thread, ou une coroutine avec un scheduler. Des milliers coûtent peu, environ
 2,1 KB chacune. Elles tournent une à la fois sur un cœur. En Cesia, [fiber.Spawn] en démarre une et [fiber.Wait] attend
-sa fin : voir [Fibers](fibers.md) et [Comment Cesia fonctionne](internals.md#les-fibers-et-le-scheduler).
+sa fin : voir [Fibers](fibers.md) et [Sous le capot](internals.md#les-fibers-et-le-scheduler).
 
 ## Fix and continue
 
@@ -354,8 +351,7 @@ modifiés quand il reprend : voir [Le prompt et le debugger](debug.md#fix-and-co
 ## Flat closure
 
 Une closure qui copie les valeurs qu'elle capture dans un petit array à elle, plutôt que de garder un lien vers la frame
-où elle a été créée. Les closures de Cesia sont flat, et c'est pourquoi elles capturent par valeur : voir
-[Comment Cesia fonctionne](internals.md#closures).
+où elle a été créée. Les closures de Cesia sont flat, et c'est pourquoi elles capturent par valeur.
 
 ## Floored division
 
@@ -374,7 +370,7 @@ est [std/c] : [c.Open] charge une bibliothèque et [c.Fn] lie une fonction par s
 Ce qu'écrit le compilateur d'un langage à garbage collector pour chaque endroit du code où un appel revient : la taille de
 la frame et lesquels de ses slots tiennent des valeurs, pour que le collector puisse les trouver sur la stack. OCaml
 construit une hash table de tous ces descripteurs au démarrage : 19 723 pour le binaire de Cesia, une partie de son temps
-de démarrage. Voir [Comment Cesia fonctionne](internals.md#le-démarrage).
+de démarrage. Voir [Sous le capot](internals.md#le-démarrage).
 
 ## Fsync
 
@@ -393,7 +389,7 @@ Une valeur qu'un calcul donnera plus tard, et qu'un programme peut attendre : on
 La partie d'un runtime (ce qui accompagne un programme pendant qu'il tourne) qui libère la mémoire vers laquelle plus rien
 ne pointe : un programme ne la libère donc jamais à la main. Cesia utilise celui d'OCaml, qui est *generational* : les
 nouveaux blocs vont dans un petit heap vidé souvent, puisque la plupart meurent jeunes, et les autres dans un grand heap
-nettoyé par tranches. Voir [Comment Cesia fonctionne](internals.md#la-mémoire-et-le-garbage-collector).
+nettoyé par tranches. Voir [Sous le capot](internals.md#la-mémoire-et-le-garbage-collector).
 
 ## Golden test
 
@@ -404,7 +400,7 @@ doctests et des fonctions de test : voir [Tests](tests.md).
 ## Guard
 
 Un test que le code machine fait avant de se servir d'un pari du JIT, comme « cette valeur est un float » : quand il
-échoue, le code fait un bail vers l'interpréteur. Voir [Comment Cesia fonctionne](internals.md#paris-guards-et-bails).
+échoue, le code fait un bail vers l'interpréteur. Voir [Sous le capot](internals.md#paris-guards-et-bails).
 
 ## Handler
 
@@ -424,14 +420,14 @@ Un HAMT : un arbre où chaque niveau est choisi par 5 bits du hash d'une clé, d
 gardé compact par un bitmap de ceux qui existent. Phil Bagwell l'a décrit en 2001, et Clojure en a fait ses maps
 persistantes. Une map de Cesia de plus de 32 clés en devient un, de la sorte appelée [CHAMP](#champ), à sa première
 écriture qui doit garder l'ancienne map : une lecture suit environ $\log_{32} n$ niveaux, et une écriture ne copie que son
-chemin. Voir [Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+chemin. Voir [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Hash flooding
 
 Une attaque qui envoie à un programme beaucoup de clés de même hash, pour que chaque lecture de sa hash table les parcoure
 toutes et que le programme ralentisse jusqu'à s'arrêter : un déni de service. Le hash de Cesia prend un seed (une valeur
 de départ) tiré à chaque lancement, et les clés d'un même hash vont dans un arbre équilibré : voir
-[Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+[Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Hash table
 
@@ -441,7 +437,7 @@ dont le slot est pris va au slot libre suivant, et une lecture parcourt les slot
 un slot libre ; quand la table est remplie au plus à moitié, cela fait 1,5 slot pour une clé présente et 2,5 pour une
 clé absente. Le `dict` de Python, depuis la 3.6, garde ses entrées dans un second array dans l'ordre où elles sont
 arrivées, et ses slots tiennent leurs numéros : une table *insertion-ordered*. Une map de Cesia de plus de 32 clés qu'un
-seul nom tient en est une : voir [Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+seul nom tient en est une : voir [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Hash function
 
@@ -469,7 +465,7 @@ prend-il ; quels sont les examens qui vérifient la réussite. Voir
 La disposition d'un objet, les noms de ses champs et leurs places, partagée par tous les objets de même forme, pour que la
 lecture d'un champ puisse être une comparaison et une lecture en mémoire. Self les appelait maps, V8 hidden classes. Une
 struct de Cesia a sa forme, et les maps créées à un même endroit du code partagent leurs clés : voir
-[Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+[Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Higher-order function
 
@@ -496,17 +492,17 @@ place quand rien d'autre ne la tient, par [copy-on-write](#copy-on-write) : voir
 
 Une petite mémoire gardée à un endroit du code, comme une lecture de champ, de la dernière sorte de valeur rencontrée là
 et de la place où le champ s'y trouvait, pour que la lecture suivante de la même sorte soit rapide. Cesia garde une forme
-à chaque site, un inline cache *monomorphic* : voir [Comment Cesia fonctionne](internals.md#des-caches-à-chaque-site). Celui
+à chaque site, un inline cache *monomorphic* : voir [Sous le capot](internals.md#ce-quil-produit). Celui
 qui garde plusieurs sortes est *polymorphic* : le JIT de Cesia en fait un pour chaque appel à travers une valeur, des
 fonctions qu'il a atteintes, jusqu'à quatre ; au-delà, un appel est *megamorphic*, et reste dans l'interpréteur : voir
-[Comment Cesia fonctionne](internals.md#les-appels-à-travers-une-valeur).
+[Sous le capot](internals.md#les-appels-à-travers-une-valeur).
 
 ## Intermediate representation
 
 Une IR : la forme qu'un compilateur donne à un programme entre sa source et le code machine, plus simple à analyser que
 l'une et l'autre. Le JIT de Cesia change une unité hot (qui tourne souvent) en une IR de basic blocks (des suites
 d'instructions sans saut au milieu) d'instructions typées, dont MIR fait ensuite du code machine : voir
-[Comment Cesia fonctionne](internals.md#ce-quil-produit).
+[Sous le capot](internals.md#ce-quil-produit).
 
 ## Interpreter and JIT
 
@@ -514,7 +510,7 @@ Un interpréteur exécute un programme pas à pas, depuis une forme gardée en m
 change en code machine les parties qui tournent souvent, pendant que le programme tourne. Le JIT de Cesia est un method
 JIT avec des loop regions : il compile les versions hot des fonctions qui donnent des nombres et les boucles hot, sur des
 nombres, des arrays, des maps et des structs, et rend la main à l'interpréteur quand un pari échoue. Voir
-[Vitesse](speed.md) et [Comment Cesia fonctionne](internals.md#le-jit).
+[Sous le capot](internals.md#le-jit).
 
 ## JavaScript Promise Integration
 
@@ -527,7 +523,7 @@ ses fibers ainsi, chacune un appel du module qui attend : voir [Compiler vers We
 
 Une connexion HTTP gardée ouverte après une réponse, pour la requête suivante du même client, ce qui évite d'ouvrir une
 connexion à chaque fois. [http.Serve] garde les connexions, et ferme celle qui attend au-delà de son délai : voir
-[Comment Cesia fonctionne](internals.md#le-serveur).
+[Sous le capot](internals.md#le-serveur).
 
 ## Language server
 
@@ -539,7 +535,7 @@ Cesia : voir [Éditeurs](editors.md).
 
 Le lexer découpe le texte d'un programme en tokens, ses mots ; le parser change les tokens en un syntax tree, en suivant
 la grammaire. Le parser de Cesia est écrit à la main, par recursive descent, une fonction par règle : voir
-[Comment Cesia fonctionne](internals.md#lire--le-lexer-et-le-parser).
+[Sous le capot](internals.md#le-chemin-dun-programme).
 
 ## Lexical scope
 
@@ -553,7 +549,7 @@ Dans un système qui reçoit des requêtes à un rythme régulier, le nombre de 
 le rythme, $\lambda$, multiplié par le temps que chacune y passe, $W$ : $L = \lambda W$ (Little, 1961). Un serveur qui
 tient 1 000 connexions, chacune avec une requête en attente, et répond à 36 000 requêtes par seconde, répond à chacune en
 $1\,000 / 36\,000$ s, 28 ms, en moyenne, quelle que soit la façon dont il les ordonne. Voir
-[Comment Cesia fonctionne](internals.md#ce-quil-sert).
+[Sous le capot](internals.md#le-serveur).
 
 ## Live screen
 
@@ -571,8 +567,7 @@ même code. Celui de Cesia est `cesia.lock`, que `cesia new` et `cesia pkg` écr
 ## Median
 
 La valeur du milieu de nombres mis en ordre, la médiane : la moitié sont en dessous et la moitié au-dessus. Elle bouge
-moins que la moyenne quand quelques runs sont lents parce que la machine était occupée : [Vitesse](speed.md#à-côté-des-géants)
-donne donc des médianes.
+moins que la moyenne quand quelques runs sont lents parce que la machine était occupée.
 
 ## Message passing
 
@@ -591,7 +586,7 @@ Une méthode est une fonction attachée à un type, et son receiver est la valeu
 Un method JIT compile des fonctions entières, ou des boucles entières ; un tracing JIT, comme celui de LuaJIT, enregistre
 le chemin que prend une boucle hot et ne compile que ce chemin, avec des sorties pour les autres. Le JIT de Cesia est un
 method JIT avec des loop regions, ce qui garde sa vitesse stable sur du code plein de branches : voir
-[Comment Cesia fonctionne](internals.md#le-jit).
+[Sous le capot](internals.md#le-jit).
 
 ## Middleware
 
@@ -603,7 +598,7 @@ Du code entre un serveur et ses handlers, qui voit chaque requête et chaque ré
 La partie jeune de la mémoire, dans un garbage collector qui range les valeurs par âge : une nouvelle valeur y est créée
 en avançant un pointeur, et le collector la vide souvent, en recopiant ailleurs les quelques valeurs encore utilisées. La
 plupart des valeurs meurent jeunes : les libérer ne coûte donc presque rien. Celui d'OCaml fait 256k mots machine par
-défaut ; Cesia tourne avec 2M mots (16 MB) : voir [Packages natifs](native.md#ce-que-coûte-un-appel).
+défaut ; Cesia tourne avec 2M mots (16 MB).
 
 ## Native package
 
@@ -622,7 +617,7 @@ interfaces [structurelles](#structural-typing) : voir [Structs](structs.md#struc
 Une lecture ou une écriture qui rend la main tout de suite quand elle ne peut pas avancer, au lieu de faire attendre le
 thread, pour qu'un seul thread puisse servir beaucoup de connexions. Chaque socket de Cesia est non-blocking : une fiber
 qui devrait attendre se met en attente, et le scheduler la réveille quand le système dit que la socket est prête. Voir
-[Comment Cesia fonctionne](internals.md#attendre-le-système).
+[Sous le capot](internals.md#comment-une-fiber-sarrête-et-repart).
 
 ## Nonce
 
@@ -640,7 +635,7 @@ Une valeur qui veut dire « pas de valeur » : `null`, `nil` ou `None` dans d'au
 
 Faire passer une boucle qui tourne déjà de l'interpréteur au code machine, au milieu de ses tours, en emportant ses
 variables. Le JIT de Cesia le fait à un checkpoint dans une boucle hot : voir
-[Comment Cesia fonctionne](internals.md#paris-guards-et-bails).
+[Sous le capot](internals.md#paris-guards-et-bails).
 
 ## Optimistic update
 
@@ -655,13 +650,6 @@ sur chaque show : voir [HTTP](http.md#les-actions).
 
 Des types qu'un programme peut écrire ou laisser de côté. En Cesia, les types sont un plus : le code sans eux tourne aussi
 vite, et un type écrit est vérifié chaque fois qu'une valeur arrive : voir [Types](types.md).
-
-## Order statistic
-
-La k-ième plus petite d'un ensemble de mesures, une fois qu'elles sont mises en ordre : la première est le minimum, celle
-du milieu la médiane. Deux d'entre elles bornent un confidence interval de la médiane sans rien supposer de la
-répartition des mesures : sur 11 runs, la 2e et la 10e encadrent la vraie médiane avec une probabilité de 98,8 %. Voir
-[Résoudre un vrai problème](duplicates.md#comment-on-a-mesuré).
 
 ## Overlong form
 
@@ -679,16 +667,7 @@ fonctions publiques : voir [Packages](packages.md).
 
 Les copies des fichiers que le système garde dans la mémoire libre après les avoir lus, pour que la lecture suivante des
 mêmes octets ne coûte aucun accès au disque. Un cache *warm* (chaud) les tient, un cache *cold* (froid) non : un programme
-qui lit un dossier deux fois est plus rapide la seconde fois. [Résoudre un vrai problème](duplicates.md#les-threats-to-validity)
-mesure les deux.
-
-## Page fault
-
-L'interruption que subit un programme la première fois qu'il touche une page de mémoire, 4 KB, que le kernel n'a pas
-encore mise en place pour lui : le kernel installe la page, la remplit de zéros, ou la copie quand le programme écrit une
-page qu'il partage, comme les données d'un binaire que le loader corrige. Environ 2 µs chacune sur la machine de
-[Vitesse](speed.md#à-côté-des-géants) ; un démarrage de Cesia en coûte environ 590, voir
-[Comment Cesia fonctionne](internals.md#le-démarrage).
+qui lit un dossier deux fois est plus rapide la seconde fois.
 
 ## Parameterized query
 
@@ -701,7 +680,7 @@ changer la query : une SQL injection. Dans [std/sql], chaque `?` prend une valeu
 Ne copier qu'une partie d'une fonction aux endroits qui l'appellent, le plus souvent le test qui rend la main tôt, le
 reste restant un appel (Zhao et Amaral, 2005). Le JIT de Cesia le fait quand une fonction appelée commence par un test de
 ses paramètres qui donne l'un d'eux ou une constante, comme le `if n < 2 then n` de `fib` : les feuilles d'une récursion
-ne coûtent alors aucun appel. Voir [Comment Cesia fonctionne](internals.md#ce-quil-produit).
+ne coûtent alors aucun appel. Voir [Sous le capot](internals.md#ce-quil-produit).
 
 ## Partition refinement
 
@@ -728,7 +707,7 @@ Une structure qui garde son ancienne version quand elle change, et partage la pl
 nouvelle, par [structural sharing](#structural-sharing). Un grand dictionnaire de Cesia qui est partagé est un hash trie,
 comme en Clojure : [dict.Put] en donne un nouveau qui partage le reste avec l'ancien ; tant qu'un seul nom le tient, c'est
 une hash table changée sur place, que personne d'autre ne peut voir. Voir [Maps](maps.md) et
-[Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+[Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Pike machine
 
@@ -747,20 +726,20 @@ Elixir et OCaml. Celui de Cesia est [then] : voir [Fonctions](functions.md#then)
 Un programme qui peut être chargé à n'importe quelle adresse de la mémoire, choisie au hasard par le système à chaque
 démarrage, ce qui rend un bug en C plus difficile à exploiter. Le binaire de Cesia en est un : le système corrige donc
 les adresses de ses données à chaque démarrage, une partie de son temps de démarrage. Voir
-[Comment Cesia fonctionne](internals.md#le-démarrage).
+[Sous le capot](internals.md#le-démarrage).
 
 ## Pre-fork server
 
 Un serveur dont le premier processus ouvre la socket d'écoute, puis démarre plusieurs processus, les workers, qui y
 prennent tous leurs connexions, comme le fait nginx. `cesia run --workers` sert de cette façon, sous un supervisor : voir
-[HTTP](http.md#tous-les-cœurs) et [Comment Cesia fonctionne](internals.md#sur-chaque-cœur).
+[HTTP](http.md#tous-les-cœurs) et [Sous le capot](internals.md#sur-chaque-cœur).
 
 ## Preemptive scheduling
 
 Le scheduler passe d'une tâche à une autre de lui-même, sans attendre que la tâche lui cède la place. Les fibers de Cesia
 cèdent la place quand elles attendent, et une fiber qui calcule la cède tous les millions de pas, comme Erlang compte ses
 réductions ; aucun timer n'interrompt une fiber, et une fonction de `std/` écrite en OCaml va jusqu'à sa fin. Voir
-[Fibers](fibers.md#un-long-calcul) et [Comment Cesia fonctionne](internals.md#comment-une-fiber-sarrête-et-repart).
+[Fibers](fibers.md#un-long-calcul) et [Sous le capot](internals.md#comment-une-fiber-sarrête-et-repart).
 
 ## Principle of least privilege
 
@@ -796,7 +775,7 @@ Ce qu'un compilateur prouve des valeurs que peut prendre un entier, pour retirer
 inutiles. Dans le JIT de Cesia, `math.Mod(i, 4)` est entre 0 et 3, donc `math.Mod(i, 4) + 1` n'a besoin d'aucune
 vérification d'overflow (le dépassement de la taille d'un entier) ; et dans le `else` de `if n < 2`, `n` vaut au moins 2,
 donc `n - 1` n'en a pas besoin non plus : ce sont les bornes que prouve le test d'une branche, comme dans ABCD (Bodík,
-Gupta et Sarkar, 2000). Voir [Comment Cesia fonctionne](internals.md#ce-quil-produit).
+Gupta et Sarkar, 2000). Voir [Sous le capot](internals.md#ce-quil-produit).
 
 ## Radix sort
 
@@ -804,7 +783,7 @@ Un tri de nombres par leurs chiffres, un chiffre à la fois en commençant par l
 nombres dans des buckets selon ce chiffre et gardant, dans chaque bucket, l'ordre de la passe précédente : aucune
 comparaison, un temps proportionnel au nombre de nombres multiplié par le nombre de chiffres. Une map de Cesia qui passe
 d'une hash table à un trie trie ainsi ses hashes, 10 bits à la fois : voir
-[Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+[Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Recursion
 
@@ -816,7 +795,7 @@ fait, jusqu'à la limite `depth`, sauf un appel en [tail position](#tail-call) :
 
 Une façon d'écrire un parser à la main : une fonction par règle de la grammaire, chacune appelant les autres, de sorte que
 l'imbrication des appels suit l'imbrication du code. Le parser de Cesia en est un : voir
-[Comment Cesia fonctionne](internals.md#lire--le-lexer-et-le-parser).
+[Sous le capot](internals.md#le-chemin-dun-programme).
 
 ## Regular expression
 
@@ -870,13 +849,13 @@ pour Java (Stadler, Würthinger et Mössenböck, 2014) ; l'*allocation sinking* 
 qui en a besoin en entier, comme LuaJIT le fait aux sorties de ses traces (Pall, 2012). Dans le JIT de Cesia, `p = ps[i]`
 lu seulement pour `p.X` et ses semblables, ce sont quatre doubles (des floats de 64 bits) dans des registres, et la map
 n'est fabriquée que quand l'exécution rend la main à l'interpréteur : voir
-[Comment Cesia fonctionne](internals.md#ce-quil-produit).
+[Sous le capot](internals.md#ce-quil-produit).
 
 ## Scheduler
 
 La partie d'un runtime qui décide quelle tâche tourne ensuite. Celui de Cesia garde une queue, premier entré, premier
 sorti, des fibers prêtes à tourner, et attend le système quand aucune ne l'est : voir
-[Comment Cesia fonctionne](internals.md#comment-une-fiber-sarrête-et-repart).
+[Sous le capot](internals.md#comment-une-fiber-sarrête-et-repart).
 
 ## Seed
 
@@ -937,7 +916,7 @@ exécution, pour qu'une longue sortie n'ait pas à être écrite à la main. [te
 
 Fabriquer une version à part d'une fonction pour chaque combinaison des types de ses arguments, pour que chaque version
 connaisse ses types : on l'appelle customization dans le langage Self, où elle est née. Une fonction de Cesia a jusqu'à
-8 versions, puis une version générique : voir [Comment Cesia fonctionne](internals.md#les-types--inférence-et-versions).
+8 versions, puis une version générique : voir [Sous le capot](internals.md#le-chemin-dun-programme).
 
 ## SSA form
 
@@ -946,7 +925,7 @@ compilateur voit tout de suite d'où vient chaque valeur. Là où deux chemins s
 un *phi* choisit la version du chemin par lequel on est arrivé ; quitter le SSA pour la machine met une copie sur chaque
 chemin qui y mène. MIR, qui fabrique le code machine de Cesia, travaille ainsi, et on n'entre dans une boucle de Cesia
 que par un point placé juste avant elle, pour que son seul point de rencontre ne tienne que ce que la boucle change : voir
-[Comment Cesia fonctionne](internals.md#ce-quil-produit).
+[Sous le capot](internals.md#ce-quil-produit).
 
 ## Standard input and output
 
@@ -969,7 +948,7 @@ d'une même sorte, et qui passe une fois, pour de bon, à un rangement général
 Diekmann et Tratt, 2013, venu de PyPy). Les listes de Cesia gardent ainsi des entiers, des floats ou des valeurs, la hash
 table d'une grande map garde nues ses valeurs entières, et une petite map ou une struct garde ses valeurs en doubles
 tant que toutes sont des floats : le programme voit les mêmes valeurs dans tous les cas. Voir
-[Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+[Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## String interpolation
 
@@ -985,7 +964,7 @@ valeurs par défaut et des types, et un champ mal écrit est une erreur : voir [
 
 Deux versions d'une structure persistante qui partagent les parties qu'elles ont en commun, de sorte qu'un changement ne
 copie que ce qu'il touche. Une écriture dans une map de Cesia copie le chemin de nœuds jusqu'à sa clé, au plus 6 petits
-arrays, et partage le reste : voir [Comment Cesia fonctionne](internals.md#maps--une-hash-table-puis-un-hash-trie).
+arrays, et partage le reste : voir [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Structural typing
 
@@ -1002,7 +981,7 @@ Un type dont les valeurs sont l'un de quelques cas, chacun avec ses propres donn
 
 Un processus qui en démarre d'autres et redémarre celui qui s'arrête, comme le font les supervisors d'Erlang. Sous
 `cesia run --workers`, le premier processus est le supervisor des workers, et attend un peu plus longtemps chaque fois que
-l'un d'eux s'arrête trop tôt : voir [Comment Cesia fonctionne](internals.md#sur-chaque-cœur).
+l'un d'eux s'arrête trop tôt : voir [Sous le capot](internals.md#sur-chaque-cœur).
 
 ## Surrogate
 
@@ -1026,7 +1005,7 @@ vérifiée : `a..b` est [list.Range]`(a, b)`, et `d.Name` est `d["Name"]` : voir
 
 Le programme sous forme d'arbre, un nœud par expression ou par statement, avec la ligne et la colonne de chacun : ce que
 le parser fabrique à partir du texte, et ce que Cesia compile. Voir
-[Comment Cesia fonctionne](internals.md#lire--le-lexer-et-le-parser).
+[Sous le capot](internals.md#le-chemin-dun-programme).
 
 ## Tail call
 
@@ -1034,18 +1013,12 @@ Un appel dont le résultat est le résultat de la fonction qui le fait, sans rie
 de Cesia qui s'appelle elle-même en tail position tourne comme une boucle, dans une seule frame : elle n'a donc pas de
 limite de profondeur. Voir [Fonctions](functions.md#une-fonction-qui-sappelle-elle-même).
 
-## Threat to validity
-
-Une cause qui pourrait rendre fausse la conclusion d'une expérience alors que rien en elle n'a l'air faux : un cache
-warm, un dossier d'une forme inhabituelle, un autre programme sur la machine. Chacune est nommée, puis écartée ou mesurée :
-voir [Résoudre un vrai problème](duplicates.md#les-threats-to-validity).
-
 ## Thundering herd
 
 Beaucoup de processus réveillés à la fois pour un événement qu'un seul d'entre eux peut prendre, et qui se le disputent
 ensuite pour rien. Sur Linux, les workers de `--workers` surveillent le listener (la socket qui accepte les connexions)
 avec `EPOLLEXCLUSIVE` : une nouvelle connexion n'en réveille donc qu'un. Voir
-[Comment Cesia fonctionne](internals.md#sur-chaque-cœur).
+[Sous le capot](internals.md#sur-chaque-cœur).
 
 ## Timing attack
 
@@ -1075,7 +1048,7 @@ voir [Types](types.md#un-int-devient-un-float).
 ## Type feedback
 
 Les types qu'un programme a vraiment rencontrés pendant qu'il tournait, qu'un JIT lit pour parier dessus. Le JIT de Cesia
-les lit dans la frame d'une boucle quand il la compile : voir [Comment Cesia fonctionne](internals.md#paris-guards-et-bails).
+les lit dans la frame d'une boucle quand il la compile : voir [Sous le capot](internals.md#paris-guards-et-bails).
 
 ## Union bound
 

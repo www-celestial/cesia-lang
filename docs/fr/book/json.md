@@ -180,10 +180,7 @@ et les champs vides comme `missing`.
 io.Print(csv.Text([["name", "note"], ["Ana", "says \"hi\""], ["Bo", "a,b"]]))
 ```
 
-Une liste de listes s'écrit en un seul passage, en natif (du code OCaml compilé). Mesuré le 2026-11-13, 100 000 lignes
-de 7 cellules, la médiane de 5 lancements du meilleur de 5 (`bench/csv.ce`, `bench/csv.py`) : Cesia 0,81 µs par ligne,
-3,89 µs avant ; `csv.writer` de Python 3.14 1,12 µs. Pour les dates, Python gagne : [date.FormatDate] prend 0,61 µs,
-`date.isoformat` 0,34 µs.
+Une liste de listes s'écrit en un seul passage, en natif (du code OCaml compilé).
 
 ## Un petit convertisseur
 
@@ -311,11 +308,6 @@ que la même valeur donne toujours les mêmes octets, ceux qu'écrit un authenti
 float s'écrit en 64 bits. Un texte qui n'est pas de l'UTF-8 doit être donné en [cbor.Bytes], et une fonction n'a pas de
 forme : [cbor.Encode] s'arrête là, puisque ce sont des bugs du programme, pas de ce qu'il reçoit.
 
-[cbor.Decode] lit un attestation object du format `packed`, 311 octets, en 8,1 µs [7,9, 8,9], et une COSE key de P-256,
-77 octets, en 6,3 µs [6,0, 6,5] : la médiane de 21 lancements de `bench/signatures.ce` sur la machine de
-[Vitesse](speed.md#à-côté-des-géants), le 2026-11-26, avec le plus bas et le plus haut. La vérification d'une passkey
-coûte quelques µs de CBOR à côté des 145 µs de sa [signature ES256](crypto.md#les-signatures-du-web--rs256-ps256-et-es256).
-
 ## Markdown
 
 [std/markdown] transforme du Markdown, le format de texte des README, en HTML : la partie de CommonMark que GitHub montre
@@ -332,35 +324,6 @@ markdown.Html(markdown.Parse("# Prices\n\nBread is *cheap*."), markdown.Plain) -
 markdown.Html(markdown.Parse("<script>alert(1)</script>"), markdown.Plain) -->
 markdown.Parse("# Prices")[1].Kind -->
 ```
-
-## Vitesse
-
-[json.Parse] lit la scène d'une surface de 100 sur 100 quads, 192 KB de JSON faits surtout de nombres, telle qu'une
-session de [cells](cells.md) l'envoie à un éditeur : la moyenne de 20 lectures après une première, à l'intérieur de
-chaque programme, la médiane de 101 lancements alternés et l'intervalle à 95 % de cette médiane, sur la machine de
-[Vitesse](speed.md#à-côté-des-géants), le 2026-11-19 :
-
-| | 192 KB |
-|---|---:|
-| **Cesia**, [json.Parse] | **3,36 ms** (3,34 à 3,36) |
-| Python 3.14.10, `json.loads` | 3,34 ms (3,34 à 3,35) |
-| Node 26.13, `JSON.parse` | 1,06 ms (1,05 à 1,06) |
-
-```cesia allow=read,write
-use std/plot
-parsers = plot.Bars(["Cesia", "Python", "Node"], [3.36, 3.34, 1.06])
-parsing = plot.Of([parsers], title = "Parsing 192 KB of JSON: milliseconds, median of 101 runs", y = "milliseconds",
-  size = [640, 300])
-plot.Save(parsing, "json-parse.svg") -->
-```
-
-Le parser (le code qui lit le texte et en fait des valeurs) de Cesia est en OCaml, dans son binaire : il cherche la fin
-d'un texte huit octets à la fois, et lit un décimal de 15 chiffres ou moins, avec une puissance de dix de $10^{-22}$ à
-$10^{22}$, par un seul produit ou un seul quotient de deux doubles qui les tiennent exactement, qu'IEEE 754 arrondit
-correctement : le *fast path* (le chemin rapide) de Clinger (1990). Les lignes d'un document qui ont les mêmes clés les
-partagent. Le `json.loads` de Python fait tourner le scanner de son module `_json`, écrit en C : les deux prennent le
-même temps, à un demi pour cent près. **Là où Node gagne, et pourquoi :** le `JSON.parse` de V8 est du C++ dans le
-moteur lui-même, qui fait les objets et les nombres de JavaScript au fil de sa lecture, 3,2 fois plus vite que les deux.
 
 ## Pour aller plus loin
 

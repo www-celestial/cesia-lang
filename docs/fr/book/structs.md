@@ -158,7 +158,7 @@ Les deux se lisent de la même façon. Une struct garde sa *forme* (shape), la l
 toutes les structs de sa sorte, et un array de ses valeurs ; un dictionnaire de 32 clés au plus écrit dans le code garde
 un array de clés partagé par tous les dictionnaires créés à cet endroit. Une lecture de champ garde, à sa ligne, la
 dernière forme qu'elle a rencontrée et la place du champ dans celle-ci : dans une boucle, elle coûte donc une
-comparaison et un chargement depuis la mémoire. Voyez [Comment Cesia fonctionne](internals.md#des-caches-à-chaque-site). Une
+comparaison et un chargement depuis la mémoire. Voyez [Sous le capot](internals.md#ce-quil-produit). Une
 struct est aussi vérifiée : ses champs sont connus, donc une faute de frappe est une erreur, et un type écrit sur un
 champ est vérifié à chaque écriture.
 

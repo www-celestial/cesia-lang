@@ -638,38 +638,6 @@ OCaml qui a flambda sur arm64, dont Un_anf remet un `let` utilisé une fois à s
 compilés avec `-ffp-contract=off`, pour la même raison : GCC fusionne par défaut sur arm64, et Clang dans une
 expression. Sur x86-64, l'un et l'autre donnent les mêmes instructions qu'avant, ou moins, dans un autre ordre au plus.
 
-### Ce qu'elles coûtent
-
-Sur un million de floats, en nanosecondes par élément, médianes de 5 passes alternées avec numpy 2.5 et R 4.6 (Intel
-Core i7-4720HQ, 4 cœurs, load average, la charge moyenne du système, de 2.1 à 2.6) : l'appel de Cesia sur l'array, sur
-tous les cœurs et sur un seul, et une boucle de code machine qui appelle la fonction sur chaque élément.
-
-| Fonction | Cesia, 4 cœurs | Cesia, 1 cœur | boucle | numpy | R |
-|---|---|---|---|---|---|
-| [math.Log10] | 5.7 | 11.3 | 12.4 | 9.7 | 17.0 |
-| [math.Log1p] | 6.0 | 11.8 | 12.5 | 9.8 | 16.0 |
-| [math.Expm1] | 6.5 | 13.8 | 15.3 | 12.1 | 17.0 |
-| [math.Cbrt] | 6.1 | 21.3 | 55.6 | 20.4 | 35.0 |
-| [math.Tanh] | 6.3 | 18.4 | 19.0 | 16.3 | 20.0 |
-| [math.Asinh] | 6.9 | 24.6 | 26.2 | 23.6 | 26.0 |
-| [math.SinDegrees] | 7.0 | 23.7 | 29.1 | 14.1 | 23.0 |
-| [math.Radians] | 1.9 | 1.7 | 3.9 | 1.8 | 6.0 |
-| [math.Hypot] | 3.2 | 9.2 | 12.6 | 8.8 | 29.0 |
-| [math.Clamp] | 2.1 | 1.9 | 76.6 | 1.5 | 7.0 |
-| [math.IsNan] | 3.1 | 6.0 | 3.5 | 0.6 | 2.0 |
-| [num.ReplaceNan] | 3.4 | 3.5 | 44.3 | 5.6 | 4.0 |
-| [math.LogSumExp] | 8.9 | 8.8 | | 24.5 | 12.0 |
-
-Sur un cœur, Cesia prend 1.04 à 1.21 fois le temps de numpy pour les fonctions de la bibliothèque C, que les deux
-appellent, et autant pour [math.Cbrt], la sienne et correctly rounded ; sur quatre, il passe devant. [math.LogSumExp]
-va trois fois plus vite que celle de scipy, qui fait l'array des différences, puis celui de leurs exponentielles, avant
-de les sommer. numpy en gagne trois : son `isnan` écrit un octet par élément, là où l'array de booléens de Cesia tient
-un mot de 8 octets ; son `clip` prend les instructions SIMD (une instruction qui traite plusieurs nombres à la fois) du
-processeur ; et `np.sin(np.radians(x))` saute la réduction exacte de [math.SinDegrees], dont `fmod` et `round`
-prennent 10 de ses 24 ns, au prix de `0.0` pour le sinus de 180 degrés. Une boucle qui appelle [math.Cbrt],
-[math.Clamp], [num.ReplaceNan], [math.Step], [math.Epsilon] ou [math.LogSumExp] reste dans l'interpréteur, car le code
-machine n'appelle aucune fonction écrite en OCaml ; donnez-lui l'array en un seul appel.
-
 ## Arrays et statistiques : std/num
 
 [std/num] fait du calcul numérique dans l'esprit de numpy : un array est une liste ou une matrice de floats (de nombres à

@@ -12,11 +12,11 @@ vient :
 3. faire une supposition qu'une expérience peut réfuter, et faire l'expérience ;
 4. trouver ce qui est déjà connu ;
 5. écrire la plus petite solution ;
-6. prouver que c'est résolu : par des tests, par une borne, par des temps à côté de Python ;
+6. prouver que c'est résolu : par des tests et par une borne ;
 7. dire ce qui reste.
 
 Chaque bloc de Cesia de cette page a tourné quand le livre a été construit. Les temps viennent de runs (des exécutions
-mesurées) sur une seule machine, avec la méthode écrite à côté. Les articles et les documents sont dans
+mesurées) sur une seule machine. Les articles et les documents sont dans
 [Références](references.md#résoudre-un-problème).
 
 ## 1. Le problème, énoncé avec précision
@@ -121,62 +121,11 @@ qu'un dossier sans copies est lu $n(n - 1)$ fois en tout, chaque fichier $n - 1$
 fois plus de fichiers, quatre fois plus de lectures. Dans la [notation grand O](glossary.md#big-o-notation), il est en
 $O(n^2)$.
 
-### Comment on a mesuré
-
-Combien de temps cela fait-il, en secondes ? Une supposition n'est pas une mesure, donc le premier temps mesuré est la
-[baseline](glossary.md#baseline) (la mesure de départ), celle à laquelle chaque changement est comparé. Chaque temps de ce
-chapitre est mesuré de la même façon, comme l'enseigne *The Art of Computer Systems Performance Analysis* (1991) de Raj
-Jain :
-
-- La même tâche pour chaque programme : le même dossier, la même réponse, vérifiée à chaque run contre le premier run du
-  premier programme.
-- Chaque temps est celui du processus entier, de son début à sa fin : ce qu'attend un utilisateur.
-- 11 runs de chaque programme, les programmes à tour de rôle, et leur ordre décalé à chaque tour, pour qu'une minute plus
-  lente de la machine tombe sur tous. Andy Georges, Dries Buytaert et Lieven Eeckhout ont montré en 2007 qu'un seul run,
-  ou le meilleur de quelques-uns, peut faire paraître plus rapide le mauvais programme ; Tomas Kalibera et Richard
-  Jones, en 2013, que les runs doivent être répétés au niveau où se trouve le bruit, ici le processus.
-- La *médiane* des 11 runs, celui du milieu, et son [confidence interval](glossary.md#confidence-interval) à 95 %, tiré
-  des [order statistics](glossary.md#order-statistic) : les temps mis en ordre, le 2e et le 10e. Cet intervalle contient
-  la vraie médiane avec une probabilité d'au moins 95 %, quelle que soit la forme des temps, d'après le théorème 2.1 de
-  *Performance Evaluation of Computer and Communication Systems* (2010) de Jean-Yves Le Boudec. Il ne suppose pas que
-  les temps suivent une courbe en cloche, ce que des temps font rarement.
-- Le pic de mémoire est la plus grande taille résidente (la mémoire vive que le processus occupe vraiment) que le
-  système compte pour le processus. Il part des 13 MB du programme qui mesure, que le système compte pour le processus
-  qu'il démarre, si bien qu'un programme qui affiche un nombre montre 13,2 MB en Cesia comme en Python : sous 16 MB, un
-  pic ne veut guère dire plus que cela.
-
-La probabilité vient d'un compte : la vraie médiane est hors de l'intervalle quand au moins 10 des 11 runs tombent d'un
-même côté d'elle, et chaque run tombe d'un côté ou de l'autre avec une chance sur deux :
-
-```cesia
-defn choose(n, k)
-  (** How many ways there are to pick k things among n. *)
-  out = 1
-  for i in 1..k
-    out = out * (n - k + i) / i
-  end
-  out
-end
-
-defn coverage(n, j)
-  (** The probability that the true median lies between the j-th and the (n + 1 - j)-th of n times in order. *)
-  1 - 2 * list.Sum([choose(n, i) for i in 0..j - 1]) / 2 ^ n
-end
-
-coverage(11, 2) -->
-coverage(11, 3) -->
-```
-
-Le 2e et le 10e des 11 l'encadrent avec une probabilité de 98,8 % ; le 3e et le 9e seulement de 93,5 %, trop peu pour
-95 %.
-
-La machine est celle de [Vitesse](speed.md#à-côté-des-géants) : un Intel Core i7-4720HQ de 2015, 8 cœurs logiques,
-11 GB de mémoire, Linux, un SSD en SATA avec btrfs ; Cesia dans son build de ce dépôt, Python 3.14.9. Les dossiers
-viennent de `bench/dupes-folder.py`, avec le seed 1 (le nombre dont part le générateur de nombres au hasard) : des
-fichiers d'octets au hasard, de 4 KiB à 1 MiB, répartis également sur une échelle logarithmique, comme le sont les photos
-et les téléchargements, dans dix dossiers ; un fichier sur dix est une copie d'un fichier précédent.
-
 ### La baseline
+
+Les dossiers viennent de `bench/dupes-folder.py`, avec le seed 1 (le nombre dont part le générateur de nombres au
+hasard) : des fichiers d'octets au hasard, de 4 KiB à 1 MiB, répartis également sur une échelle logarithmique, comme le
+sont les photos et les téléchargements, dans dix dossiers ; un fichier sur dix est une copie d'un fichier précédent.
 
 Médianes de 11 runs, et leur intervalle à 95 %, en millisecondes ; les dossiers de photos, tels que le cache les tient
 après une première lecture (un [page cache](glossary.md#page-cache) *warm* : la copie des fichiers que le système garde
@@ -467,144 +416,6 @@ somme sur les runs, l'union bound encore : $1{,}4 \times 10^{-46}$. La borne rep
 digests de fichiers que personne n'a fabriqués contre BLAKE2b se comportent comme des tirages au hasard. Face à des
 fichiers fabriqués exprès, la garantie est la sécurité contre les collisions de $2^{128}$.
 
-### La vitesse, avant et après, à côté de Python
-
-`bench/dupes.py` fait la même chose en Python, comme l'écrit un programmeur Python : `os.walk`, puis un groupement par
-taille, puis `hashlib.file_digest` avec BLAKE2b de 32 octets, qui lit chaque fichier par morceaux. On vérifie que sa
-sortie est la même que celle de Cesia, ligne pour ligne. Le côté Cesia est `bench/dupes.ce`, qui contient les fonctions
-de ce chapitre :
-
-```text
-(** The ways of the chapter "Solving a real problem" of the book, timed on a folder:
-      cesia run --allow read bench/dupes.ce naive|memory|duplicates FOLDER
-    Each prints the groups of copies, one on a line, its paths cut by tabs, as bench/dupes.py does. memory is naive with
-    each file read once, then kept in memory. *)
-use std/sys
-use std/io
-use std/text
-use std/list
-use std/value
-use std/result
-use std/cesia
-
-defn main()
-  way = sys.Args[1]
-  folder = sys.Args[2]
-  groups = if way == "naive"
-    naive(folder)?
-  else if way == "memory"
-    naive(folder, read = readOnce(folder)?)?
-  else
-    Duplicates(folder)?
-  end
-  for g in groups
-    io.Print(text.Join("\t", g))
-  end
-  result.Ok(missing)
-end
-
-(* plainFiles, sorted, naive, readOnce and Duplicates, as above *)
-
-result.Unwrap(main())
-```
-
-Médianes de 11 runs et leur intervalle à 95 %, en millisecondes, avec un cache warm ; en gras, le plus rapide de
-`Duplicates` et de Python, quand leurs intervalles ne se touchent pas et qu'ils diffèrent de plus de 2 % :
-
-| Dossier de photos | `naive`, avant | `Duplicates`, après | Python |
-|---:|---:|---:|---:|
-| 100 fichiers | 1 107 (1 094 à 1 126) | **17,2** (17,0 à 17,4) | 27,4 (26,8 à 27,9) |
-| 200 fichiers | 3 204 (3 172 à 3 391) | **25,6** (25,0 à 26,0) | 32,6 (31,8 à 33,1) |
-| 400 fichiers | 16 087 (15 989 à 16 231) | 40,3 (39,8 à 40,6) | 41,0 (40,7 à 41,5) |
-| 1 000 fichiers, 192 MB | | 94,3 (93,6 à 97,1) | **70,4** (69,8 à 70,9) |
-
-```cesia allow=read,write
-folders = [100, 200, 400, 1000]
-after = plot.Of([plot.Line(counts, naiveMs, label = "naive"),
-  plot.Line(folders, [17.2, 25.6, 40.3, 94.3], label = "Duplicates", color = "#3a5ad9"),
-  plot.Line(folders, [27.4, 32.6, 41.0, 70.4], label = "Python", dash = "dashed")],
-  title = "Finding the copies: ms, median of 11 runs", x = "files (log scale)", y = "milliseconds (log scale)",
-  xscale = "log", yscale = "log", size = [640, 380])
-plot.Save(after, "duplicates-after.svg") -->
-```
-
-De 16,1 s à 40 ms à 400 fichiers : 400 fois plus rapide, et l'écart grandit avec le dossier, puisqu'un coût est en
-$O(n^2)$ et l'autre environ en $O(n)$. `Duplicates` y lit 59 des 400 fichiers, 13,2 MB sur 80,7 : les copies, puisque
-deux photos différentes de ces dossiers n'avaient jamais la même taille. Son pic de mémoire, tel que le système le
-compte, reste sous 16 MB, comme celui de Python : le plus gros fichier qu'il tient fait 1 MiB.
-
-Le pire cas pour la taille, et un cache cold. Sur 1 000 fichiers d'exactement 64 KiB, la taille ne dit rien et chaque
-fichier est hashé. *Cold* veut dire qu'avant chaque run, chaque fichier du dossier est retiré du page cache (avec
-`posix_fadvise`, et `fincore` montre qu'il ne reste aucune de leurs pages), pour que ses octets viennent du disque :
-
-| Dossier | Cache | `Duplicates` | Python |
-|---|---|---:|---:|
-| 1 000 photos | cold | 341 (326 à 371) | 319 (295 à 335) |
-| 1 000 fichiers de 64 KiB | warm | 161,5 (161,0 à 166,3) | **129,2** (128,3 à 131,0) |
-| 1 000 fichiers de 64 KiB | cold | 1 126 (1 045 à 1 293) | 1 118 (1 066 à 1 210) |
-
-Où chacun gagne, et pourquoi, mesuré plutôt que deviné :
-
-- Sur un petit dossier, Cesia gagne, 17 ms contre 27 à 100 fichiers : il démarre en 3,2 ms là où Python en prend 14,4,
-  les médianes de 21 runs d'un programme qui affiche un nombre.
-- Au-delà de 400 fichiers, Python gagne, d'un tiers sur 1 000 photos et d'un quart sur 1 000 fichiers d'une même taille.
-  La cause est le hash : BLAKE2b-256 de 64 MiB tenus en mémoire prend 75,6 ms en Python et 107,2 ms en Cesia, les
-  médianes de 11 essais, soit 888 MB/s contre 626. Python 3.14 prend son BLAKE2b dans HACL*, une bibliothèque
-  cryptographique dont le code est prouvé correct par une machine, dans une version pour AVX2, les instructions
-  vectorielles de 256 bits des processeurs Intel, que celui-ci possède : son module en contient 1 681. Celui de Cesia est
-  le C portable du runtime d'OCaml (ce qui accompagne un programme OCaml pendant qu'il tourne), dont la fonction de
-  compression, désassemblée, fait son arithmétique sans aucune. Sur 1 000 fichiers d'une même taille, cet écart fait
-  31,6 ms des 32,3 qui les séparent. Le parcours et les tailles coûtent la même chose dans les deux, 3,5 ms pour 1 000
-  fichiers une fois le démarrage retiré : 6,7 ms pour Cesia et 17,9 pour Python, démarrage compris, les médianes de 21
-  runs. Donc, sur 1 000 fichiers d'une même taille, Cesia gagne 11 ms au démarrage, en perd 32 dans le hash, et 12 de
-  plus dans la lecture et le groupement, que ce chapitre n'a pas décomposés davantage : Python lit chaque fichier par
-  morceaux dans un seul buffer (une zone de mémoire de travail), là où Cesia fabrique un texte de chaque fichier entier.
-- Avec un cache cold, le disque décide : les deux intervalles se chevauchent, donc aucune différence entre eux n'est
-  démontrée.
-
-En bref, à côté de Python : Cesia est plus rapide sur les petits dossiers, ils sont à égalité à 400 fichiers, et le hash
-de Python le rend plus rapide sur les plus grands, jusqu'à ce que le disque les rende égaux. Une version vectorielle de
-BLAKE2b dans Cesia comblerait l'écart : elle est dans [ce qui reste](#7-ce-qui-reste).
-
-fdupes et jdupes ne sont pas installés sur cette machine : ils ne sont donc comparés ici que par leur documentation,
-plus haut, et non par un temps.
-
-### Les threats to validity
-
-Une mesure peut être fausse sans aucune erreur en vue : Todd Mytkowicz, Amer Diwan, Matthias Hauswirth et Peter F.
-Sweeney ont montré en 2009 que la taille des variables d'environnement, ou l'ordre de l'édition de liens d'un programme
-(l'étape qui assemble ses morceaux compilés), peut changer son temps assez pour renverser une conclusion. Une *threat to
-validity* (une menace sur la validité) est une telle cause, qui pourrait rendre la preuve fausse. Chacune ici, et ce qui
-a été fait contre elle :
-
-- **Les autres programmes de la machine.** D'autres travaux tournaient dessus, sous un lock partagé (ce qui réserve la
-  machine à une seule tâche lourde à la fois et fait attendre les autres) ; la charge moyenne était d'environ 1 pendant
-  les runs. Les programmes passaient à tour de rôle, pour qu'une minute plus lente tombe sur tous, et les intervalles
-  montrent le bruit qui restait : chaque intervalle warm tient à 6 % de sa médiane sauf un, à 10 %, et les cold à 15 %,
-  le disque ajoutant le sien.
-- **L'écriture des dossiers.** La première série de runs a commencé juste après l'écriture des dossiers, pendant que le
-  système les écrivait encore sur le disque, et ses temps à 100 fichiers s'étalaient de 17 à 267 ms. Cette série a été
-  jetée : les nombres ci-dessus viennent d'une deuxième, qui a attendu `sync`, avec 60 kB restant à écrire.
-- **Un cache warm ou cold.** Un utilisateur qui lance le programme deux fois obtient les temps warm ; le premier run après
-  un redémarrage obtient les temps cold, tous deux mesurés. Cold ne vise ici que les octets des fichiers : les noms et
-  les tailles du dossier restent en mémoire, si bien qu'un premier run après un redémarrage paierait aussi le parcours sur
-  le disque. Un disque à plateaux, qui déplace sa tête pour chaque fichier, rendrait chaque temps cold plus long ; il n'a
-  pas été mesuré, puisque les dossiers sont sur un SSD.
-- **La forme du dossier.** Elle décide de ce qui est lu. Les photos partagent rarement une taille, donc `Duplicates` ne
-  lit à peu près que les copies ; les fichiers d'une même taille sont le pire cas, et les deux ont été mesurés. Un vrai
-  dossier se trouve entre les deux, et sa part de copies, une sur dix ici, change la lecture en proportion.
-- **Des octets au hasard.** Une lecture et BLAKE2b prennent le même temps quels que soient les octets, et le système de
-  fichiers ici ne compresse rien, donc des octets au hasard tiennent lieu de photos, qui sont déjà compressées. Les
-  dossiers sont refaits, à l'identique, à partir du même seed, par `bench/dupes-folder.py`.
-- **Le démarrage d'un processus.** Chaque temps le contient, quelques millisecondes pour Cesia et plus pour Python : ce
-  qu'attend un utilisateur, et la raison de la plus grande part de l'écart à 100 fichiers, dite plus haut.
-- **Le dispositif lui-même.** L'environnement et l'ordre de l'édition de liens n'ont pas été variés, donc un biais du
-  genre de celui que Mytkowicz et ses coauteurs ont trouvé peut rester dans chaque nombre. Les conclusions reposent sur
-  des rapports de 1,25 à 400 ; la seule comparaison serrée, Cesia et Python à 400 fichiers, à 2 % l'un de l'autre, est
-  appelée une égalité, pas une victoire.
-- **La même réponse.** Chaque run a affiché les mêmes groupes que le premier run du premier programme, ligne pour ligne ;
-  une réponse différente aurait arrêté la mesure.
-
 ## 7. Ce qui reste
 
 La solution répond à la question pour les dossiers sur lesquels elle a été prouvée. Ses limites, dites simplement :
@@ -625,9 +436,6 @@ La solution répond à la question pour les dossiers sur lesquels elle a été p
 - **La mémoire.** [sys.Read] tient un fichier entier en mémoire, donc un film de 4 GB demande 4 GB d'un coup.
   `file_digest` de Python lit par morceaux. Cesia n'a pas encore de lecture d'un fichier par morceaux ; avec elle, le
   hash lirait un morceau à la fois, et les 4 premiers KiB de jdupes s'appliqueraient aussi.
-- **La vitesse du hash.** Le BLAKE2b de Cesia, le C portable du runtime d'OCaml, hashe 626 MB par seconde sur cette
-  machine, là où celui de Python, avec AVX2, atteint 888 : au-delà de quelques centaines de fichiers, Python est d'un
-  quart à un tiers plus rapide. Une version avec des instructions vectorielles comblerait cet écart.
 - **Les fichiers vides** sont des doublons les uns des autres, d'après la définition, et sont groupés. jdupes les laisse
   de côté sauf si on le demande, avec `-z` ; fdupes les garde sauf si on le demande, avec `-n`.
 - **Les fichiers d'un attaquant.** Face à des fichiers fabriqués pour entrer en collision, la preuve n'est plus la borne
@@ -647,10 +455,7 @@ La solution répond à la question pour les dossiers sur lesquels elle a été p
   jusqu'à sa cause.
 - Jean-Philippe Aumasson et d'autres, *BLAKE2: Simpler, Smaller, Fast as MD5*, 2013, et la RFC 7693 ; Menezes, van
   Oorschot et Vanstone, *Handbook of Applied Cryptography*, 1996 ; Xiaoyun Wang et Hongbo Yu, *How to Break MD5 and
-  Other Hash Functions*, 2005 : le hash et sa borne ; Jean-Karim Zinzindohoué et d'autres, *HACL\*: A Verified Modern
-  Cryptographic Library*, 2017 : le BLAKE2b de Python.
-- Todd Mytkowicz et d'autres, *Producing Wrong Data Without Doing Anything Obviously Wrong!*, 2009 : les threats to
-  validity.
+  Other Hash Functions*, 2005 : le hash et sa borne.
 - La page de manuel de fdupes et le README de jdupes.
 
 Chacun avec son lien dans [Références](references.md#résoudre-un-problème).
@@ -658,4 +463,4 @@ Chacun avec son lien dans [Références](references.md#résoudre-un-problème).
 ## La suite
 
 Vous savez aller d'un problème à la preuve qu'il est résolu. Le chapitre suivant,
-[Comment Cesia fonctionne](internals.md), regarde à l'intérieur de Cesia lui-même.
+[Images](images.md), lit, réduit et écrit des photos et des dessins.

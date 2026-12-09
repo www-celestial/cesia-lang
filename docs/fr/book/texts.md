@@ -113,9 +113,7 @@ text.Count("aa", "aaaa") -->
 Une partie d'un seul octet, comme une fin de ligne, se compte huit octets à la fois, une astuce appelée *SWAR*, SIMD
 within a register (le SIMD, une même opération sur plusieurs données à la fois, fait ici dans un seul registre du
 processeur) : les huit octets sont lus comme un seul mot de 64 bits, et quelques opérations sur ce mot trouvent d'un
-coup tous les octets égaux à la partie. Compter les 2,9 millions de fins de ligne d'un texte de 100 MB prend 35 ms, là
-où `value.Len(text.Split("\n", s)) - 1` prend 790 ms, car cette expression fabrique chaque ligne (médianes de 3 runs, des exécutions mesurées, sur la
-machine de [Vitesse](speed.md#à-côté-des-géants)).
+coup tous les octets égaux à la partie.
 
 ### Remplacer
 
@@ -324,9 +322,7 @@ d'autant que les répétitions de la partie le permettent. Son temps est linéai
 la partie, et elle ne garde aucune table : une partie de 10 MB ne coûte aucune mémoire de sa taille, sous
 `--limit memory` ou non, et une partie qui ne peut pas tenir dans ce qui reste du texte ne coûte aucun travail. Là où rien
 de la fenêtre précédente n'est connu comme égal, elle saute d'abord au prochain endroit de l'octet le plus rare de la
-partie. Un mot à la fin d'un
-texte de 100 MB est trouvé en 39 ms, 41 ms avec `fold`, contre 317 ms pour une copie du texte en minuscules suivie
-d'une recherche ; [Vitesse](speed.md#textes-et-fichiers) met ces temps à côté de Python, Node et Go.
+partie.
 
 Une recherche compte dans `--limit steps` les octets qu'elle a lus, de son point de départ jusqu'à la fin de ce qu'elle a
 trouvé : chercher la fin de ligne suivante d'un grand texte, ligne après ligne, coûte chaque ligne une fois, pas le texte
@@ -388,9 +384,7 @@ text.IsUtf8(text.FromBytes([0xE9, 0x74, 0xE9])) -->
 
 Le dernier est `été` en Latin-1, un encodage plus ancien d'un octet par caractère, comme en contiennent de vieux
 fichiers. La vérification lit huit octets d'ASCII à la fois, par un seul test de leurs bits de poids fort, et ne décode
-un caractère que là où un octet n'est pas de l'ASCII : 26 ms pour un texte de 100 MB d'ASCII, 46 ms quand un caractère
-sur 33 a un accent, contre 116 ms pour `String.is_valid_utf_8`, la fonction d'OCaml lui-même, qui décode chaque octet
-(médianes de 3 runs, même machine).
+un caractère que là où un octet n'est pas de l'ASCII.
 
 ## Unicode : une seule forme, et l'ordre d'une langue
 

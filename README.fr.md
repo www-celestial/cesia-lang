@@ -28,7 +28,7 @@ Un serveur web qui dit bonjour. Écrivez-le dans `hello.ce` :
 use std/http
 
 app = http.App() then http.Get("/hello/:name", r -> http.Plain("Hello, $(r.Params.name)!"))
-http.Serve(app, port = 8080)
+http.Serve(app, port = 8080)!
 ```
 
 Lancez-le, avec le droit d'écouter sur le port 8080 et rien de plus :
@@ -40,6 +40,9 @@ cesia run --allow net=:8080 hello.ce
 Puis, depuis un autre terminal, `curl http://localhost:8080/hello/Ana` répond `Hello, Ana!`. Sans `--allow`, un
 programme ne peut toucher ni au réseau, ni à vos fichiers, ni à d'autres programmes : Cesia l'arrête à cette ligne et dit
 quoi ajouter.
+
+`cesia check hello.ce` lit un programme et dit ce qui ne va pas, sans l'exécuter. Chaque erreur a un code, comme `E0701`
+pour une permission qui manque, et `cesia explain E0701` dit ce qu'il veut dire et comment la corriger.
 
 ## Comment il s'insère
 

@@ -255,4 +255,4 @@ io.Print(http.Fetch(base).Value.Body)
 - Read the reference: every name of Cesia has its page, with its examples, under [Reference](ref/index.html). Press `/` to
   search it.
 - Read [Solving a real problem](duplicates.md), the next chapter, to go from a problem to the proof that it is solved,
-  and [How Cesia works](internals.md), to know what makes a program fast or slow, and why each guarantee holds.
+  and [Under the hood](internals.md), to know what makes a program fast or slow, and why each guarantee holds.
