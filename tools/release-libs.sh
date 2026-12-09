@@ -12,7 +12,8 @@
 # that needs only the system's C and C++ libraries; std/image doesn't run on Windows yet). OpenSSL finds the
 # system's authorities in /etc/ssl on Linux and macOS (its OPENSSLDIR), where Debian, Ubuntu, Arch, Alpine, openSUSE and
 # macOS keep them; std/tls also reads Fedora's and RHEL's bundle. ngtcp2 is QUIC for std/quic, with its crypto for
-# OpenSSL's own QUIC TLS API (libngtcp2_crypto_ossl); not on Windows yet, where std/quic doesn't run.
+# OpenSSL's own QUIC TLS API (libngtcp2_crypto_ossl); not on Windows yet, where std/quic doesn't run. All three hold
+# zlib, brotli and zstd for std/compress, gzip and deflate, br and zstd: a system has the first, rarely the others.
 # The names are those c.Open and the BLAS search ask for: see src/sys/c.ml and src/sys/linalg.ml.
 set -eu
 system=$1
@@ -24,6 +25,11 @@ openblas_win_sha256=4cbd0e5daa3fb083b18f5e5fa6eefe79e2f2c51a6d539f98a3c6309a2116
 sodium_sha256=ebb65ef6ca439333c2bb41a0c1990587288da07f6c7fd07cb3a18cc18d30ce19
 openssl_sha256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 ngtcp2_sha256=7804aa0fa1c39942ba322a90805824c37231f7675b08d0c3cc4332858a7b085e
+# The versions Arch Linux ships as of 1.3.0; zstd 1.6.0 was two weeks old.
+zlib=1.4 brotli=1.2.1 zstd=1.5.7
+zlib_sha256=02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
+brotli_sha256=98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f
+zstd_sha256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
 # SQLite: its release, and the SHA3-256 of its files that sqlite.org publishes.
 sqlite=3540100 sqlite_year=2026 sqlite_version=3.54.1
 sqlite_sha3=92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30
@@ -42,7 +48,8 @@ fetch() { curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$2" "$1"; }
 # version: OpenSSL's against the .sha256 it publishes, libsodium's against its minisign signatures, ngtcp2's against the
 # PGP signature of its release (.asc, key 516B622918D15C478AB1EA3A5339A2BE82E07DEC, Tatsuhiro Tsujikawa), OpenBLAS's
 # source against the archive of its git tag; OpenBLAS publishes none for its Windows zip, so that one is the file as
-# fetched then.
+# fetched then. zlib's against the digest GitHub keeps for its release's file, zstd's against the .sha256 it publishes
+# beside it; brotli publishes no source but the archive of its git tag, whose fingerprint is that archive's as fetched.
 get() {  # url, file, sha256
   fetch "$1" "$2"
   have=$(python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$2")
@@ -109,6 +116,56 @@ build_ngtcp2() {
   cp "ngtcp2-$ngtcp2/COPYING" "$lib/licenses/ngtcp2.txt"
 }
 
+# zlib for gzip and deflate, by its own configure: libz.so.1, libz.1.dylib. On Windows by its win32/Makefile.gcc, whose
+# zlib1.dll is lib/libz.dll, a name c.Open("z") asks for.
+build_zlib() {
+  get "https://github.com/madler/zlib/releases/download/v$zlib/zlib-$zlib.tar.gz" zlib.tgz "$zlib_sha256"
+  tar -xzf zlib.tgz
+  case "$system" in
+    windows-*) make -C "zlib-$zlib" -f win32/Makefile.gcc -j"$jobs" zlib1.dll > /dev/null ;;
+    *) (cd "zlib-$zlib" && ./configure --shared --prefix="$work/prefix" > /dev/null && make -j"$jobs" install > /dev/null) ;;
+  esac
+  cp "zlib-$zlib/LICENSE" "$lib/licenses/zlib.txt"
+}
+
+# brotli's three libraries, common, dec and enc, the last two needing the first: built as its CMakeLists.txt builds them
+# shared (each part's sources, BROTLI_SHARED_COMPILATION and BROTLI<PART>_SHARED_COMPILATION, which export its API, the
+# ABI's major version 1 in its name), by the compiler alone, since CMake is in none of the release's shells.
+build_brotli() {
+  get "https://github.com/google/brotli/archive/refs/tags/v$brotli.tar.gz" brotli.tgz "$brotli_sha256"
+  tar -xzf brotli.tgz
+  mkdir -p "$work/prefix/lib"
+  for part in common dec enc; do
+    case "$system" in
+      linux-*) file=libbrotli$part.so.1 name=(-Wl,-soname,"$file") ;;
+      macos-*) file=libbrotli$part.1.dylib name=(-install_name "$work/prefix/lib/$file") ;;
+      windows-*) file=libbrotli$part.dll name=() ;;
+    esac
+    common=()
+    [ "$part" = common ] || common=("$work/prefix/lib/$(echo "$file" | sed "s/$part/common/")")
+    "${CC:-cc}" -O2 -fPIC -shared -I"brotli-$brotli/c/include" -DBROTLI_SHARED_COMPILATION \
+      -DBROTLI"$(echo "$part" | tr a-z A-Z)"_SHARED_COMPILATION "brotli-$brotli/c/$part"/*.c "${common[@]}" \
+      "${name[@]}" ${LDFLAGS:-} -lm -o "$work/prefix/lib/$file"
+  done
+  cp "brotli-$brotli/LICENSE" "$lib/licenses/brotli.txt"
+}
+
+# zstd's library by its lib/Makefile: libzstd.so.1, libzstd.1.dylib, and on Windows dll/libzstd.dll, with no threads
+# of its own there (the Makefile adds -pthread elsewhere only), so that it needs no libwinpthread. Its licence of the
+# two it offers: BSD.
+build_zstd() {
+  get "https://github.com/facebook/zstd/releases/download/v$zstd/zstd-$zstd.tar.gz" zstd.tgz "$zstd_sha256"
+  tar -xzf zstd.tgz
+  make -C "zstd-$zstd/lib" -j"$jobs" libzstd > /dev/null
+  mkdir -p "$work/prefix/lib"
+  case "$system" in
+    linux-*) cp -L "zstd-$zstd/lib/libzstd.so.1" "$work/prefix/lib/" ;;
+    macos-*) cp -L "zstd-$zstd/lib/libzstd.1.dylib" "$work/prefix/lib/" ;;
+    windows-*) cp "zstd-$zstd/lib/dll/libzstd.dll" "$work/prefix/lib/" ;;
+  esac
+  cp "zstd-$zstd/LICENSE" "$lib/licenses/zstd.txt"
+}
+
 # libvips with every library it uses inside it: JPEG (mozjpeg), PNG, WebP, AVIF (libheif with aom), GIF, TIFF, SVG
 # (librsvg), its fonts (fontconfig, FreeType, HarfBuzz, Pango) and colour (lcms2); no loader std/image keeps blocked
 # (ImageMagick, PDF, OpenSlide) is even in it. Named libvips.so.42 and libvips.42.dylib, the name of libvips' C API,
@@ -127,11 +184,16 @@ case "$system" in
     build_sodium
     build_openssl linux-x86_64 --openssldir=/etc/ssl
     build_ngtcp2
-    for name in libsodium.so.26 libssl.so.3 libcrypto.so.3 libngtcp2.so.16 libngtcp2_crypto_ossl.so.0; do
+    build_zlib
+    build_brotli
+    build_zstd
+    for name in libsodium.so.26 libssl.so.3 libcrypto.so.3 libngtcp2.so.16 libngtcp2_crypto_ossl.so.0 libz.so.1 \
+      libbrotlicommon.so.1 libbrotlidec.so.1 libbrotlienc.so.1 libzstd.so.1; do
       cp -L "$work/prefix/lib/$name" "$lib/"
     done
     # Without their symbols: 6.7 MB for libcrypto, 1.2 for libssl, 371 KB for libngtcp2, 52 for its crypto (x86-64).
-    strip --strip-unneeded "$lib/libssl.so.3" "$lib/libcrypto.so.3" "$lib/libngtcp2.so.16" "$lib/libngtcp2_crypto_ossl.so.0"
+    strip --strip-unneeded "$lib/libssl.so.3" "$lib/libcrypto.so.3" "$lib/libngtcp2.so.16" "$lib/libngtcp2_crypto_ossl.so.0" \
+      "$lib/libz.so.1" "$lib/libbrotlicommon.so.1" "$lib/libbrotlidec.so.1" "$lib/libbrotlienc.so.1" "$lib/libzstd.so.1"
     build_sqlite libsqlite3.so.0 -Wl,-soname,libsqlite3.so.0
     get_vips linux-x64 "$vips_linux_sha256" "libvips-cpp.so.$vips" libvips.so.42
     patchelf --set-soname libvips.so.42 "$lib/libvips.so.42"
@@ -142,9 +204,13 @@ case "$system" in
     build_sodium
     build_openssl darwin64-arm64-cc --openssldir=/etc/ssl
     build_ngtcp2
+    build_zlib
+    build_brotli
+    build_zstd
     build_sqlite libsqlite3.0.dylib -Wl,-install_name,@loader_path/libsqlite3.0.dylib
     get_vips darwin-arm64 "$vips_macos_sha256" "libvips-cpp.$vips.dylib" libvips.42.dylib
-    for name in libsodium.26.dylib libssl.3.dylib libcrypto.3.dylib libngtcp2.16.dylib libngtcp2_crypto_ossl.0.dylib; do
+    for name in libsodium.26.dylib libssl.3.dylib libcrypto.3.dylib libngtcp2.16.dylib libngtcp2_crypto_ossl.0.dylib \
+      libz.1.dylib libbrotlicommon.1.dylib libbrotlidec.1.dylib libbrotlienc.1.dylib libzstd.1.dylib; do
       cp -L "$work/prefix/lib/$name" "$lib/"
     done
     # Each one names itself, and the others it needs, as beside it: their build folder is gone on the user's machine.
@@ -169,6 +235,12 @@ case "$system" in
     cp "$work/prefix/bin/libsodium-26.dll" "$lib/libsodium.dll"
     build_openssl mingw64
     cp "$work/prefix/bin/libssl-3-x64.dll" "$work/prefix/bin/libcrypto-3-x64.dll" "$lib/"
+    CC=gcc build_zlib
+    cp "zlib-$zlib/zlib1.dll" "$lib/libz.dll"
+    CC=gcc build_brotli
+    CC=gcc build_zstd
+    cp "$work/prefix/lib/libbrotlicommon.dll" "$work/prefix/lib/libbrotlidec.dll" "$work/prefix/lib/libbrotlienc.dll" \
+      "$work/prefix/lib/libzstd.dll" "$lib/"
     get_sqlite "sqlite-dll-win-x64-$sqlite.zip" "$sqlite_dll_sha3"
     unzip -q "sqlite-dll-win-x64-$sqlite.zip" -d sqlite
     cp sqlite/sqlite3.dll "$lib/"
