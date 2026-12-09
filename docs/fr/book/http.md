@@ -187,6 +187,86 @@ http.Handler(http.Wrap(servedBy, shop))({Method: "GET", Path: "/", Query: "", He
 
 ![Une requête GET / passe par le middleware servedBy, qui appelle next(request), puis par les routes de shop, où la première qui convient, GET /, mène à son handler, qui donne 200 et Welcome ; la réponse revient par servedBy, qui ajoute le header x-served-by, et repart avec 2 headers.](../../book/images/http-middleware.svg)
 
+
+## Mise en cache
+
+Un navigateur, ou un cache entre lui et le serveur, garde une réponse et redemande plus tard si elle a changé : avec
+`If-None-Match` et l'*entity tag* qu'avait la réponse (`ETag`), ou avec `If-Modified-Since` et son `Last-Modified`.
+Quand rien n'a changé, le serveur répond `304 Not Modified`, sans corps, et le navigateur montre ce qu'il a gardé : la
+page coûte quelques centaines d'octets au lieu de tous. [http.ETag] fait le tag d'un corps, un hash de ses octets ;
+[http.Cached] donne le `304` que demandent les conditions d'une requête, ou la réponse elle-même :
+
+```cesia
+prices = http.Html("<p>Bread 2.10</p>")
+tag = http.ETag(prices.Body)
+tag -->
+asked = {Method: "GET", Path: "/prices", Query: "", Headers: [{Name: "if-none-match", Value: tag}], Body: ""}
+http.Cached(asked, http.WithHeader("etag", tag, prices)).Status -->
+```
+Le middleware [http.Conditional] le fait pour chaque route : il donne à un `200` d'un `GET` qui n'a pas d'`ETag` le tag
+de son corps, et répond `304` à une requête qui le détient déjà. Un handler tourne quand même à chaque fois, donc cela
+épargne le réseau, pas le travail ; un handler qui connaît sa version sans faire la page, comme l'heure où une ligne a
+changé, donne son propre `ETag` ou `Last-Modified` et appelle d'abord [http.Precondition] :
+
+```cesia
+cached = http.Wrap(http.Conditional, shop)
+first = http.Handler(cached)({Method: "GET", Path: "/", Query: "", Headers: [], Body: ""})
+again = http.Handler(cached)({Method: "GET", Path: "/", Query: "", Headers: [{Name: "if-none-match", Value: http.HeaderValue("etag", first.Headers)}], Body: ""})
+[first.Status, again.Status, again.Body] -->
+```
+Les conditions sont vérifiées dans l'ordre de la [RFC 9110](references.md#le-serveur-et-le-réseau), section 13.2.2 :
+un `PUT` ou un `DELETE` dont le `If-Match` nomme un tag qui n'est plus le tag courant reçoit `412 Precondition Failed`,
+afin que deux personnes qui modifient la même chose n'effacent pas la modification de l'autre. Un tag est *fort*, les
+mêmes octets, ou *faible*, `W/"..."`, le même sens : `If-None-Match` les compare faiblement, `If-Match` fortement.
+[http.NotModified] ne garde du `200` que les headers qu'un `304` peut porter. [http.FileResponse] et [http.Static], à
+qui on donne la requête, ajoutent l'`ETag` et le `Last-Modified` du fichier et répondent `304` eux-mêmes.
+
+Combien de temps une réponse peut être gardée sans redemander, c'est son `Cache-Control`, que [http.CacheControl]
+écrit à partir de ses noms ([RFC 9111](references.md#le-serveur-et-le-réseau)) : `maxAge` pour tout cache, `sMaxAge`
+pour les caches partagés, `public` et `private`, `noCache` (la garder, mais redemander à chaque fois), `noStore` (ne rien
+garder : une page d'un compte), `immutable` pour un fichier dont le nom change avec le contenu, `staleWhileRevalidate`.
+[http.Vary] nomme les headers dont la réponse dépend, pour qu'un cache garde une version par valeur de ceux-ci.
+[http.FormatTime] et [http.ParseTime] écrivent et lisent les dates de HTTP, les trois formes qu'accepte la RFC 9110 :
+
+```cesia
+http.CacheControl(maxAge = 3600, public = true) -->
+http.CacheControl(noStore = true) -->
+http.Vary("accept-language", http.Plain("Bonjour")).Headers -->
+http.FormatTime(784111777) -->
+http.ParseTime("Sunday, 06-Nov-94 08:49:37 GMT") -->
+```
+## Compression
+
+Le texte se compresse bien : une page HTML ou un JSON de 100 KB passe souvent sur le réseau en 15. Un navigateur dit les
+codages qu'il lit dans `Accept-Encoding`, `gzip, deflate, br, zstd` ; le middleware [http.Compress] choisit celui qu'il
+préfère ([http.PickEncoding], qui lit les poids `;q=`), compresse le corps avec [std/compress](files.md#compresser),
+ajoute `Content-Encoding` et `Vary: accept-encoding`, et rend l'`ETag` faible, puisque les octets ne sont plus ceux dont
+il était fait. Il laisse tel quel ce qui n'y gagne rien : un corps de moins de 1 400 octets (`least`), qui tient de toute
+façon dans un paquet, un type déjà compressé, comme les images, une réponse qui a un `Content-Encoding` ou dit
+`no-transform`, un `206`. Un corps en stream est compressé morceau par morceau, chacun vidé, pour qu'une page vivante
+arrive encore à mesure qu'elle s'écrit. Mettez-le à l'extérieur de [http.Conditional], pour qu'un `304` voie le tag
+qui a été envoyé :
+
+```cesia norun
+use std/compress
+z = compress.Open()!
+site = http.App()
+  then http.Get("/", r -> http.Html("<p>Hello</p>"))
+  then http.Wrap(http.Conditional)
+  then http.Wrap(http.Compress(z))
+http.Serve(site)
+```
+```cesia
+http.PickEncoding({Headers: [{Name: "accept-encoding", Value: "gzip, deflate, br, zstd"}]}, ["zstd", "br", "gzip"]) -->
+http.PickEncoding({Headers: [{Name: "accept-encoding", Value: "br;q=0.5, gzip"}]}, ["zstd", "br", "gzip"]) -->
+```
+Les niveaux, [http.CompressLevels], sont zstd 3, brotli 4 et gzip 6, ceux qu'un serveur peut se permettre pour chaque
+réponse ; compressez une fois, avec brotli 11, les fichiers qui ne changent jamais, et servez-les tels quels. Ne
+compressez pas une page qui montre un secret à côté de ce qu'un visiteur a tapé, comme le token d'un formulaire à côté
+d'une recherche : la taille de la page compressée dit si les deux ont des lettres en commun, ce qui laisse un attaquant
+capable de faire redemander la page au navigateur du visiteur de nombreuses fois deviner le secret (BREACH, 2013).
+[http.Compress] ne peut savoir quelles pages le font : laissez-les de côté avec `noTransform`, ou gardez le secret dans
+un cookie.
 ## Servir
 
 [http.Serve] sert une application jusqu'à ce que le programme reçoive un signal d'arrêt, comme Ctrl-C : voir
@@ -538,7 +618,8 @@ app = http.App() then http.Route("POST", "/scans", upload, stream = 10485760)
 | Pour | Utilisez |
 |---|---|
 | ajouter une route | [http.Get], [http.Post], [http.Put], [http.Delete], [http.AnyMethod] pour n'importe quelle méthode, [http.Route] pour une méthode donnée par son nom ; un `*` final dans un chemin en prend le reste, dans `r.Params["*"]` |
-| servir des fichiers | [http.Static] sert un dossier sous un préfixe, et aucun chemin ne peut sortir du dossier ; [http.FileResponse] envoie un fichier, avec son type d'après son extension |
+| servir des fichiers | [http.Static] sert un dossier sous un préfixe, et aucun chemin ne peut sortir du dossier ; [http.FileResponse] envoie un fichier, avec son type d'après son extension ; à qui on donne la requête, les deux répondent `304` par `ETag` et `Last-Modified` |
+| mettre en cache et compresser | [http.ETag], [http.Cached], [http.Conditional], [http.Precondition] et [http.NotModified] pour `304` et `412` ; [http.CacheControl], [http.Vary], [http.FormatTime], [http.ParseTime] ; [http.Compress] et [http.PickEncoding] : voir [Mise en cache](#mise-en-cache) et [Compression](#compression) |
 | répondre | [http.Plain], [http.Json], [http.Html], [http.Redirect], [http.NotFound], [http.Stream] pour un corps en morceaux ; [http.WithHeader] ajoute un header, [http.SetCookie] un cookie ; [http.Reason] est le texte d'un statut |
 | lire une requête | [http.BodyJson] son corps en JSON, [http.Form] comme formulaire, [http.HeaderValue] un header par son nom en minuscules ; `r.Peer` est l'adresse du client, sans son port, telle que [net.Peer] la donne, pour limiter un client ; [http.ParseUrl] décompose une URL |
 | passer des données | un middleware met une clé dans la requête, comme la personne connectée, et le handler l'y trouve : voir [http.Wrap] |
@@ -1100,6 +1181,17 @@ autrement (*DNS rebinding*, le changement d'adresse entre deux recherches), n'a 
 use std/result
 mine(address) = if address == "127.0.0.1" or address == "::1" result.Err({Kind: "http", Message: "This address is of this machine."}) else result.Ok(missing) end
 http.Fetch("http://localhost:8080/", peer = mine)   (* Err: This address is of this machine. *)
+```
+
+Avec `decode`, l'api de [compress.Open], `Fetch` dit dans `Accept-Encoding` les codages qu'il lit, et donne le corps
+décodé, sans son `Content-Encoding` ni son `Content-Length` ; `maxBody` borne aussi le corps décodé, pour qu'un petit
+corps qui se décode en gigaoctets (une *zip bomb*) soit un `Err`. Un codage qu'il ne connaît pas laisse le corps tel
+qu'il est venu :
+
+```cesia norun
+use std/compress
+z = compress.Open()!
+http.Fetch("https://example.org/", decode = z)!.Body   (* the page, though it came in brotli *)
 ```
 
 Un programme qui interroge le même serveur encore et encore, comme le client d'une API ou d'un collector, garde sa

@@ -246,6 +246,20 @@
   takes `failed(name, error, s)` for an action. A server writes the bug where it keeps its errors and answers its own
   500; without it, or when it fails itself, the plain 500 as before (`tests/net/http-caught.ce`, `tests/slow/live.ce`).
 
+- HTTP caching in `std/http`: `http.ETag` (strong, of a body's bytes, or weak), `http.Precondition` (If-Match,
+  If-Unmodified-Since, If-None-Match and If-Modified-Since in the order of RFC 9110, section 13.2.2: missing, 304 or
+  412, the tags compared strongly or weakly as section 8.8.3 says), `http.NotModified` (the headers a 304 keeps),
+  `http.Cached(request, response)`, the middleware `http.Conditional` (a strong ETag for a 200 of a GET or HEAD that
+  has none, as Django's `ConditionalGetMiddleware`), `http.CacheControl` (max-age, s-maxage, public, private, no-cache,
+  no-store, must-revalidate, immutable, stale-while-revalidate, no-transform), `http.Vary`, and `http.FormatTime` and
+  `http.ParseTime` for the three dates of HTTP. `http.FileResponse(path, request = r, cache = c)` and
+  `http.Static(..., cache = c)` give a file's ETag and Last-Modified and answer 304; without a request, as before.
+- `http.Compress(api)`, a middleware on `std/compress`: the coding the request prefers (`http.PickEncoding`, with the
+  weights of Accept-Encoding, `*` and `x-gzip`), zstd, br, gzip or deflate at the levels of `http.CompressLevels`, for
+  the types of `http.CompressedTypes` from 1,400 bytes on; `Vary: accept-encoding` always, the ETag made weak, a stream
+  flushed piece by piece, `no-transform`, a Content-Encoding already there, 204, 206 and upgrades left alone.
+  `http.Fetch(..., decode = api)` asks for the codings of the api and gives the body decoded, bounded by `maxBody`,
+  zstd with the window of RFC 9659 (`tests/compress/http.ce`).
 ### SQL servers
 
 - `std/sql` speaks PostgreSQL, MySQL 8 and MariaDB beside SQLite, the database chosen by the URL given to `sql.Open`:
@@ -385,6 +399,18 @@
   `new` and `private`, under no folder of `write=`, costs what it did before them, within 1 %: 1.86 µs a call to
   `/dev/null`, 1.84 before them (medians of 21 runs, alternated).
 
+- `std/compress`: gzip, zlib's deflate, brotli and zstd on the system's libraries (zlib, libbrotlienc and libbrotlidec,
+  libzstd) through `std/c`, which `compress.Open` loads (`--allow ffi=z,ffi=brotlienc,ffi=brotlidec,ffi=zstd`, or the
+  part of it a program needs): `Encode` and `Decode` of a whole text, `Encoder` and `Decoder` piece by piece with
+  `Flush`, a bound on what a decoding makes (`most`, 256 MiB unless said) against zip bombs, gzip files of several
+  members and zstd frames one after the other, raw deflate as well as zlib's (`tests/compress`).
+- Time zones in `std/date`, from the system's IANA database (TZif of RFC 9636, versions 1 to 4, read as Go's
+  `zoneinfo_read.go`): `date.Zone(name)` (`--allow read=/usr/share/zoneinfo`; a name never leaves the folder),
+  `date.ReadZone`, `date.PosixZone`, `date.FixedZone`, `date.UtcZone`, `date.ZoneOffset`, `date.ZoneAbbreviation`,
+  `date.IsSummerTime`, `date.In(zone, d)`, `date.AtZone(zone, d)` (a time the clock skips moved later by the skip, a time
+  it shows twice the first, as Java and Python), `date.NextChange` and `date.ZoneNames`. The TZ string at the end of a
+  file gives every year after its last change. Checked against Python's `zoneinfo` (`tests/lang/zones.ce`); Centauri's
+  schedules use it.
 ### Texts
 
 - `text.ByteFindAny(bytes, from, s, not = false)` gives the byte position of the first byte of `s` from byte `from` on
@@ -395,6 +421,13 @@
   69 ns, where `text.ByteFind` of one byte as near takes 125 (medians of 21 runs). It counts against `--limit steps` the
   bytes of its set and those it read. In a call, `not =` names an argument, where it was an error.
 
+- `text.Normalize(form, s)` and `text.IsNormalized(form, s)`: NFC, NFD, NFKC and NFKD of Unicode 16.0 (UAX #15).
+  `text.SortKey(s, locale, strength, shifted)` and `text.Collate(a, b, ...)`: the Unicode Collation Algorithm (UTS #10) on
+  the root order of CLDR 46, as a key of ASCII that sorts byte by byte (`list.SortBy(x -> text.SortKey(x), names)`
+  puts Émile before Zoé), `"fr"` the root order and `"fr-CA"` its accents read backwards, strength 1 to 4, punctuation
+  shifted. In Cesia, in `std/unicode`, whose tables `tools/unicode-tables.py` writes from the UCD and
+  `allkeys_CLDR.txt` and checks against Python's `unicodedata`; they pass `NormalizationTest.txt` and CLDR's
+  `CollationTest` files (`tests/unicode`, `tests/lang/unicode.ce`). The natives of `std/text` are unchanged.
 ### Science
 
 - `std/math` has the rest of the functions of one number of numpy, R and MATLAB: `Log10`, `Log2`, `Log1p`, `Expm1`,

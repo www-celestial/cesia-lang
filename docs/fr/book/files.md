@@ -440,6 +440,67 @@ date.DaysInMonth(2024, 2) -->
 date.IsLeap(1900) -->
 ```
 
+### Fuseaux horaires
+
+Un offset dit où se tenait une horloge à un instant, pas où elle se tiendra : Paris a une heure d'avance sur UTC en hiver
+et deux en été, et le jour où cela change est celui de la loi, qui change aussi. La *time zone database* de l'IANA
+(tzdata) garde l'histoire et les règles de chaque lieu, sous des noms comme `Europe/Paris` ou `America/New_York`, et
+chaque système en a une copie dans `/usr/share/zoneinfo`, qu'il met à jour. [date.Zone] en lit une, et demande
+`--allow read=/usr/share/zoneinfo` ; [date.In] donne la date qu'un instant montre sur ses horloges, [date.AtZone]
+l'instant d'une heure qu'elles montrent, [date.ZoneOffset] et [date.ZoneAbbreviation] l'offset et les lettres à un
+instant :
+
+```cesia norun
+paris = date.Zone("Europe/Paris")!
+york = date.Zone("America/New_York")!
+noon = date.Date(2026, 7, 1, 12)
+date.In(paris, noon) then date.Format()   (* "2026-07-01T14:00:00+02:00" *)
+date.In(york, noon) then date.Format()   (* "2026-07-01T08:00:00-04:00" *)
+date.AtZone(paris, date.Date(2026, 12, 24, 20)) then date.Format()   (* "2026-12-24T20:00:00+01:00" *)
+date.ZoneAbbreviation(date.ToUnix(noon), paris)   (* "CEST" *)
+```
+Deux fois par an une horloge saute une heure ou en montre une deux fois. 02:30 n'existe pas à Paris le 29 mars 2026 :
+[date.AtZone] la décale de l'heure sautée, à 03:30. 02:30 le 25 octobre vient deux fois, à l'heure d'été puis à l'heure
+d'hiver : il donne la première, comme le font `ZonedDateTime` de Java et `zoneinfo` de Python. [date.NextChange] donne
+l'instant du prochain changement, et [date.IsSummerTime] dit si l'heure d'été est en cours :
+
+```cesia norun
+date.AtZone(paris, date.Date(2026, 3, 29, 2, 30)) then date.Format()   (* "2026-03-29T03:30:00+02:00" *)
+date.AtZone(paris, date.Date(2026, 10, 25, 2, 30)) then date.Format()   (* "2026-10-25T02:30:00+02:00" *)
+date.NextChange(date.ToUnix(noon), paris) then date.FromUnix() then date.Format()   (* "2026-10-25T01:00:00Z" *)
+```
+Les exemples de cette section ne tournent pas quand le livre est construit, puisque ses pages ne peuvent lire que leur
+propre dossier ; les mêmes exemples tournent dans la référence de chaque fonction, sous `cesia test`.
+
+Un fichier de la base (le format TZif, [RFC 9636](references.md#textes-et-formats)) liste les changements d'un lieu
+jusqu'à quelques décennies devant, puis finit par une règle sous la forme de la variable `TZ` de POSIX,
+`CET-1CEST,M3.5.0,M10.5.0/3`, que [date.Zone] applique à chaque année suivante, comme le fait le package `time` de Go :
+les horloges de 2150 sont celles de la loi d'aujourd'hui. [date.PosixZone] fait une zone d'une telle règle,
+[date.FixedZone] une zone d'un offset fixe, [date.UtcZone] est UTC, et [date.ZoneNames] liste les noms que le système
+connaît. Un nom est fait de lettres, de chiffres et de `/ _ - +`, et ne sort jamais du dossier : un nom donné par un
+utilisateur se lit sans risque.
+
+## Compresser
+
+[std/compress] compresse et décompresse des octets dans les trois formats du web : gzip et deflate (zlib, RFC 1950 à
+1952), brotli (RFC 7932) et zstd (RFC 8878), avec les bibliothèques du système, qu'une release apporte avec elle.
+[compress.Open] les charge, et demande `--allow ffi=z,ffi=brotlienc,ffi=brotlidec,ffi=zstd`, ou la part de cela pour
+les formats que vous demandez ; [compress.Encode] et [compress.Decode] travaillent sur un texte entier :
+
+```cesia norun
+use std/compress
+z = compress.Open()!
+packed = compress.Encode("gzip", text.Repeat(1000, "abc"), z)
+text.ByteLength(packed) < 100   (* true: 3,000 bytes in a few dozen *)
+compress.Decode("gzip", packed, z)! == text.Repeat(1000, "abc")   (* true *)
+```
+[compress.Decode] s'arrête à `most` octets produits (256 MiB sauf si vous dites autrement), avec un `Err` : un fichier
+de quelques kilo-octets peut se décoder en gigaoctets (une *zip bomb*), donc un programme qui décode ce qu'on lui envoie
+le borne. Il lit un fichier gzip de plusieurs membres, comme en fait `cat a.gz b.gz`, et des trames zstd les unes après
+les autres. [compress.Encoder] et [compress.Decoder] travaillent morceau par morceau, pour un corps ou un fichier plus
+grand que la mémoire, `Flush` donnant ce qui peut être décodé jusque-là : ce que fait
+[http.Compress](http.md#compression) à une réponse en stream.
+
 ## La suite
 
 Vos programmes lisent et écrivent les fichiers de la machine. Le chapitre suivant, [Données](data.md), travaille sur

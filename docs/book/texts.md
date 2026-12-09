@@ -367,12 +367,108 @@ ASCII at a time, by one test of their high bits, and decodes a character only wh
 of 100 MB of ASCII, 46 ms when one character in 33 has an accent, against 116 ms for OCaml's own `String.is_valid_utf_8`,
 which decodes every byte (medians of 3 runs, same machine).
 
+## Unicode: one form, and the order of a language
+
+The same text can be written with different bytes. `é` is one character, U+00E9, or two, `e` and the combining acute
+accent U+0301 after it: they look the same, but `==`, a key of a map, a search or a unique index of a database say they
+differ. A Mac writes file names in the second form, a keyboard in the first. [text.Normalize] puts a text in one of
+the four *normalization forms* of Unicode, [UAX #15](references.md#texts-and-formats): `"NFC"` composes, as keyboards and
+most of the web write; `"NFD"` decomposes, each accent after its letter, in an order that Unicode fixes:
+
+```cesia
+decomposed = text.FromBytes([101, 204, 129])
+decomposed == "é" -->
+text.Normalize("NFC", decomposed) == "é" -->
+text.Bytes(text.Normalize("NFD", "é")) -->
+text.IsNormalized("NFC", "été") -->
+```
+
+`"NFKC"` and `"NFKD"` also replace the characters that Unicode keeps for *compatibility* with older encodings by what
+they stand for: the ligature `ﬁ` by `fi`, `²` by `2`, a full-width `Ａ` by `A`. That suits a search or a user name, where
+`ﬁle` should find `file`, but it loses formatting, so keep NFC for what people read:
+
+```cesia
+text.Normalize("NFKC", "ﬁle n°２") -->
+text.Normalize("NFC", "ﬁle n°２") -->
+```
+
+Put texts in NFC when they come in, from a form, a file or the network, and the rest of the program compares bytes.
+
+### Sorting as people do
+
+[list.Sort] orders texts by their bytes, which puts every capital before every small letter and every accented letter
+after `z`: `Zoé` before `apple`, `Émile` after `Zoé`. [text.SortKey] gives each text a *sort key*, a text of ASCII whose
+bytes sort the texts as a dictionary does, by the *Unicode Collation Algorithm*,
+[UTS #10](references.md#texts-and-formats), on the root order of [CLDR](references.md#texts-and-formats): the letters
+first, then the accents, then the case. [list.SortBy] sorts by it:
+
+```cesia
+use std/list
+names = ["Zoé", "apple", "Émile", "zoe", "émile", "Eve", "Œdipe"]
+list.Sort(names) -->
+list.SortBy(x -> text.SortKey(x), names) -->
+```
+
+The key is a text, so it can be kept: in a column of a table that a query sorts by, or as the key of a sorted map.
+[text.Collate] compares two texts the same way and gives `-1`, `0` or `1`. *strength* says how many levels count: `1`,
+the letters alone, so `e`, `é` and `E` are equal; `2`, the accents too; `3`, the default, the case too:
+
+```cesia
+text.Collate("Émile", "emile", strength = 1) -->
+text.Collate("Émile", "emile", strength = 2) -->
+text.Collate("apple", "Apple") -->
+```
+
+*shifted* makes spaces and punctuation count for nothing at those levels, as a dictionary files `de-luge` with
+`deluge`; with `strength = 4`, they count after the case, to break the ties:
+
+```cesia
+text.Collate("de-luge", "deluge") -->
+text.Collate("de-luge", "deluge", shifted = true) -->
+text.Collate("de luge", "deluge", shifted = true, strength = 4) -->
+```
+
+### French
+
+For French, CLDR's order is the root one: `locale = "fr"` sorts as the default does, `Émile` with the `E`, `Œdipe`
+with the `O`. Canadian French, `locale = "fr-CA"`, reads the accents from the end of the word, as French dictionaries
+long did: `cote`, `côte`, `coté`, `côté`, where the root order puts `coté` before `côte`, since the first accent it
+meets is on the last letter:
+
+```cesia
+words = ["côté", "coté", "côte", "cote"]
+list.SortBy(x -> text.SortKey(x, locale = "fr"), words) -->
+list.SortBy(x -> text.SortKey(x, locale = "fr-CA"), words) -->
+```
+
+`"root"`, `"en"` and `"fr"` give the root order, `"fr-CA"` the Canadian one; another locale is an error, since its
+order, Swedish with `å` after `z` or German's phone book, isn't known here.
+
+### How it works
+
+Both are in Cesia, in [std/unicode], on the Unicode Character Database 16.0 and CLDR 46's `allkeys_CLDR.txt`, which
+`tools/unicode-tables.py` writes at the end of the file and checks against Python's `unicodedata` for every code point;
+the tables are read once, at the first call that needs them. Normalization decomposes each character fully (a Hangul
+syllable by Unicode's formula), sorts the accents after a letter by their *combining class*, and for NFC and NFKC
+composes each accent with the letter before it when no other accent of its class stands between them. Collation puts the
+text in NFD, then finds at each place the longest sequence of characters that the table has (some languages sort two
+letters as one), adds the accents after it that make a longer one, and gives each character it lacks, a Chinese one for
+instance, the *implicit weights* of UTS #10, in the order of its code point. Each character becomes a few *collation
+elements* of three weights, one per level; the key writes all the first weights, then `!` and all the second ones, then
+`!` and the third ones, each weight in a fixed number of digits from `-`, `0`-`9`, `A`-`Z`, `a`-`z` and `~`, whose bytes
+are in that order, and `!` is before all of them. So a key that ends first sorts first, and two keys compare byte by
+byte as their texts do. Both pass the conformance tests of Unicode, `NormalizationTest.txt` and CLDR's
+`CollationTest_CLDR_NON_IGNORABLE` and `_SHIFTED`, of which `tests/unicode` keeps a sample.
+
 ## Further reading
 
 - F. Yergeau, *UTF-8, a transformation format of ISO 10646*, RFC 3629, 2003: what valid UTF-8 is. Randall J. Fisher and
   Henry G. Dietz, *Compiling for SIMD Within a Register*, 1999, and Henry S. Warren, *Hacker's Delight*, 2013, section
   6–1: the work on eight bytes at once of [text.Count], [text.IsUtf8] and [text.ByteFind]. Maxime Crochemore and
   Dominique Perrin, *Two-way string-matching*, 1991: the search of a long part.
+- Mark Davis and Ken Whistler, *Unicode Normalization Forms*, UAX #15, and *Unicode Collation Algorithm*, UTS #10,
+  version 16.0, 2024; *Unicode Locale Data Markup Language, Part 5: Collation*, UTS #35, and CLDR 46: the forms, the
+  algorithm and the root order of [text.Normalize] and [text.SortKey].
 - Ken Thompson, *Regular expression search algorithm*, 1968, and Russ Cox, *Regular Expression Matching Can Be Simple
   And Fast*, 2007, and *the Virtual Machine Approach*, 2009: the method of [std/regex]. See [References](references.md#texts-and-formats).
 

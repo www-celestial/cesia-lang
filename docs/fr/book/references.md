@@ -276,6 +276,22 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   <https://www.rfc-editor.org/rfc/rfc9110>, et "HTTP/1.1", RFC 9112, 2022. <https://www.rfc-editor.org/rfc/rfc9112>.
   Les méthodes, les statuts, les en-têtes, les connexions persistantes (gardées ouvertes d'une requête à l'autre) :
   [std/http].
+- R. Fielding, M. Nottingham, J. Reschke (éditeurs). "HTTP Caching", RFC 9111, 2022.
+  <https://www.rfc-editor.org/rfc/rfc9111> ; P. McManus. "The Immutable Cache-Control Extension", RFC 8246, 2017.
+  <https://www.rfc-editor.org/rfc/rfc8246> ; M. Nottingham. "HTTP Cache-Control Extensions for Stale Content", RFC 5861,
+  2010. <https://www.rfc-editor.org/rfc/rfc5861>. [http.CacheControl], et avec les sections 8.8 et 13 de la RFC 9110 les
+  entity tags, l'ordre des conditions et le `304` de [http.Cached], comme les vérifient `http.ServeContent` de Go et
+  `ConditionalGetMiddleware` de Django.
+- P. Deutsch, J-L. Gailly. "ZLIB Compressed Data Format Specification version 3.3", RFC 1950, 1996 ; P. Deutsch.
+  "DEFLATE Compressed Data Format Specification version 1.3", RFC 1951, et "GZIP file format specification version
+  4.3", RFC 1952, 1996 ; J. Alakuijala, Z. Szabadka. "Brotli Compressed Data Format", RFC 7932, 2016 ; Y. Collet, M.
+  Kucherawy (éditeur). "Zstandard Compression and the 'application/zstd' Media Type", RFC 8878, 2021 ; W. Jaggard, M.
+  Kucherawy, F. Handte. "Zstandard Content-Encoding", RFC 9659, 2024, dont la fenêtre de 8 MiB est celle avec laquelle
+  décode un client HTTP. <https://www.rfc-editor.org/rfc/rfc1950>, <https://www.rfc-editor.org/rfc/rfc7932>,
+  <https://www.rfc-editor.org/rfc/rfc8878>, <https://www.rfc-editor.org/rfc/rfc9659>. [std/compress], sur zlib, brotli
+  et zstd, et [http.Compress].
+- Yoel Gluck, Neal Harris, Angelo Prado. "BREACH: Reviving the CRIME Attack", 2013. <https://www.breachattack.com/>.
+  Pourquoi une page qui montre un secret à côté de ce qu'un visiteur a tapé ne doit pas être compressée.
 - A. Barth. "The Web Origin Concept", RFC 6454, 2011. <https://www.rfc-editor.org/rfc/rfc6454>. Le header `Origin`,
   scheme, hôte et port, son hôte en ASCII : ce que [http.SameOrigin] compare au `Host`.
 - W3C. "Fetch Metadata Request Headers", Working Draft. <https://www.w3.org/TR/fetch-metadata/>. Le header
@@ -415,6 +431,20 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   [std/markdown].
 - Tom Preston-Werner, Pradyun Gedam et d'autres. TOML v1.0.0, 2021. <https://toml.io/en/v1.0.0>. `cesia.toml` est lu
   comme un sous-ensemble strict de TOML : un fichier que Cesia accepte veut dire la même chose pour tout lecteur de TOML.
+- Mark Davis, Ken Whistler (éditeurs). "Unicode Normalization Forms", Unicode Standard Annex #15, révision 56, Unicode
+  16.0, 2024. <https://www.unicode.org/reports/tr15/>. NFC, NFD, NFKC et NFKD, et l'ordre canonique et la composition
+  qui les sous-tendent : [text.Normalize]. Son `NormalizationTest.txt` est le test de `tests/unicode`.
+- Ken Whistler, Markus Scherer (éditeurs). "Unicode Collation Algorithm", Unicode Technical Standard #10, version 16.0,
+  2024. <https://www.unicode.org/reports/tr10/> ; Unicode CLDR. "Unicode Locale Data Markup Language, Part 5:
+  Collation", UTS #35, et les données de CLDR 46, 2024. <https://www.unicode.org/reports/tr35/tr35-collation.html>. La
+  plus longue correspondance, les marques discontiguës, les poids implicites, la pondération shifted et la clé de tri
+  de [text.SortKey], sur `allkeys_CLDR.txt`, l'ordre racine de CLDR ; le `[backwards 2]` du français canadien. Ses
+  fichiers `CollationTest_CLDR` sont le test de `tests/unicode`.
+- M. Murchison, P. Eggert. "The Time Zone Information Format (TZif)", RFC 9636, 2024.
+  <https://www.rfc-editor.org/rfc/rfc9636>, et la Time Zone Database de l'IANA. <https://www.iana.org/time-zones>. Les
+  fichiers de `/usr/share/zoneinfo` que lit [date.Zone], lus comme les lit le package `time` de Go
+  (`zoneinfo_read.go`, licence BSD) : les changements écrits, puis la chaîne TZ de POSIX de la fin pour chaque année
+  suivante.
 - Howard Hinnant. "chrono-Compatible Low-Level Date Algorithms". <https://howardhinnant.github.io/date_algorithms.html>.
   Les jours à partir d'une date, et l'inverse, par ères de 400 ans, dans [std/date].
 

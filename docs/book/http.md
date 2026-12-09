@@ -184,6 +184,89 @@ http.Handler(http.Wrap(servedBy, shop))({Method: "GET", Path: "/", Query: "", He
 
 ![A GET / request goes through the middleware servedBy, which calls next(request), to the routes of shop, where the first that fits, GET /, leads to its handler, which gives 200 and Welcome; the response comes back through servedBy, which adds the header x-served-by, and leaves with 2 headers.](images/http-middleware.svg)
 
+
+## Caching
+
+A browser, or a cache between it and the server, keeps a response and asks again later whether it changed: with
+`If-None-Match` and the *entity tag* the response had (`ETag`), or with `If-Modified-Since` and its `Last-Modified`.
+When nothing changed, the server answers `304 Not Modified`, without a body, and the browser shows what it kept: the
+page costs a few hundred bytes instead of all of them. [http.ETag] makes the tag of a body, a hash of its bytes;
+[http.Cached] gives the `304` that a request's conditions ask for, or the response itself:
+
+```cesia
+prices = http.Html("<p>Bread 2.10</p>")
+tag = http.ETag(prices.Body)
+tag -->
+asked = {Method: "GET", Path: "/prices", Query: "", Headers: [{Name: "if-none-match", Value: tag}], Body: ""}
+http.Cached(asked, http.WithHeader("etag", tag, prices)).Status -->
+```
+
+The middleware [http.Conditional] does it for every route: it gives a `200` to a `GET` that has no `ETag` the tag of its
+body, and answers a request that holds it already with a `304`. A handler still runs each time, so it saves the network,
+not the work; a handler that knows its version without making the page, as the time a row changed, gives its own `ETag`
+or `Last-Modified` and calls [http.Precondition] first:
+
+```cesia
+cached = http.Wrap(http.Conditional, shop)
+first = http.Handler(cached)({Method: "GET", Path: "/", Query: "", Headers: [], Body: ""})
+again = http.Handler(cached)({Method: "GET", Path: "/", Query: "", Headers: [{Name: "if-none-match", Value: http.HeaderValue("etag", first.Headers)}], Body: ""})
+[first.Status, again.Status, again.Body] -->
+```
+
+The conditions are checked in the order of [RFC 9110](references.md#the-server-and-the-network), section 13.2.2: a
+`PUT` or `DELETE` whose `If-Match` names a tag that is no longer the current one gets `412 Precondition Failed`, so
+that two people who edit the same thing don't erase each other's change. A tag is *strong*, the same bytes, or *weak*,
+`W/"..."`, the same meaning: `If-None-Match` compares them weakly, `If-Match` strongly. [http.NotModified] keeps of the
+`200` only the headers a `304` may carry. [http.FileResponse] and [http.Static] given the request add the file's
+`ETag` and `Last-Modified` and answer `304` themselves.
+
+How long a response may be kept without asking is its `Cache-Control`, which [http.CacheControl] writes from its
+names ([RFC 9111](references.md#the-server-and-the-network)): `maxAge` for every cache, `sMaxAge` for the shared ones,
+`public` and `private`, `noCache` (keep it, but ask every time), `noStore` (keep nothing: a page of an account),
+`immutable` for a file whose name changes with its content, `staleWhileRevalidate`. [http.Vary] names the headers the
+response depends on, so that a cache keeps one version for each of their values. [http.FormatTime] and
+[http.ParseTime] write and read the dates of HTTP, the three forms RFC 9110 accepts:
+
+```cesia
+http.CacheControl(maxAge = 3600, public = true) -->
+http.CacheControl(noStore = true) -->
+http.Vary("accept-language", http.Plain("Bonjour")).Headers -->
+http.FormatTime(784111777) -->
+http.ParseTime("Sunday, 06-Nov-94 08:49:37 GMT") -->
+```
+
+## Compression
+
+Text compresses well: a page of HTML or a JSON of 100 KB often goes over the network in 15. A browser says the codings
+it reads in `Accept-Encoding`, `gzip, deflate, br, zstd`; the middleware [http.Compress] picks the one it prefers
+([http.PickEncoding], which reads the weights `;q=`), compresses the body with [std/compress](files.md#compressing),
+adds `Content-Encoding` and `Vary: accept-encoding`, and makes the `ETag` weak, since the bytes are no longer those it
+was made of. It leaves alone what gains nothing: a body under 1,400 bytes (`least`), which fits in one packet anyway, a
+type that is compressed already, as images, a response that has a `Content-Encoding` or says `no-transform`, a `206`.
+A streamed body is compressed piece by piece, each one flushed, so that a live page still arrives as it is written.
+Put it outside [http.Conditional], so that a `304` sees the tag that was sent:
+
+```cesia norun
+use std/compress
+z = compress.Open()!
+site = http.App()
+  then http.Get("/", r -> http.Html("<p>Hello</p>"))
+  then http.Wrap(http.Conditional)
+  then http.Wrap(http.Compress(z))
+http.Serve(site)
+```
+
+```cesia
+http.PickEncoding({Headers: [{Name: "accept-encoding", Value: "gzip, deflate, br, zstd"}]}, ["zstd", "br", "gzip"]) -->
+http.PickEncoding({Headers: [{Name: "accept-encoding", Value: "br;q=0.5, gzip"}]}, ["zstd", "br", "gzip"]) -->
+```
+
+The levels, [http.CompressLevels], are zstd 3, brotli 4 and gzip 6, those a server can afford for each response;
+compress the files that never change once, with brotli 11, and serve them as they are. Don't compress a page that
+shows a secret beside what a visitor typed, as a token of a form next to a search: the size of the compressed page
+tells whether the two share letters, which lets an attacker who can make the visitor's browser ask many times guess the
+secret (BREACH, 2013). [http.Compress] can't know which pages do: leave them out with `noTransform`, or keep the secret
+in a cookie.
 ## Serving
 
 [http.Serve] serves an application until the program gets a stop signal, as Ctrl-C: see [Stopping](#stopping). It listens on port 8080 unless `port`
@@ -510,7 +593,8 @@ app = http.App() then http.Route("POST", "/scans", upload, stream = 10485760)
 | To | Use |
 |---|---|
 | add a route | [http.Get], [http.Post], [http.Put], [http.Delete], [http.AnyMethod] for any method, [http.Route] for any one by name; a final `*` in a path takes the rest of it, in `r.Params["*"]` |
-| serve files | [http.Static] serves a folder under a prefix, and no path can leave the folder; [http.FileResponse] sends one file, its type from its extension |
+| serve files | [http.Static] serves a folder under a prefix, and no path can leave the folder; [http.FileResponse] sends one file, its type from its extension; given the request, both answer `304` by `ETag` and `Last-Modified` |
+| cache and compress | [http.ETag], [http.Cached], [http.Conditional], [http.Precondition] and [http.NotModified] for `304` and `412`; [http.CacheControl], [http.Vary], [http.FormatTime], [http.ParseTime]; [http.Compress] and [http.PickEncoding]: see [Caching](#caching) and [Compression](#compression) |
 | answer | [http.Plain], [http.Json], [http.Html], [http.Redirect], [http.NotFound], [http.Stream] for a body in pieces; [http.WithHeader] adds a header, [http.SetCookie] a cookie; [http.Reason] is the text of a status |
 | read a request | [http.BodyJson] its body as JSON, [http.Form] as a form, [http.HeaderValue] a header by its name in lower case; `r.Peer` is the address of the client, without its port, as [net.Peer] gives it, to limit a client by; [http.ParseUrl] takes a URL apart |
 | pass data on | a middleware puts a key in the request, as the person signed in, and the handler finds it there: see [http.Wrap] |
@@ -1036,6 +1120,16 @@ rebinding*), never happens.
 use std/result
 mine(address) = if address == "127.0.0.1" or address == "::1" result.Err({Kind: "http", Message: "This address is of this machine."}) else result.Ok(missing) end
 http.Fetch("http://localhost:8080/", peer = mine)   (* Err: This address is of this machine. *)
+```
+
+With `decode`, the api of [compress.Open], `Fetch` says in `Accept-Encoding` the codings it reads, and gives the body
+decoded, without its `Content-Encoding` and `Content-Length`; `maxBody` bounds the decoded body too, so that a small
+body that decodes to gigabytes (a *zip bomb*) is an `Err`. A coding it doesn't know leaves the body as it came:
+
+```cesia norun
+use std/compress
+z = compress.Open()!
+http.Fetch("https://example.org/", decode = z)!.Body   (* the page, though it came in brotli *)
 ```
 
 A program that asks the same server again and again, as a client of an API or of a collector, keeps its connection

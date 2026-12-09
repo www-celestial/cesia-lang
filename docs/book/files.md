@@ -427,6 +427,67 @@ date.DaysInMonth(2024, 2) -->
 date.IsLeap(1900) -->
 ```
 
+### Time zones
+
+An offset says where a clock stood at one instant, not where it will stand: Paris is one hour ahead of UTC in winter
+and two in summer, and the day it changes is the law's, which changes too. The IANA *time zone database* (tzdata) keeps
+the history and the rules of every place, by names as `Europe/Paris` or `America/New_York`, and every system has a copy
+of it in `/usr/share/zoneinfo`, which it updates. [date.Zone] reads one, and needs `--allow read=/usr/share/zoneinfo`;
+[date.In] gives the date an instant shows on its clocks, [date.AtZone] the instant of a time on them,
+[date.ZoneOffset] and [date.ZoneAbbreviation] the offset and the letters at an instant:
+
+```cesia norun
+paris = date.Zone("Europe/Paris")!
+york = date.Zone("America/New_York")!
+noon = date.Date(2026, 7, 1, 12)
+date.In(paris, noon) then date.Format()   (* "2026-07-01T14:00:00+02:00" *)
+date.In(york, noon) then date.Format()   (* "2026-07-01T08:00:00-04:00" *)
+date.AtZone(paris, date.Date(2026, 12, 24, 20)) then date.Format()   (* "2026-12-24T20:00:00+01:00" *)
+date.ZoneAbbreviation(date.ToUnix(noon), paris)   (* "CEST" *)
+```
+
+Twice a year a clock skips an hour or shows one twice. 02:30 doesn't exist in Paris on 29 March 2026: [date.AtZone]
+moves it later by the hour skipped, to 03:30. 02:30 on 25 October comes twice, in summer time then in winter time: it
+gives the first, as Java's `ZonedDateTime` and Python's `zoneinfo` do. [date.NextChange] gives the instant of the next
+change, and [date.IsSummerTime] tells whether summer time is on:
+
+```cesia norun
+date.AtZone(paris, date.Date(2026, 3, 29, 2, 30)) then date.Format()   (* "2026-03-29T03:30:00+02:00" *)
+date.AtZone(paris, date.Date(2026, 10, 25, 2, 30)) then date.Format()   (* "2026-10-25T02:30:00+02:00" *)
+date.NextChange(date.ToUnix(noon), paris) then date.FromUnix() then date.Format()   (* "2026-10-25T01:00:00Z" *)
+```
+
+The examples of this section don't run when the book is built, since its pages may read only their own folder; the
+same examples run in the reference of each function, under `cesia test`.
+
+A file of the database (the format TZif, [RFC 9636](references.md#texts-and-formats)) lists the changes of a place
+up to a few decades ahead, then ends with a rule in the form of the variable `TZ` of POSIX, `CET-1CEST,M3.5.0,M10.5.0/3`,
+which [date.Zone] applies to every year after, as Go's `time` package does: the clocks of 2150 are those of the law of
+today. [date.PosixZone] makes a zone of such a rule, [date.FixedZone] one of a fixed offset, [date.UtcZone] is UTC,
+and [date.ZoneNames] lists the names the system knows. A name is letters, digits and `/ _ - +`, and never leaves the
+folder, so a name that a user gave is safe to read.
+
+## Compressing
+
+[std/compress] compresses and decompresses bytes in the three formats of the web: gzip and deflate (zlib, RFC 1950 to
+1952), brotli (RFC 7932) and zstd (RFC 8878), with the system's libraries, which a release brings with it.
+[compress.Open] loads them, and needs `--allow ffi=z,ffi=brotlienc,ffi=brotlidec,ffi=zstd`, or the part of it for the
+formats you ask; [compress.Encode] and [compress.Decode] work on a whole text:
+
+```cesia norun
+use std/compress
+z = compress.Open()!
+packed = compress.Encode("gzip", text.Repeat(1000, "abc"), z)
+text.ByteLength(packed) < 100   (* true: 3,000 bytes in a few dozen *)
+compress.Decode("gzip", packed, z)! == text.Repeat(1000, "abc")   (* true *)
+```
+
+[compress.Decode] stops at `most` bytes out (256 MiB unless you say), with an `Err`: a file of a few kilobytes can
+decode to gigabytes (a *zip bomb*), so a program that decodes what it was sent bounds it. It reads a gzip file of
+several members, as `cat a.gz b.gz` makes, and zstd frames one after the other. [compress.Encoder] and
+[compress.Decoder] work piece by piece, for a body or a file larger than memory, `Flush` giving what can be decoded so
+far: what [http.Compress](http.md#compression) does to a streamed response.
+
 ## Next
 
 Your programs read and write the machine's files. The next chapter, [Data](data.md), works on many values at once: lists of records,
