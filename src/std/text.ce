@@ -1,0 +1,59 @@
+(* std/text's functions written in Cesia, beside its natives (src/std/natives.ce): the normalization and the collation
+   of Unicode, whose code and tables are std/unicode's, read at the first call that needs them. *)
+use std/list
+use std/unicode
+
+defn Normalize(form, s)
+  (** The text in a normalization form of Unicode 16.0 (UAX #15). A letter with an accent can be written two ways, é as
+      one character or as e and a combining accent after it: the two look the same and differ in bytes, so == says
+      they differ, and so do a key of a dictionary, a search, a unique index. Put texts in one form before you compare,
+      store or index them. "NFC" composes, as keyboards and most of the web write; "NFD" decomposes, the accents apart
+      after their letter, in Unicode's order; "NFKC" and "NFKD" also replace the characters kept for compatibility by
+      what they stand for, the ligature ﬁ by fi, ² by 2, a full-width Ａ by A, which suits a search and an identifier
+      but loses formatting. Hangul syllables compose and decompose by Unicode's algorithm. Bytes that aren't UTF-8 stay
+      as they are; a text of ASCII is the same in every form, and comes back as it is. Another form is an error.
+
+        decomposed = FromBytes([101, 204, 129])
+        decomposed == "é" --> false
+        Normalize("NFC", decomposed) == "é" --> true
+        Bytes(Normalize("NFD", "é")) --> [101, 204, 129]
+        Normalize("NFKC", "ﬁ²") --> "fi2" *)
+  unicode.Normalize(form, s)
+end
+
+defn IsNormalized(form, s)
+  (** Is the text in this normalization form already, "NFC", "NFD", "NFKC" or "NFKD": Normalize would give it back as
+      it is.
+
+        IsNormalized("NFC", "été") --> true
+        IsNormalized("NFD", "été") --> false *)
+  unicode.IsNormalized(form, s)
+end
+
+defn SortKey(s, locale = "root", strength = 3, shifted = false)
+  (** The key that sorts texts as people expect, by the Unicode Collation Algorithm (UTS #10) on the root order of
+      CLDR 46: letters by their base first, then accents, then case, so Émile comes before Zoé, côte after cote, and a
+      before B. It is a text of ASCII whose bytes sort in that order: give it to list.SortBy, keep it in a column to
+      sort a table by, compare two keys with < and ==. locale is "root", "en" or "fr", whose order is the root one, or
+      "fr-CA", Canadian French, which reads the accents from the end of the word: cote, côte, coté, côté. strength is
+      how many levels count: 1, the letters alone (e, é and E are equal); 2, the accents too; 3, the case too. shifted
+      makes spaces and punctuation count for nothing at those levels, as a dictionary ignores the hyphen of de-luge;
+      with strength 4 they count last, to break the ties. Texts are compared as their NFD, so a decomposed é is é. A
+      locale other than these is an error: its order isn't known here.
+
+        list.SortBy(x -> SortKey(x), ["Zoé", "émile", "Émile", "eve"]) --> ["émile", "Émile", "eve", "Zoé"]
+        list.SortBy(x -> SortKey(x, locale = "fr-CA"), ["côté", "coté", "côte", "cote"]) --> ["cote", "côte", "coté", "côté"]
+        SortKey("Émile", strength = 1) == SortKey("emile", strength = 1) --> true
+        SortKey("de-luge", shifted = true) == SortKey("deluge", shifted = true) --> true *)
+  unicode.SortKey(s, locale = locale, strength = strength, shifted = shifted)
+end
+
+defn Collate(a, b, locale = "root", strength = 3, shifted = false)
+  (** The order of two texts as SortKey sorts them, with the same options: -1 when a comes first, 1 when b does, 0 when
+      they are equal at the levels that count.
+
+        Collate("Émile", "Zoé") --> -1
+        Collate("apple", "Apple") --> -1
+        Collate("cote", "côte", strength = 1) --> 0 *)
+  unicode.Collate(a, b, locale = locale, strength = strength, shifted = shifted)
+end

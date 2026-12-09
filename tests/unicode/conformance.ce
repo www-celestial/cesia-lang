@@ -1,0 +1,99 @@
+(* std/text's normalization and collation (std/unicode) against the conformance files of Unicode: NormalizationTest.txt
+   of the UCD 16.0.0, every invariant its header states, and CollationTest_CLDR_NON_IGNORABLE and _SHIFTED of CLDR 46,
+   whose lines are in the order of their sort keys. It reads the samples beside it; given the folder of the whole files,
+   NormalizationTest.txt, CollationTest_CLDR_NON_IGNORABLE_SHORT.txt and CollationTest_CLDR_SHIFTED_SHORT.txt, it runs
+   those, and checks that each code point Part 1 doesn't list is its own normal form:
+
+     cesia run --allow read conformance.ce FOLDER *)
+use std/io
+use std/sys
+use std/text
+use std/unicode
+use std/value
+
+defn hex(h)
+  (** The number of hexadecimal digits. *)
+  v = 0
+  for c in text.Chars(text.Upper(h))
+    v = v * 16 + text.ByteFind(c, 1, "0123456789ABCDEF") - 1
+  end
+  v
+end
+
+hexes(s) = [hex(h) for h in text.Split(" ", text.Trim(s)) if h != ""]   (* Code points in hexadecimal, by spaces. *)
+
+defn wrong(form, want, sources)
+  (** How many of the sources the form doesn't make want, each shown. *)
+  bad = 0
+  for c in sources
+    got = unicode.Normalize(form, c)
+    if not value.Equal(got, want)
+      io.Print("$form($c) = $got, not $want")
+      bad += 1
+    end
+  end
+  bad
+end
+
+defn normalization(path, whole)
+  (** The lines of NormalizationTest.txt checked, and the wrong ones. *)
+  bad = 0
+  n = 0
+  part = ""
+  listed = {}
+  for line in text.Lines(sys.Read(path)!)
+    l = text.Split("#", line)[1]
+    if text.StartsWith("@Part", l)
+      part = text.ByteSlice(6, 6, l)
+    else if text.Trim(l) != ""
+      n += 1
+      c = [hexes(x) for x in text.Split(";", l)]
+      if part == "1"
+        listed["$(c[1][1])"] = true
+      end
+      bad += wrong("NFC", c[2], [c[1], c[2], c[3]]) + wrong("NFC", c[4], [c[4], c[5]]) + wrong("NFD", c[3], [c[1], c[2], c[3]])
+      bad += wrong("NFD", c[5], [c[4], c[5]]) + wrong("NFKC", c[4], [c[1], c[2], c[3], c[4], c[5]]) + wrong("NFKD", c[5], [c[1], c[2], c[3], c[4], c[5]])
+    end
+  end
+  if whole
+    (* NFKD leaves it alone, so do the three others *)
+    for x in 0..0x10FFFF
+      if (x < 0xD800 or x > 0xDFFF) and not ("$x" in listed) and not value.Equal(unicode.Normalize("NFKD", [x]), [x])
+        io.Print("NFKD($x) isn't itself")
+        bad += 1
+      end
+    end
+  end
+  io.Print("normalization:", n, "lines,", bad, "wrong")
+end
+
+defn collation(path, shifted)
+  (** The lines of a CollationTest file in order, or those that aren't. *)
+  bad = 0
+  n = 0
+  before = missing
+  for line in text.Lines(sys.Read(path)!)
+    if line != "" and not text.StartsWith("#", line)
+      n += 1
+      cps = hexes(text.Split(";", line)[1])
+      key = unicode.SortKey(cps, strength = if shifted 4 else 3 end, shifted = shifted)
+      if not value.IsMissing(before) and before.Key > key
+        io.Print("$(before.Codes) sorts after $cps: $(before.Key) > $key")
+        bad += 1
+      end
+      before = {Codes: cps, Key: key}
+    end
+  end
+  io.Print("collation, shifted $shifted:", n, "lines,", bad, "out of order")
+end
+
+args = sys.Args
+if value.Len(args) > 0
+  normalization("$(args[1])/NormalizationTest.txt", true)
+  collation("$(args[1])/CollationTest_CLDR_NON_IGNORABLE_SHORT.txt", false)
+  collation("$(args[1])/CollationTest_CLDR_SHIFTED_SHORT.txt", true)
+else
+  normalization("normalization.txt", false)
+  collation("collation-non-ignorable.txt", false)
+  collation("collation-shifted.txt", true)
+end

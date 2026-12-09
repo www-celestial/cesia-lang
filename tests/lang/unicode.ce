@@ -1,0 +1,38 @@
+(* std/text's normalization and collation (src/unicode): round trips of the four forms, Hangul, compatibility
+   characters, bytes that aren't UTF-8, the sort of French names in the root order and in fr-CA's, the levels of
+   strength, shifted punctuation, and the errors of a wrong form, locale or strength. The conformance tests of Unicode
+   run in tests/unicode_test.ml. *)
+use std/fiber
+use std/list
+use std/result
+use std/text
+use std/value
+
+acute = text.FromBytes([204, 129])   (* U+0301, the combining acute accent *)
+cedilla = text.FromBytes([204, 167])   (* U+0327, the combining cedilla *)
+samples = ["été", "Ça va", "Ångström", "한국어", "ﬁ²", "Ａ", "ẛ̣", "e$acute", "c$cedilla$acute", "plain ASCII", ""]
+
+isRoundTrip() = list.All([text.Normalize("NFC", text.Normalize("NFD", s)) == text.Normalize("NFC", s) and text.Normalize("NFD", text.Normalize("NFC", s)) == text.Normalize("NFD", s) for s in samples])
+isIdempotent() = list.All([list.All([text.IsNormalized(f, text.Normalize(f, s)) for s in samples]) for f in ["NFC", "NFD", "NFKC", "NFKD"]])
+isComposed() = text.Normalize("NFC", "e$acute") == "é" and text.Normalize("NFD", "é") == "e$acute" and text.ByteLength(text.Normalize("NFD", "Ç")) == 3
+(* the marks in canonical order: the cedilla (class 202) before the acute (230), whichever comes first *)
+isOrdered() = text.Normalize("NFD", "c$acute$cedilla") == text.Normalize("NFD", "c$cedilla$acute") and text.Normalize("NFC", "c$acute$cedilla") == "ḉ"
+isHangul() = text.ByteLength(text.Normalize("NFD", "한")) == 9 and text.Normalize("NFC", text.Normalize("NFD", "한국어")) == "한국어"
+isCompatibility() = text.Normalize("NFKC", "ﬁ²Ａ") == "fi2A" and text.Normalize("NFC", "ﬁ²Ａ") == "ﬁ²Ａ" and text.Normalize("NFKD", "ẛ̣") == text.FromBytes([115, 204, 163, 204, 135])
+isNotUtf8Kept() = value.Equal(text.Bytes(text.Normalize("NFC", text.FromBytes([255, 101, 204, 129]))), [255, 195, 169])
+isFormChecked() = not text.IsNormalized("NFC", "e$acute") and text.IsNormalized("NFD", "e$acute") and text.Normalize("nfc", "e$acute") == "é"
+
+names = ["Zoé", "zoe", "Émile", "émile", "Eve", "ève", "Ève", "Œdipe", "Adèle", "adele", "Ångström", "Zola"]
+isRootOrder() = value.Equal(list.SortBy(x -> text.SortKey(x), names), ["adele", "Adèle", "Ångström", "émile", "Émile", "Eve", "ève", "Ève", "Œdipe", "zoe", "Zoé", "Zola"])
+isFrenchIsRoot() = list.All([text.SortKey(x, locale = "fr") == text.SortKey(x) and text.SortKey(x, locale = "fr-FR") == text.SortKey(x) and text.SortKey(x, locale = "en") == text.SortKey(x) for x in names])
+isCanadian() = value.Equal(list.SortBy(x -> text.SortKey(x, locale = "fr-CA"), ["côté", "coté", "côte", "cote"]), ["cote", "côte", "coté", "côté"]) and value.Equal(list.SortBy(x -> text.SortKey(x), ["côté", "coté", "côte", "cote"]), ["cote", "coté", "côte", "côté"])
+isDecomposedSame() = text.SortKey("e$(acute)mile") == text.SortKey("émile")
+isStrength() = text.Collate("Émile", "emile", strength = 1) == 0 and text.Collate("Émile", "emile", strength = 2) == 1 and text.Collate("Emile", "emile", strength = 2) == 0 and text.Collate("Emile", "emile") == 1
+isShifted() = text.Collate("de-luge", "deluge", shifted = true) == 0 and text.Collate("de-luge", "deluge") == -1 and text.Collate("de luge", "deluge", shifted = true, strength = 4) == -1
+isKeyAscii() = list.All([list.All([b >= 33 and b <= 126 for b in text.Bytes(text.SortKey(x, strength = 4, shifted = true))]) for x in names])
+isPrefixFirst() = text.SortKey("Zo") < text.SortKey("Zoé") and text.SortKey("") < text.SortKey("a")
+isIdeographs() = text.Collate("一", "丁") == -1 and text.Collate("z", "一") == -1
+isCollate() = text.Collate("a", "a") == 0 and text.Collate("b", "a") == 1 and text.Collate("a", "b") == -1
+
+fails(f) = result.IsErr(fiber.Wait(fiber.Spawn(f)))
+isRefused() = fails(() -> text.Normalize("NFX", "a")) and fails(() -> text.SortKey("a", locale = "sv")) and fails(() -> text.SortKey("a", strength = 5)) and fails(() -> text.Collate("a", 1))

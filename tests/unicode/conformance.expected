@@ -1,0 +1,4 @@
+normalization: 501 lines, 0 wrong
+collation, shifted false: 5114 lines, 0 out of order
+collation, shifted true: 5645 lines, 0 out of order
+exit 0
