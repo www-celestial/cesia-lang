@@ -594,8 +594,8 @@ let () =
                 Lget k; Lget 0; Lget i; array_get_u rt.bytes; store8 0;
                 Lget k; I32 1; i32_add; Lset k; Lget i; I32 1; i32_add; Lset i; Br 0 ]) ]);
             I32 0; Lget k; Lget 1; host rt "write"; Br 0 ]) ]) ]);
-  (* The message [t] with the texts [a] and [b] for its \001 and \002, the hint [h], at [site]. *)
-  def "fail" (fun rt -> [ nn rt.bytes; nl rt.bytes; nl rt.bytes; nl rt.bytes; I32; I32 ], [], fun fb ->
+  (* The message [t] with the texts [a] and [b] for its \001 and \002, the hint [h], at [site], with its code. *)
+  def "fail" (fun rt -> [ nn rt.bytes; nl rt.bytes; nl rt.bytes; nl rt.bytes; I32; I32; nn rt.bytes ], [], fun fb ->
       let x = local fb (nn rt.buf) and i = local fb I32 and c = local fb I32 and n = local fb I32 in
       [ call rt "flush"; call rt "buf_new"; Lset x; Lget 0; array_len; Lset n ]
       @ upto i n [ Lget 0; Lget i; array_get_u rt.bytes; Lset c;
@@ -605,6 +605,7 @@ let () =
                          If (Bnone, [ Lget x; Lget 3; as_non_null; call rt "buf_add" ], [ Lget x; Lget c; call rt "buf_byte" ]) ]) ]
       @ [ Lget x; call rt "buf_done"; I32 3; call rt "send";
           Lget 1; ref_is_null; If (Bnone, [], [ Lget 1; as_non_null; I32 4; call rt "send" ]);
+          Lget 6; I32 5; call rt "send";
           Lget 5; Gget (depth rt); Lget 4; host rt "fail"; unreachable ])
 
 (* The kinds of errors, as the interpreter names them (Value.kind_name), by their number for the loader. *)
@@ -614,9 +615,15 @@ let k_field = 4
 let k_math = 5
 let k_user = 7
 
+(* The code of a message, " [E0301]", and its hint, else the help of its page, as the interpreter finds them when it
+   shows an error: found at the build from its text, with "\001" and "\002" for what only the run knows. *)
+let coded (m : Messages.t) = match Tooling.docs_code () with Ok d -> d.describe None ~file:"" m.text m.hint | Error _ -> "", m.hint
+
 (* Fails with a message of Messages made with "\001" and "\002" for its operands, which [operands] puts on the stack as
-   texts, at the site [site] puts there; [kind] is the error's, which a fiber's task holds. *)
+   texts, at the site [site] puts there; [kind] is the error's, which a fiber's task holds. The loader writes its code
+   after the message, which a fiber's task gets without it, as with the interpreter. *)
 let fail ?(kind = k_type) rt (m : Messages.t) operands site =
+  let code, hint = coded m in
   let ops =
     match operands with
     | [] -> [ Rnull (T rt.bytes); Rnull (T rt.bytes) ]
@@ -624,7 +631,8 @@ let fail ?(kind = k_type) rt (m : Messages.t) operands site =
     | [ a; b ] -> a @ b
     | _ -> invalid_arg "Rt.fail"
   in
-  [ text rt m.text; (match m.hint with Some h -> text rt h | None -> Rnull (T rt.bytes)) ] @ ops @ [ I32 kind ] @ site @ [ call rt "fail"; unreachable ]
+  [ text rt m.text; (match hint with Some h -> text rt h | None -> Rnull (T rt.bytes)) ] @ ops @ [ I32 kind ] @ site
+  @ [ text rt code; call rt "fail"; unreachable ]
 
 let a1 = "\001"
 let a2 = "\002"
@@ -1397,8 +1405,9 @@ let () =
       @ upto i n [ Lget w; Lget i; Lget a; as_non_null; Lget i; call rt "elem"; call rt "share"; array_set rt.vals ]
       @ upto i m [ Lget w; Lget n; Lget i; i32_add; Lget b; as_non_null; Lget i; call rt "elem"; call rt "share"; array_set rt.vals ]
       @ [ I32 1; Lget n; Lget m; i32_add; Lget w; call rt "list_of" ]);
-  (* bug.Panic(x): an error of the program, its message the text of x. *)
-  def "panic" (fun rt -> [ v; I32 ], [ v ], fun _ -> fail ~kind:k_user rt (Messages.plain a1) [ [ Lget 0; call rt "text_of" ] ] [ Lget 1 ])
+  (* bug.Panic(x): an error of the program, its message the text of x, with the code and the hint that its call found. *)
+  def "panic" (fun rt -> [ v; I32; nn rt.bytes; nl rt.bytes ], [ v ], fun _ ->
+      [ text rt a1; Lget 3; Lget 0; call rt "text_of"; Rnull (T rt.bytes); I32 k_user; Lget 1; Lget 2; call rt "fail"; unreachable ])
 
 (* list.Take, list.Skip and list.Reverse: the cells picked, a list of their kind ([Lists.picked_list]). *)
 let () =

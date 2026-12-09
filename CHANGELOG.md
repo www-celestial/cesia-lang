@@ -531,15 +531,14 @@
 
 ### Tools
 
-- Error codes: each error of Cesia and each check of `cesia check` has a code, `E0201` or `W0102`, after its message, and
-  a page, in English and French, with code that gives it, the fix and why: the book Error codes, and `cesia explain CODE`
-  (a code, a check's name, or the whole message; alone, the list). A message with no hint of its own gets the help of its
-  page. A code keeps its meaning from one version to the next.
-- Did you mean: a name that doesn't exist names the nearest one in scope or a keyword, a name of a package, a field or a
-  method, a key of a dictionary, an argument's name, a type, a struct, a module of a `use`, and a name of `std/` with
-  the `use` to write; and so do the tables and fields of `cesia.toml`, the commands and options of `cesia`, the
-  permissions of `--allow` and the limits of `--limit`. Distances as CPython weighs them for its suggestions, with two
-  letters swapped as one edit (Damerau).
+- Error codes: each error of Cesia and each check of `cesia check` has a code, `E0201` or `W0102`, after its message,
+  and a page, in English and French, with code that gives it, the fix and why: the book Error codes, and `cesia explain
+  CODE` (a code, a check's name, or the whole message; alone, the list). A message with no hint of its own gets the help
+  of its page, in a build for WebAssembly too. A code keeps its meaning from one version to the next.
+- Did you mean: a name that doesn't exist names the nearest one in scope or a keyword, a name of a package, an
+  argument's name, a type, a struct, a module of a `use`, and a name of `std/` with the `use` to write; and so do the
+  tables and fields of `cesia.toml`, the commands and options of `cesia`, the permissions of `--allow` and the limits of
+  `--limit`. Distances as CPython weighs them for its suggestions, with two letters swapped as one edit (Damerau).
 - `cesia check` finds what runs but is surely a mistake, from the checks of pyflakes and ruff, Clippy, go vet and
   staticcheck, ESLint's recommended rules, TypeScript's strict mode and pylint: a variable, a loop variable, a parameter
   (off by default), an import, a `use` or a private name never read; a value overwritten before it is read, a parameter

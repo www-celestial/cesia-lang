@@ -408,7 +408,7 @@ val process_ended : t
 val need_process : string -> string -> t
 val input_closed : t
 val dict_key : string -> t
-val dict_absent : ?near:string -> string -> t
+val dict_absent : string -> t
 val dict_index : t
 val dict_pair : string -> t
 val need_dict : string -> string -> t

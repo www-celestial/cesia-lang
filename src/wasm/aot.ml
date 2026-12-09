@@ -1638,7 +1638,12 @@ let () =
       expr fc args.(0) V @ expr fc args.(1) V @ site fc pos @ [ call fc.st.rt "reshape" ] @ convert fc ~from:V ~into:k);
   reg "bug" "Panic" (fun fc args pos k ->
       arity fc pos args 1;
-      expr fc args.(0) V @ site fc pos @ [ call fc.st.rt "panic" ] @ convert fc ~from:V ~into:k);
+      (* A text written in the call, its holes aside, gives the code of its message, as std/result's Unwrap does. *)
+      let shape = match args.(0).e with Ltext s -> s | Interp parts -> String.concat "" (Array.to_list (Array.map (function Lit s -> s | Hole _ -> a1) parts)) | _ -> "" in
+      let code, hint = coded (Messages.plain shape) in
+      let rt = fc.st.rt in
+      expr fc args.(0) V @ site fc pos @ [ text rt code; (match hint with Some h -> text rt h | None -> Rnull (T rt.bytes)); call rt "panic" ]
+      @ convert fc ~from:V ~into:k);
   let is name test =
     reg "value" name (fun fc args pos k ->
         arity fc pos args 1;

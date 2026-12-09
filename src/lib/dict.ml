@@ -51,12 +51,6 @@ let drop ctx name k m =
     Trie.drop m (Trie.hash k) k
   | _ -> not_map ctx name m
 
-(* The text key of a map nearest to a text key it doesn't have, for the message that says so. *)
-let near_key k m =
-  match k, m with
-  | Text name, Dict _ -> let items = Trie.items m in Messages.near name (List.filter_map (fun i -> match items.(2 * i) with Text s -> Some s | _ -> None) (List.init (Array.length items / 2) Fun.id))
-  | _ -> None
-
 let items ctx name m =
   match m with
   | Dict _ -> Trie.items m

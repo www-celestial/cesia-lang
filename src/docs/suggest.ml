@@ -67,12 +67,6 @@ let struct_names w =
     (fun (md : modul) -> Array.to_list md.cells |> List.filter_map (function Fun { proto; _ } when Resolve.struct_fields proto.func <> None -> Some proto.func.fname | _ -> None))
     (Array.to_list w.modules)
 
-(* The fields and methods of a struct of that name. *)
-let members w sname =
-  let fields = List.concat_map (fun f -> match Resolve.struct_fields f with Some fs -> List.map fst (Array.to_list fs) | None -> []) (funcs w sname) in
-  let methods = Hashtbl.fold (fun (_, s, name) _ acc -> if s = sname then name :: acc else acc) w.methods [] in
-  fields @ methods
-
 let source w file = match Loader.source_of w file with Some s -> Some s | None -> (try Some (In_channel.with_open_bin file In_channel.input_all) with Sys_error _ -> None)
 
 (* The folders beside the last part of a use's path, from the root of the project. *)
@@ -83,7 +77,9 @@ let folders w upath =
 
 let scan text format f = try Some (Scanf.sscanf text format f) with Scanf.Scan_failure _ | End_of_file | Failure _ -> None
 
-(* The hint of a message of [code], when a name near the one it names exists. *)
+(* The hint of a message of [code], when a name near the one it names exists. None for a field a struct lacks (E0501):
+   its name is known only as the program runs, and a build for WebAssembly, which writes the errors of cesia run, can't
+   find one near it. *)
 let hint w ~file code text =
   let mean = Option.map Codes.did_you_mean in
   match code with
@@ -94,13 +90,6 @@ let hint w ~file code text =
     Option.bind (scan text "Module %S has no name %S." (fun a n -> a, n)) (fun (alias, name) ->
         Option.bind (Option.bind (source w file) (fun src -> use_of src alias)) (fun upath ->
             Option.map (fun n -> Codes.did_you_mean (alias ^ "." ^ n)) (Codes.near name (package_names w upath))))
-  | "E0501" ->
-    let named = match scan text "%s@ has no field or method %S." (fun s n -> s, n) with Some x -> Some x | None -> scan text "%s@ has no field %S." (fun s n -> s, n) in
-    (match named with
-     | Some (sname, name) -> mean (Codes.near name (members w sname))
-     | None ->
-       (* This struct: the one it is isn't said, so the fields of every struct of the program are candidates. *)
-       Option.bind (scan text "This struct has no field %S." Fun.id) (fun name -> mean (Codes.near name (List.concat_map (members w) (struct_names w)))))
   | "E0404" ->
     Option.bind (scan text "%s@ has no argument named %S." (fun f n -> f, n)) (fun (fname, name) ->
         let params = List.concat_map (fun (f : Ast.func) -> List.map (fun (p : Ast.param) -> p.pname) (Array.to_list f.params)) (funcs w fname) in

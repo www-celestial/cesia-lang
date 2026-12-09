@@ -23,20 +23,8 @@ near.ce:16:10: Name "math" doesn't exist. [E0201]
      |          ^^^^^^^^^
   math is a package of std/: write use std/math first.
 near.ce:17:5: Name "Bxo" doesn't exist. [E0201]
-  17 | b = Bxo(1, 2)
+  17 | B = Bxo(1, 2)
      |     ^^^
   Did you mean Box?
 check: 6 errors, 1 warning, in 1 file. cesia explain W0104 tells more.
-near-field.ce:7:11: This struct has no field "Widht". [E0501]
-  7 | io.Print(b.Widht)
-    |           ^
-  Did you mean Width?
-near-key.ce:5:14: This dictionary has no key: the text "Widht". [E0318]
-  5 | io.Print(size.Widht)
-    |              ^
-  Did you mean Width?
-near-index.ce:5:16: This dictionary has no key: the text "aple". [E0318]
-  5 | io.Print(prices["aple"])
-    |                ^
-  Did you mean "apple"?
 exit 1

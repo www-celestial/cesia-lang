@@ -1,5 +1,0 @@
-(* A key that a dictionary doesn't have, read by its index: the message names the key meant, as a text. *)
-use std/io
-
-prices = {"apple": 3, "pear": 2}
-io.Print(prices["aple"])

@@ -610,7 +610,7 @@ let rec field_slow ctx pm v name =
     Trie.vget vals (Trie.index keys (Trie.nvals vals) (Trie.hash (Text name)) (Text name))
   | Dict _ ->
     (match Trie.find v (Trie.hash (Text name)) (Text name) with
-     | Undef -> Runtime.fail ctx Index (Messages.dict_absent ?near:(Dict.near_key (Text name) v) (Value.describe (Text name)))
+     | Undef -> Runtime.fail ctx Index (Messages.dict_absent (Value.describe (Text name)))
      | x -> Value.share x)
   | Array a ->
     Runtime.build ctx (a.rows * a.cols);

@@ -411,7 +411,7 @@ let process_ended = plain "This process has ended."
 let need_process name a = plain (Printf.sprintf "%s needs a process, not %s." name a)
 let input_closed = plain "The input of this process is closed."
 let dict_key a = plain (Printf.sprintf "A dictionary key is a number or a text, not %s." a)
-let dict_absent ?near k = { text = Printf.sprintf "This dictionary has no key: %s." k; hint = Option.map (Printf.sprintf "Did you mean %s?") near }
+let dict_absent k = plain (Printf.sprintf "This dictionary has no key: %s." k)
 let dict_index = plain "A dictionary takes one key between its brackets."
 let dict_pair a = plain (Printf.sprintf "Dict needs structs with a Key and a Value, not %s." a)
 let need_dict name a = plain (Printf.sprintf "%s needs a dictionary, not %s." name a)

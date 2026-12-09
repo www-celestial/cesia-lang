@@ -229,7 +229,7 @@ let read1 ctx v ix =
     let k = key_of ctx [| ix |] in
     (match Dict.get ctx "" k v with
      | Some x -> Value.share x
-     | None -> Runtime.fail ctx Index (Messages.dict_absent ?near:(Option.map (Printf.sprintf "%S") (Dict.near_key k v)) (Value.describe k)))
+     | None -> Runtime.fail ctx Index (Messages.dict_absent (Value.describe k)))
   | Array a ->
     (match ix with
      | At i ->

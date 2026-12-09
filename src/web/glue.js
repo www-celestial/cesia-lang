@@ -1,7 +1,7 @@
 // The loader of a Cesia program compiled to WebAssembly by cesia build --target wasm: it runs the module beside it, in a
 // page (<script type="module" src="NAME.js">, the output on the console) or in Node (node NAME.js, the output on stdout
-// and stderr, the exit code 1 after an error). The module writes through its memory; an error gives its message and
-// hint, then its site and depth: the loader writes it as Cesia does, from the sites of the custom section cesia.sites.
+// and stderr, the exit code 1 after an error). The module writes through its memory; an error gives its message, its
+// hint and its code, then its site and depth: the loader writes it as Cesia does, from the sites of the custom section cesia.sites.
 //
 // Fibers. The main program and each fiber are calls of the module that JavaScript Promise Integration (JSPI) can
 // suspend: a fiber that waits calls park, which gives a promise and suspends the fiber's stack, all of it, until the
@@ -25,7 +25,7 @@ for (const p of scripts.values()) p.catch(() => {})
 const SCRATCH = 16384, CALLS = 20480, WINDOW = 65536, SLICE = 8
 const KINDS = ['syntax', 'name', 'type', 'index', 'field', 'math', 'permission', 'user', 'io']
 const jspi = typeof WebAssembly.Suspending === 'function'
-let memory, module, x, table, msg = [], hint = [], lines = ['', '']
+let memory, module, x, table, msg = [], hint = [], code = [], lines = ['', '']
 const decoder = new TextDecoder()
 const encoder = new TextEncoder()
 class Stop extends Error {}
@@ -80,12 +80,12 @@ function site (i) {
 // task then gets the Err of it, and the fiber stops.
 function fail (here, depth, kind) {
   const calls = Array.from(new Int32Array(memory.buffer, CALLS, depth + 2)), m = new Uint8Array(msg.flat()), h = decoder.decode(new Uint8Array(hint.flat()))
-  const fib = current, by = hint.length > 0
-  msg = []; hint = []
-  later_sites(() => report(here, depth, kind, calls, m, h, by, fib))
+  const fib = current, by = hint.length > 0, c = decoder.decode(new Uint8Array(code.flat()))
+  msg = []; hint = []; code = []
+  later_sites(() => report(here, depth, kind, calls, m, h, by, fib, c))
   throw new Stop()
 }
-function report (here, depth, kind, calls, m, h, by, fib) {
+function report (here, depth, kind, calls, m, h, by, fib, c) {
   const trace = []
   if (site(here)[2]) trace.push('in ' + site(here)[2])
   for (let d = depth; d >= 1; d--) if (site(calls[d])[2]) trace.push('called from ' + site(calls[d])[2])
@@ -93,7 +93,7 @@ function report (here, depth, kind, calls, m, h, by, fib) {
   let shown = here
   for (let d = depth; site(shown)[3] && d >= 1; d--) if (calls[d] >= 0 && !site(calls[d])[3]) shown = calls[d]
   const t = trace.length <= 20 ? trace : trace.slice(0, 10).concat(['... and ' + (trace.length - 10) + ' more'])
-  const s = site(shown), text = s[0] + decoder.decode(m) + '\n' + s[1] + (by ? '  ' + h + '\n' : '') + t.map(l => '  ' + l + '\n').join('')
+  const s = site(shown), text = s[0] + decoder.decode(m) + c + '\n' + s[1] + (by ? '  ' + h + '\n' : '') + t.map(l => '  ' + l + '\n').join('')
   out(2, encoder.encode(text))
   if (!node) dispatchEvent(new CustomEvent('cesia-error', { detail: text })) // for the page's telemetry: its place in the .ce, its calls
   if (main !== null && fib !== main) x.ended(fib, textOf(m), textOf(encoder.encode(KINDS[kind])), textOf(encoder.encode(site(here)[4])), site(here)[5])
@@ -359,7 +359,7 @@ const own = {
 const rt = {
   write (ptr, len, fd) {
     const b = new Uint8Array(memory.buffer, ptr, len).slice()
-    if (fd === 3) msg.push(...b); else if (fd === 4) hint.push(...b); else out(fd, b)
+    if (fd === 3) msg.push(...b); else if (fd === 4) hint.push(...b); else if (fd === 5) code.push(...b); else out(fd, b)
   },
   ftoa (x) {
     const b = encoder.encode(floatText(x))
