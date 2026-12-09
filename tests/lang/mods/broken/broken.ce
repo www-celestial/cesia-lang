@@ -1,0 +1,23 @@
+(** Services that stop inject.Of, each with its message: a cycle, a name nothing gives, an Err, two of one name. *)
+use std/inject {Maker, Service}
+use std/result
+
+(** Needs b. *)
+@Maker
+NewA(b) = 1
+
+(** Needs a. *)
+@Maker
+NewB(a) = 2
+
+(** Asks clok: a typo of clock. *)
+@Maker
+NewLate(clok) = 3
+
+(** Can't be made. *)
+@Maker
+NewKey() = result.Err("The setting Key is missing.")
+
+(** A second clock. *)
+@Service
+Clock = () -> 1

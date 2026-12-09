@@ -1,0 +1,41 @@
+(** std/inject: services declared by @Service and @Maker, asked by a parameter's name, a container as a value. *)
+use std/dict
+use std/inject {Named}
+use std/text
+use std/value
+use tests/lang/mods/broken
+use tests/lang/mods/services
+
+good() = inject.Of(from = ["tests/lang/mods/services"])
+
+defn handler(r, greeter, @Named("smtp") mail, tries = 3)
+  (** A handler: r, then two services, then a default that stays a default. *)
+  "$(greeter(r)) / $(mail(r)) / $(tries)"
+end
+
+(** Asks a service that no one gives. *)
+orphan(r, mailr) = r
+
+isEachKindOfProvider() = value.Equal(dict.Keys(good()!.Services), ["clock", "smtp", "greeter", "rates"])
+isAValueAsItIs() = good()!.Services["clock"]() == 1700000000
+isAMakerMadeFromWhatItAsks() = good()!.Services["greeter"]("Ada") == "hello Ada at 1700000000"
+isAMakersOkUnwrapped() = good()!.Services["rates"].Vat == 0.2
+isWhereEachComesFrom() = good()!.From["smtp"] == "tests/lang/mods/services.sendMail"
+isAsksStopsAtADefault() = value.Equal(inject.Asks(handler), ["greeter", "smtp"])
+isAsksWithNoFixed() = value.Equal(inject.Asks((a, b) -> 1, fixed = 0), ["a", "b"])
+isBindReadsOnce() = value.Len(inject.Bind(good()!, handler)!.Args) == 2
+isCallPassesThem() = inject.Call(inject.Bind(good()!, handler)!, "Bo") == "hello Bo at 1700000000 / mail to Bo / 3"
+isTheFrameworksCall() = (b -> b.Of("Cy", b.Args[1], b.Args[2]))(inject.Bind(good()!, handler)!) == "hello Cy at 1700000000 / mail to Cy / 3"
+isBindNamesWhatLacks() = inject.Bind(good()!, (r, greetr) -> 1).Error == "A function asks for greetr, and nothing gives it (did you mean greeter?)."
+isBindNamesTheFunction() = inject.Bind(good()!, orphan).Error == "orphan asks for mailr, and nothing gives it."
+isGivenBeside() = inject.Of(from = ["tests/lang/mods/services"], given = {Rate: 2})!.Services["rate"] == 2
+isGivenAsADictionary() = inject.Of(from = [], given = {"Rate": 2})!.From["rate"] == "given"
+isReplaceWins() = inject.Of(from = ["tests/lang/mods/services"], replace = {Clock: () -> 5})!.Services["greeter"]("x") == "hello x at 5"
+isTwoContainersShareNothing() = inject.Of(from = ["tests/lang/mods/services"], replace = {Clock: () -> 5}) != good() and good()!.Services["clock"]() == 1700000000
+isOnlyWhatIsAsked() = value.Equal(dict.Keys(inject.Of(from = ["tests/lang/mods/services", "tests/lang/mods/broken"], asked = ["greeter"], replace = {Clock: () -> 7})!.Services), ["clock", "greeter"])
+isEveryProblemAtOnce() = value.Equal(text.Split("\n", inject.Of(from = ["tests/lang/mods/services", "tests/lang/mods/broken"]).Error), [
+  "clock is provided by tests/lang/mods/broken.Clock and by tests/lang/mods/services.Clock: choose one with replace = {clock: ...}.",
+  "tests/lang/mods/broken.NewLate asks for clok, and nothing gives it (did you mean clock?).",
+  "tests/lang/mods/broken.NewKey: The setting Key is missing.",
+  "a needs b needs a: a cycle."])
+isTwoOfOneNameChosenByReplace() = not value.IsMissing(inject.Of(from = ["tests/lang/mods/services", "tests/lang/mods/broken"], replace = {Clock: () -> 1}, asked = ["clock"]).Value)

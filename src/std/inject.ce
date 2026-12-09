@@ -1,0 +1,256 @@
+(** Injection by name. A service is a value a program gives once, at its start: a mailer, the function that tells the
+    partners, a clock. @Service or @Maker declares one where it is written; a function asks for it by naming a parameter
+    after it; Of makes a container of the program's services, checked at once, and Bind reads a function's services
+    from it, once, so that each call passes them as plain arguments: nothing is looked up per call. A container is a
+    value: two in one process, as two tests, share nothing, and replace swaps a service for a fake in one line.
+
+    The way of Go's uber-go/fx and google/wire (MIT, Apache-2.0: providers, a graph checked before anything runs), with
+    services asked by a parameter's name as pytest's fixtures (MIT) and FastAPI's Depends (MIT) ask them, made once at
+    the start as Spring's singletons, and only when something asks for them, as Quarkus removes the beans nothing uses.
+    By name rather than by type: types are a plus in Cesia, never needed.
+
+      @Service
+      Clock = () -> 1700000000
+
+      @Maker
+      defn NewGreeter(clock)
+        name -> "hello $(name) at $(clock())"
+      end
+
+      c = Of()!
+      Call(Bind(c, (who, greeter) -> greeter(who))!, "Ada") --> "hello Ada at 1700000000"
+      text.EndsWith(".NewGreeter", c.From["greeter"]) --> true *)
+use std/dict
+use std/list
+use std/program
+use std/result
+use std/text
+use std/value
+
+annotation Service on [defn, value]
+  (** The value or the function under it is a service, named as the definition with a small first letter, or Name.
+
+        @Service(Name = "log")
+        defn Write(line)
+          "log: $(line)"
+        end *)
+  Name Text? = missing
+end
+
+annotation Maker on [defn]
+  (** The function under it makes a service, once, from the services its parameters name: NewCounter makes counter,
+      as Go names its constructors, or Name. It may give an Err, which stops Of with its message.
+
+        @Maker
+        NewCounter(clock) = () -> clock() + 1
+
+        Of()!.Services["counter"]() --> 1700000001 *)
+  Name Text? = missing
+end
+
+annotation Named on [param]
+  (** The parameter after it gets the service of this name, rather than the one its own name says.
+
+        Shout(line, @Named("log") out) = out(text.Upper(line))
+
+        Call(Bind(Of()!, Shout)!, "hi") --> "log: HI" *)
+  Service Text
+end
+
+struct Container
+  (** What Of makes: each service by name, and where each comes from (a package and a definition, or "given",
+      "replace"), for a page or a tool that shows them. *)
+  Services
+  From
+end
+
+(* A name with its first letter small, or capital. *)
+lowered(n) = if value.Len(n) < 2 text.Lower(n) else "$(text.Lower(text.Slice(1, 1, n)))$(text.Slice(2, value.Len(n), n))" end
+raised(n) = if value.Len(n) < 2 text.Upper(n) else "$(text.Upper(text.Slice(1, 1, n)))$(text.Slice(2, value.Len(n), n))" end
+
+(* The name of a service: Tell and tell are tell; a maker NewMailer makes mailer, as Go names its constructors. *)
+defn small(name, maker)
+  rest = if value.Len(name) > 3 text.Slice(4, value.Len(name), name) else "" end
+  lowered(if maker and text.StartsWith("New", name) and rest != "" and raised(rest) == rest rest else name end)
+end
+
+(* The name of the service of a label of Service or Maker: its Name, or the definition's. *)
+nameOf(e, maker) = if value.IsMissing(e.Value.Name) small(e.Name, maker) else e.Value.Name end
+
+(* A dictionary from a record {Tell: x} or a dictionary {"tell": x}, its names made small. *)
+named(given) = dict.Dict([{Key: lowered(p.Key), Value: p.Value} for p in dict.Pairs(if value.IsStruct(given) dict.Fields(given) else given end)])
+
+(* The edit distance of two names (Wagner and Fischer, « The String-to-String Correction Problem », 1974), a row at a time. *)
+defn distance(a, b)
+  row = [j for j in 0..value.Len(b)]
+  for i in 1..value.Len(a)
+    next = [i]
+    for j in 1..value.Len(b)
+      cost = if text.Slice(i, i, a) == text.Slice(j, j, b) 0 else 1 end
+      next = list.Append(list.Min([row[j + 1] + 1, next[j] + 1, row[j] + cost]), next)
+    end
+    row = next
+  end
+  row[value.Len(b) + 1]
+end
+
+(* « (did you mean tell?) » when a name given is near, else "". *)
+defn near(name, names)
+  close = [n for n in names if distance(name, n) <= list.Max([1, value.Len(name) / 3])]
+  if value.Len(close) == 0 "" else " (did you mean $(close[1])?)" end
+end
+
+(* f called with the values of an array, as many as it holds: up to 10. *)
+defn apply(f, a)
+  n = value.Len(a)
+  return f() if n == 0
+  return f(a[1]) if n == 1
+  return f(a[1], a[2]) if n == 2
+  return f(a[1], a[2], a[3]) if n == 3
+  return f(a[1], a[2], a[3], a[4]) if n == 4
+  return f(a[1], a[2], a[3], a[4], a[5]) if n == 5
+  return f(a[1], a[2], a[3], a[4], a[5], a[6]) if n == 6
+  return f(a[1], a[2], a[3], a[4], a[5], a[6], a[7]) if n == 7
+  return f(a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]) if n == 8
+  return f(a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]) if n == 9
+  f(a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10])
+end
+
+(* A cycle among makers that wait for each other: from the first, follow what each asks among them until a name comes
+   again. *)
+defn cycle(waiting)
+  asks = dict.Dict([{Key: p.Name, Value: p.Asks} for p in waiting])
+  path = [waiting[1].Name]
+  while true
+    next = list.FindFirst(a -> dict.Has(a, asks), asks[path[value.Len(path)]])
+    return "" if value.IsMissing(next)
+    if next in path
+      return "$(text.Join(" needs ", list.Append(next, list.Skip(list.IndexOf(next, path) - 1, path)))): a cycle."
+    end
+    path = list.Append(next, path)
+  end
+end
+
+defn Asks(f, fixed = 1)
+  (** The services a function asks, by name, from its parameters after the first fixed: each one's name, or the service
+      @Named gives before it. It stops at the first parameter with a default, which keeps its default. A framework reads
+      it at its start, to give Of the names its functions ask.
+
+        Asks((r, mailer, tries = 3) -> 1) --> ["mailer"]
+        Asks(Shout) --> ["log"] *)
+  renamed = dict.Dict([{Key: n.Part, Value: n.Value.Service} for n in program.Notes(f) if n.Kind == "param" and value.Equal(n.Annotation, Named)])
+  out = []
+  for p in list.Skip(fixed, program.Params(f))
+    if dict.Has(p.Name, renamed)
+      out = list.Append(renamed[p.Name], out)
+    else
+      return out if p.Default
+      out = list.Append(p.Name, out)
+    end
+  end
+  out
+end
+
+defn Of(from = missing, given = {}, replace = {}, asked = missing)
+  (** The container of the program's services: every @Service and @Maker of the packages loaded (or of those whose paths
+      from lists, as program.Packages names them), with given beside them (a record {Tell: x} or a dictionary {"tell": x}),
+      and replace winning over all. Each maker runs once, after the services it asks (Kahn's order, 1962); with asked, a
+      list of names, only those and what their makers ask are made. An Ok of a Container, or an Err of a text with every
+      problem, one a line: a name a maker asks that nothing gives, with a near one; two providers of one name; a cycle of
+      makers; a maker's Err.
+
+        Of(replace = {Clock: () -> 1})!.Services["clock"]() --> 1
+        Of(given = {Rate: 2})!.From["rate"] --> "given"
+        text.EndsWith("and by given: choose one with replace = {clock: ...}.", Of(given = {Clock: 1}).Error) --> true *)
+  wanted(e) = value.IsMissing(from) or e.Package in from
+  g = named(given)
+  r = named(replace)
+  all = list.Concat(list.Concat(
+    [{Name: nameOf(e, false), At: "$(e.Package).$(e.Name)", Value: e.Of} for e in program.Collected(Service) if wanted(e)],
+    [{Name: nameOf(e, true), At: "$(e.Package).$(e.Name)", Make: e.Of, Asks: Asks(e.Of, 0)} for e in program.Collected(Maker) if wanted(e)]),
+    [{Name: k, At: "given", Value: g[k]} for k in dict.Keys(g)])
+  problems = []
+  seen = {}
+  for p in all
+    if dict.Has(p.Name, seen) and not dict.Has(p.Name, r)
+      problems = list.Append("$(p.Name) is provided by $(seen[p.Name]) and by $(p.At): choose one with replace = {$(p.Name): ...}.", problems)
+    end
+    seen = dict.Put(p.Name, p.At, seen)
+  end
+  providers = list.Concat([p for p in all if not dict.Has(p.Name, r)], [{Name: k, At: "replace", Value: r[k]} for k in dict.Keys(r)])
+  given = dict.Dict([{Key: p.Name, Value: p.At} for p in providers])
+  (* What is asked, and what its makers ask in turn. *)
+  makers = dict.Dict([{Key: p.Name, Value: p.Asks} for p in providers if dict.Has("Make", p)])
+  need = {}
+  todo = if value.IsMissing(asked) dict.Keys(given) else asked end
+  while value.Len(todo) > 0
+    n = todo[1]
+    todo = list.Skip(1, todo)
+    if not dict.Has(n, need)
+      need = dict.Put(n, true, need)
+      todo = list.Concat(todo, dict.GetOr(n, [], makers))
+    end
+  end
+  made = dict.Dict([{Key: p.Name, Value: p.Value} for p in providers if dict.Has("Value", p) and dict.Has(p.Name, need)])
+  waiting = [p for p in providers if dict.Has("Make", p) and dict.Has(p.Name, need)]
+  for p in waiting
+    for a in p.Asks
+      if not dict.Has(a, given)
+        problems = list.Append("$(p.At) asks for $(a), and nothing gives it$(near(a, dict.Keys(given))).", problems)
+      end
+    end
+  end
+  failed = {}
+  going = true
+  while going
+    going = false
+    still = []
+    for p in waiting
+      if list.All([dict.Has(a, made) for a in p.Asks])
+        v = apply(p.Make, [made[a] for a in p.Asks])
+        if result.IsErr(v)
+          problems = list.Append("$(p.At): $(v.Error)", problems)
+          failed = dict.Put(p.Name, true, failed)
+        else
+          made = dict.Put(p.Name, if result.IsOk(v) v.Value else v end, made)
+        end
+        going = true
+      else
+        still = list.Append(p, still)
+      end
+    end
+    waiting = still
+  end
+  (* What waits still waits for a name nothing gives, said above, for a maker that failed, or for a cycle. *)
+  stuck = [p for p in waiting if list.All([dict.Has(a, given) and not dict.Has(a, failed) for a in p.Asks])]
+  if value.Len(stuck) > 0
+    problems = list.Append(cycle(stuck), problems)
+  end
+  if value.Len(problems) > 0 result.Err(text.Join("\n", list.Unique(problems))) else result.Ok(Container(made, given)) end
+end
+
+defn Bind(c, f, fixed = 1)
+  (** A function bound to its services: an Ok of {Of, Fixed, Args}, Args the services its parameters after the first
+      fixed ask (see Asks), in order, read once from the container; or an Err that names each one nothing gives. A
+      framework keeps Args beside the function and passes them at its own call, f(r, args[1], args[2]); Call does it for
+      the rest.
+
+        Bind(Of(given = {Rate: 2})!, (x, rate) -> x * rate)!.Args --> [2]
+        Bind(Of(given = {Rate: 2})!, (x, rat) -> x * rat).Error --> "A function asks for rat, and nothing gives it (did you mean rate?)." *)
+  wanted = Asks(f, fixed)
+  lacking = [a for a in wanted if not dict.Has(a, c.Services)]
+  if value.Len(lacking) > 0
+    shown = text.Slice(10, value.Len(value.Text(f)), value.Text(f))
+    who = if shown == "<anonymous>" "A function" else shown end
+    return result.Err(text.Join("\n", ["$(who) asks for $(a), and nothing gives it$(near(a, dict.Keys(c.Services)))." for a in lacking]))
+  end
+  result.Ok({Of: f, Fixed: fixed, Args: [c.Services[a] for a in wanted]})
+end
+
+defn Call(b, x = missing, y = missing, z = missing)
+  (** Calls a bound function with its fixed arguments, up to three, then its services: for a tool or a test, since a
+      framework passes Args at its own call.
+
+        Call(Bind(Of(given = {Rate: 2})!, (x, rate) -> x * rate)!, 21) --> 42 *)
+  apply(b.Of, list.Concat(list.Take(b.Fixed, [x, y, z]), b.Args))
+end

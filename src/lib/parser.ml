@@ -795,11 +795,12 @@ and note p i def kind part =
   let k = Printf.sprintf "@%s%s@%s;%s;%s" (Option.fold ~none:"" ~some:(fun a -> a ^ "~") a) s def kind part in
   let many = List.mem k p.noted in
   p.noted <- k :: p.noted;
-  p.extra <- (fun () -> noted p i (k ^ ";" ^ string_of_int (Pos.line p.toks.(i).pos)) (a, s) kind many) :: p.extra
+  p.extra <- (fun () -> noted p i def (k ^ ";" ^ string_of_int (Pos.line p.toks.(i).pos)) (a, s) kind many) :: p.extra
 
-(* A label as a hidden function #@S@def;kind;part;line, () -> S(args), which program.Collected calls. It names S, then
-   S's marks first: what S's declaration doesn't allow there is refused at load, at the label (Messages.undefined). *)
-and noted p i k (a, s) kind many =
+(* A label as a hidden function #@S@def;kind;part;line, () -> S(args), which program.Collected calls. It reads def (a
+   variable of the file so lives in its cell while the file runs), then S and S's marks: what S's declaration doesn't
+   allow there is refused at load, at the label (Messages.undefined). *)
+and noted p i def k (a, s) kind many =
   let at = p.toks.(i).pos in
   let named n = node p at (match a with Some a -> Field (node p at (Var (name a)), n) | None -> Var (name n)) in
   let f = in_func p "@" at (fun () ->
@@ -809,7 +810,7 @@ and noted p i k (a, s) kind many =
         | { e = Var _ | Field ({ e = Var _; _ }, _); _ } as e -> node p at (Call { callee = e; args = [||]; self_tail = false })
         | _ -> error p at Messages.note_form in
       let marks = [ s; "#" ^ s; "#" ^ s ^ "@" ^ kind ] @ if many then [ "#" ^ s ^ "@many" ] else [] in
-      [||], None, Array.of_list (List.map named marks @ [ node p at (Return { rvalue = Some e; tail = true }) ])) in
+      [||], None, Array.of_list (node p at (Var (name def)) :: List.map named marks @ [ node p at (Return { rvalue = Some e; tail = true }) ])) in
   node p at (Fn_def (name ("#" ^ k), f))
 
 and field_lines ?(on = "") p =

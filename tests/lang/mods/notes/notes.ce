@@ -1,9 +1,8 @@
 (** Annotations for tests/lang/annotations.ce, declared in a package of their own. *)
 
 annotation Command on [defn]
-  (** A command of a tool: its name and its help, collected with the function under it.
-
-        @Command("greet", Help = "Says hello.") *)
+  (** A command of a tool: its name and its help, collected with the function under it, as @Command("greet", Help =
+      "Says hello.") does. *)
   Name Text
   Help Text = ""
 
@@ -13,16 +12,12 @@ annotation Command on [defn]
 end
 
 annotation Tag on [defn, value, struct, field, param]
-  (** A word on anything, collected as it is.
-
-        @Tag("hot") *)
+  (** A word on anything, collected as it is: @Tag("hot"). *)
   Word Text = ""
 end
 
 annotation Retry on [defn]
-  (** Retries the function under it: Wrap gives what replaces it, at load.
-
-        @Retry(Times = 2) *)
+  (** Retries the function under it: Wrap gives what replaces it, at load, as @Retry(Times = 2) does. *)
   Times Int = 3
 
   defn Wrap(label, f)
@@ -31,9 +26,7 @@ annotation Retry on [defn]
 end
 
 annotation Where on [defn]
-  (** Where a function is: Collect's third parameter gets the entry of the label.
-
-        @Where *)
+  (** Where a function is: Collect's third parameter gets the entry of the label. *)
   defn Collect(label, f, at)
     "$(at.Name):$(at.Line)"
   end

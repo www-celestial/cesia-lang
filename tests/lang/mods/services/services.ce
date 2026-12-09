@@ -1,0 +1,23 @@
+(** Services for tests/lang/inject.ce: values, functions and makers, declared where they are written. *)
+use std/inject {Maker, Service}
+use std/result
+
+(** The time, fixed. *)
+@Service
+Clock = () -> 1700000000
+
+@Service(Name = "smtp")
+defn sendMail(to)
+  (** Sends a mail, as a test does: it says so. *)
+  "mail to $(to)"
+end
+
+@Maker
+defn NewGreeter(clock)
+  (** Makes the greeter from the clock. *)
+  name -> "hello $(name) at $(clock())"
+end
+
+(** A maker named by its label, which gives an Ok: the service is its value. *)
+@Maker(Name = "rates")
+Rating() = result.Ok({Vat: 0.2})
