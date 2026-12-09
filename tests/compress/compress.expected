@@ -1,0 +1,57 @@
+["zstd", "br", "gzip", "deflate"]
+zstd one call true true
+zstd level 1 true
+zstd flushed true
+zstd end true Ok("")
+zstd bytes true Ok("")
+zstd empty Ok("")
+zstd short Err({Kind: "compress", Message: "The zstd data stops before its end."})
+zstd most Err({Kind: "compress", Message: "The data decodes to more than 100 bytes."})
+zstd trailing true
+zstd damaged true
+br one call true true
+br level 1 true
+br flushed true
+br end true Ok("")
+br bytes true Ok("")
+br empty Ok("")
+br short Err({Kind: "compress", Message: "The br data stops before its end."})
+br most Err({Kind: "compress", Message: "The data decodes to more than 100 bytes."})
+br trailing true
+br damaged true
+gzip one call true true
+gzip level 1 true
+gzip flushed true
+gzip end true Ok("")
+gzip bytes true Ok("")
+gzip empty Ok("")
+gzip short Err({Kind: "compress", Message: "The gzip data stops before its end."})
+gzip most Err({Kind: "compress", Message: "The data decodes to more than 100 bytes."})
+gzip trailing true
+gzip damaged true
+deflate one call true true
+deflate level 1 true
+deflate flushed true
+deflate end true Ok("")
+deflate bytes true Ok("")
+deflate empty Ok("")
+deflate short Err({Kind: "compress", Message: "The deflate data stops before its end."})
+deflate most Err({Kind: "compress", Message: "The data decodes to more than 100 bytes."})
+deflate trailing true
+deflate damaged true
+Ok("Émile before Zoé
+")
+Ok("Émile before Zoé
+")
+Ok("Émile before Zoé
+")
+Ok("Émile before Zoé
+")
+Ok("Émile before Zoé
+")
+Ok("abcd")
+Err({Kind: "compress", Message: "The gzip data stops before its end."})
+Ok("abcd")
+true
+Err({Kind: "compress", Message: "lzw is no coding of Open: zstd, br, gzip or deflate."})
+exit 0

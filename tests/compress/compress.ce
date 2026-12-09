@@ -1,0 +1,55 @@
+(* std/compress on zlib, brotli and zstd: round trips in one call and in streams cut anywhere, bytes made by the tools
+   gzip, brotli, zstd and Python's zlib read back, and the errors of damaged, short, long and trailing data. *)
+use std/compress
+use std/encode
+use std/io
+use std/list
+use std/result
+use std/text
+
+defn main()
+  z = compress.Open()?
+  io.Print(z.Codings)
+  sample = text.Repeat(300, "Émile before Zoé, ")
+  pieces = [text.Repeat(k, "abc") for k in 1..60]
+  for coding in compress.Codings
+    packed = compress.Encode(coding, sample, z)
+    io.Print(coding, "one call", compress.Decode(coding, packed, z) == result.Ok(sample), text.ByteLength(packed) < 200)
+    io.Print(coding, "level 1", compress.Decode(coding, compress.Encode(coding, sample, z, level = 1), z) == result.Ok(sample))
+    e = compress.Encoder(coding, z)
+    made = [e.Write(p) for p in pieces]
+    flushed = e.Flush()
+    (* What a flush gave decodes by itself, before the end. *)
+    d = compress.Decoder(coding, z)
+    io.Print(coding, "flushed", d.Write("$(text.Join("", made))$flushed") == result.Ok(text.Join("", pieces)))
+    tail = "$(e.Write("end"))$(e.End())"
+    io.Print(coding, "end", d.Write(tail) == result.Ok("end"), d.End())
+    (* A byte at a time. *)
+    all = compress.Encode(coding, sample, z)
+    d = compress.Decoder(coding, z)
+    got = [d.Write(text.ByteSlice(k, k, all))? for k in 1..text.ByteLength(all)]
+    io.Print(coding, "bytes", text.Join("", got) == sample, d.End())
+    io.Print(coding, "empty", compress.Decode(coding, compress.Encode(coding, "", z), z))
+    io.Print(coding, "short", compress.Decode(coding, text.ByteSlice(1, 8, all), z))
+    io.Print(coding, "most", compress.Decode(coding, all, z, most = 100))
+    io.Print(coding, "trailing", result.IsErr(compress.Decode(coding, "$(all)x", z)) or coding == "gzip")
+    io.Print(coding, "damaged", result.IsErr(compress.Decode(coding, "not $coding at all", z)))
+  end
+  io.Print(compress.Decode("gzip", encode.Unhex("1f8b08000000000002033bdc999b9993aa90949a965f94aa10957f782517008f40045613000000")?, z))
+  io.Print(compress.Decode("br", encode.Unhex("0f0980c3896d696c65206265666f7265205a6fc3a90a03")?, z))
+  io.Print(compress.Decode("zstd", encode.Unhex("28b52ffd0458990000c3896d696c65206265666f7265205a6fc3a90aa514a062")?, z))
+  io.Print(compress.Decode("deflate", encode.Unhex("789c3bdc999b9993aa90949a965f94aa10957f78251700527d07e6")?, z))
+  (* deflate without zlib's header and check, as some servers send it. *)
+  io.Print(compress.Decode("deflate", encode.Unhex("3bdc999b9993aa90949a965f94aa10957f78251700")?, z))
+  (* Two gzip members, as gzip -c a b writes; a trailing byte after a gzip member is a member that stops short. *)
+  io.Print(compress.Decode("gzip", "$(compress.Encode("gzip", "ab", z))$(compress.Encode("gzip", "cd", z))", z))
+  io.Print(compress.Decode("gzip", "$(compress.Encode("gzip", "ab", z))x", z))
+  (* zstd frames one after the other; a window smaller than the frame asks is refused. *)
+  io.Print(compress.Decode("zstd", "$(compress.Encode("zstd", "ab", z))$(compress.Encode("zstd", "cd", z))", z))
+  big = list.Map(k -> "$k ", 1..300000) then text.Join("")
+  io.Print(result.IsErr(compress.Decode("zstd", compress.Encode("zstd", big, z, level = 19), z, window = 1024)))
+  io.Print(compress.Open(["lzw"]))
+  result.Ok(missing)
+end
+
+main()!

@@ -1,0 +1,664 @@
+(** Compression in the codings of HTTP's Content-Encoding (RFC 9110, section 8.4.1): gzip (RFC 1952) and deflate (the zlib
+    format, RFC 1950) through zlib, br (RFC 7932) through Google's brotli, zstd (RFC 8878) through Meta's zstd. These are
+    the C libraries of the system, or those beside the binary of a release, never written by hand here: zlib under its
+    own licence, brotli under MIT, zstd under BSD. Each needs its permission: --allow ffi=z for gzip and deflate,
+    ffi=brotlienc and ffi=brotlidec for br, ffi=zstd for zstd. Open gives an api of the codings it opened, which the other
+    functions take as their last argument. Decode stops at most bytes, so that a small hostile input can't fill the
+    memory (a "zip bomb"); the libraries keep their own memory bounded: 32 KiB of window for zlib, 16 MiB for brotli,
+    128 MiB for zstd unless window says less. The streams follow the APIs of the libraries and of Go's compress/gzip:
+    an Encoder whose pieces go out as they come, flushed when asked, and a Decoder that takes pieces of any size.
+
+      z = Open(["gzip"])!
+      Decode("gzip", Encode("gzip", "hello", z), z) --> result.Ok("hello") *)
+use std/bug
+use std/c
+use std/cesia
+use std/list
+use std/math
+use std/result
+use std/text
+use std/value
+
+(** The codings that Open knows, in the names of HTTP's Content-Encoding: the order a server prefers them in when a
+    client takes them all.
+
+      Codings --> ["zstd", "br", "gzip", "deflate"] *)
+Codings = ["zstd", "br", "gzip", "deflate"]
+
+(** The most bytes Decode and a Decoder give unless most says otherwise: 256 MiB.
+
+      DefaultMost --> 268435456 *)
+DefaultMost = 268435456
+
+chunk = 65536   (* The bytes of the block each call of a library writes into. *)
+
+failed(message) = result.Err({Kind: "compress", Message: message})
+
+defn zlibApi()
+  (** zlib's functions and the layout of its z_stream, whose uLong is 32 bits on Windows and 64 elsewhere. *)
+  lib = c.Open("z", version = 1)?
+  long = if text.Contains("windows", cesia.Native()) "u32" else "u64" end
+  result.Ok({
+    Layout: c.Struct(["ptr", "u32", long, "ptr", "u32", long, "ptr", "ptr", "ptr", "ptr", "ptr", "i32", long, long]),
+    Version: c.Fn("zlibVersion", [], "text", lib)?(),
+    DeflateInit: c.Fn("deflateInit2_", ["ptr", "i32", "i32", "i32", "i32", "i32", "text", "i32"], "i32", lib)?,
+    Deflate: c.Fn("deflate", ["ptr", "i32"], "i32", lib)?,
+    DeflateEnd: c.Fn("deflateEnd", ["ptr"], "i32", lib)?,
+    InflateInit: c.Fn("inflateInit2_", ["ptr", "i32", "text", "i32"], "i32", lib)?,
+    Inflate: c.Fn("inflate", ["ptr", "i32"], "i32", lib)?,
+    InflateReset: c.Fn("inflateReset", ["ptr"], "i32", lib)?,
+    InflateEnd: c.Fn("inflateEnd", ["ptr"], "i32", lib)?
+  })
+end
+
+defn brotliApi()
+  (** brotli's encoder and decoder, two libraries. *)
+  enc = c.Open("brotlienc", version = 1)?
+  dec = c.Open("brotlidec", version = 1)?
+  sizes = ["ptr", "ptr", "ptr", "ptr", "ptr"]
+  result.Ok({
+    EncoderNew: c.Fn("BrotliEncoderCreateInstance", ["ptr", "ptr", "ptr"], "ptr", enc)?,
+    EncoderSet: c.Fn("BrotliEncoderSetParameter", ["ptr", "i32", "u32"], "i32", enc)?,
+    EncoderStream: c.Fn("BrotliEncoderCompressStream", list.Concat(["ptr", "i32"], sizes), "i32", enc)?,
+    EncoderMore: c.Fn("BrotliEncoderHasMoreOutput", ["ptr"], "i32", enc)?,
+    EncoderDone: c.Fn("BrotliEncoderIsFinished", ["ptr"], "i32", enc)?,
+    EncoderFree: c.Fn("BrotliEncoderDestroyInstance", ["ptr"], "void", enc)?,
+    DecoderNew: c.Fn("BrotliDecoderCreateInstance", ["ptr", "ptr", "ptr"], "ptr", dec)?,
+    DecoderStream: c.Fn("BrotliDecoderDecompressStream", list.Concat(["ptr"], sizes), "i32", dec)?,
+    DecoderCode: c.Fn("BrotliDecoderGetErrorCode", ["ptr"], "i32", dec)?,
+    DecoderError: c.Fn("BrotliDecoderErrorString", ["i32"], "text", dec)?,
+    DecoderFree: c.Fn("BrotliDecoderDestroyInstance", ["ptr"], "void", dec)?
+  })
+end
+
+defn zstdApi()
+  (** zstd's streaming functions; its sizes are size_t, read as i64 so that an error code, near 2^64, is a small
+      negative number. *)
+  lib = c.Open("zstd", version = 1)?
+  result.Ok({
+    CNew: c.Fn("ZSTD_createCCtx", [], "ptr", lib)?,
+    CSet: c.Fn("ZSTD_CCtx_setParameter", ["ptr", "i32", "i32"], "i64", lib)?,
+    CStream: c.Fn("ZSTD_compressStream2", ["ptr", "ptr", "ptr", "i32"], "i64", lib)?,
+    CFree: c.Fn("ZSTD_freeCCtx", ["ptr"], "i64", lib)?,
+    DNew: c.Fn("ZSTD_createDCtx", [], "ptr", lib)?,
+    DSet: c.Fn("ZSTD_DCtx_setParameter", ["ptr", "i32", "i32"], "i64", lib)?,
+    DStream: c.Fn("ZSTD_decompressStream", ["ptr", "ptr", "ptr"], "i64", lib)?,
+    DFree: c.Fn("ZSTD_freeDCtx", ["ptr"], "i64", lib)?,
+    IsError: c.Fn("ZSTD_isError", ["i64"], "u32", lib)?,
+    ErrorName: c.Fn("ZSTD_getErrorName", ["i64"], "text", lib)?
+  })
+end
+
+defn Open(codings = Codings)
+  (** Loads the libraries of some codings, among Codings: an Ok of the api that the other functions take, its Codings
+      those it opened, in the order given; an Err that names the library missing. gzip and deflate need zlib (--allow
+      ffi=z), br brotli's encoder and decoder (ffi=brotlienc and ffi=brotlidec), zstd libzstd (ffi=zstd).
+
+        Open(["gzip", "deflate"])!.Codings --> ["gzip", "deflate"]
+        Open(["lzw"]) --> result.Err({Kind: "compress", Message: "lzw is no coding of Open: zstd, br, gzip or deflate."}) *)
+  for name in codings
+    if not (name in Codings)
+      return failed("$name is no coding of Open: zstd, br, gzip or deflate.")
+    end
+  end
+  zlib = if "gzip" in codings or "deflate" in codings zlibApi() else result.Ok(missing) end
+  brotli = if "br" in codings brotliApi() else result.Ok(missing) end
+  zstd = if "zstd" in codings zstdApi() else result.Ok(missing) end
+  for got in [zlib, brotli, zstd]
+    if result.IsErr(got)
+      return failed("A library of compression can't be opened: $(got.Error.Message)")
+    end
+  end
+  result.Ok({Codings: list.Unique(codings), Zlib: zlib.Value, Brotli: brotli.Value, Zstd: zstd.Value})
+end
+
+defn known(coding, api)
+  (** A coding that api opened: anything else is a bug of the caller. *)
+  bug.Assert(value.IsText(coding) and coding in api.Codings, "$coding is no coding this api opened: $(text.Join(", ", api.Codings)).")
+end
+
+(* A stream's state is C memory, which every copy of its record shares, as Cesia's own values are never shared: a
+   block of flags (its phase at 0, 0 not started, 1 running, 2 at the end of its data; the bytes it made at 8; for zlib's
+   decoder, the one byte it holds at 24, and whether it holds one at 16), its out block, and the blocks of its library.
+   End frees them all, so that a use after End stops on a freed block, never in C with a pointer gone. *)
+
+defn wordAt(n)
+  (** A block of 8 bytes holding n. *)
+  b = c.Alloc(8)
+  c.Set("u64", 0, n, b)
+  b
+end
+
+defn inBlock(piece)
+  (** The bytes of a piece in a block of their own, at least one byte, freed by the caller once the library read them. *)
+  b = c.Alloc(list.Max([text.ByteLength(piece), 1]))
+  c.Store(piece, 0, b)
+  b
+end
+
+phase(st) = c.Get("u64", 0, st.Flags)                 (* 0 not started, 1 running, 2 at the end of its data. *)
+setPhase(n, st) = c.Set("u64", 0, n, st.Flags)
+
+defn grown(st, bytes)
+  (** Counts the bytes a decoder made: an Err past its most. *)
+  made = c.Get("u64", 8, st.Flags) + text.ByteLength(bytes)
+  c.Set("u64", 8, made, st.Flags)
+  if made > st.Most failed("The data decodes to more than $(st.Most) bytes.") else result.Ok(bytes) end
+end
+
+(* ---- zlib ---- *)
+
+zfield(k, st) = c.Offset(k, st.Api.Zlib.Layout)   (* The offset of field k of a z_stream. *)
+
+defn zcall(st, f, flush)
+  (** One call of deflate or inflate into the out block: its status, the bytes it wrote, whether it filled the block,
+      and the bytes of input it has yet to read. *)
+  z = st.Stream
+  c.Set("ptr", zfield(4, st), st.Out, z)
+  c.Set("u32", zfield(5, st), chunk, z)
+  status = f(z, flush)
+  left = c.Get("u32", zfield(5, st), z)
+  {Status: status, Bytes: c.Load(0, chunk - left, st.Out), Full: left == 0, Pending: c.Get("u32", zfield(2, st), z)}
+end
+
+defn zmessage(st, status)
+  (** zlib's message of a failed call, or its status. *)
+  m = c.Get("ptr", zfield(7, st), st.Stream)
+  if value.IsMissing(m) "zlib's status $status" else c.Text(m) end
+end
+
+bits(coding) = if coding == "gzip" 31 else 15 end   (* windowBits: 15 for zlib's format, 16 more for gzip's. *)
+
+defn zstate(api, coding)
+  (** The blocks of a zlib stream: its z_stream, not started. *)
+  {Api: api, Coding: coding, Stream: c.Alloc(c.Size(api.Zlib.Layout)), Out: c.Alloc(chunk), Flags: c.Alloc(32)}
+end
+
+defn zencoder(coding, api, level)
+  (** A new deflate stream of zlib for gzip or deflate; level -1 is zlib's default, 6. *)
+  st = zstate(api, coding)
+  status = api.Zlib.DeflateInit(st.Stream, if value.IsMissing(level) (-1) else level end, 8, bits(coding), 8, 0, api.Zlib.Version, c.Size(api.Zlib.Layout))
+  bug.Assert(status == 0, "zlib can't start a stream at level $level (status $status).")
+  setPhase(1, st)
+  st
+end
+
+defn zencode(st, piece, flush)
+  (** Runs deflate on piece until it has read it all and written what flush asks: 0 nothing more, 2 a flush to a
+      byte boundary, 4 the end of the stream. *)
+  b = inBlock(piece)
+  c.Set("ptr", zfield(1, st), b, st.Stream)
+  c.Set("u32", zfield(2, st), text.ByteLength(piece), st.Stream)
+  pieces = []
+  while true
+    r = zcall(st, st.Api.Zlib.Deflate, flush)
+    bug.Assert(r.Status == 0 or r.Status == 1 or r.Status == -5, "zlib's deflate failed: $(zmessage(st, r.Status)).")
+    pieces = list.Append(r.Bytes, pieces)
+    if (flush == 4 and r.Status == 1) or (flush != 4 and not r.Full and r.Pending == 0)
+      break
+    end
+  end
+  c.Free(b)
+  text.Join("", pieces)
+end
+
+defn zfree(st, f)
+  (** Ends a zlib stream that started, with f, deflateEnd or inflateEnd, and frees its blocks. *)
+  if phase(st) > 0
+    f(st.Stream)
+  end
+  c.Free(st.Stream)
+  c.Free(st.Out)
+  c.Free(st.Flags)
+end
+
+defn zfinish(st)
+  (** The last bytes of a zlib stream, then its end. *)
+  out = zencode(st, "", 4)
+  zfree(st, st.Api.Zlib.DeflateEnd)
+  out
+end
+
+defn zlibHeader(b1, b2)
+  (** Do these two bytes start zlib's format, as deflate should, rather than raw deflate, as some servers send? RFC
+      1950: the method 8, and a check that makes them a multiple of 31. *)
+  math.Mod(b1, 16) == 8 and math.Mod(b1 * 256 + b2, 31) == 0
+end
+
+defn zstart(st, b1, b2)
+  (** Starts inflate once the first two bytes have come: they tell zlib's format from raw deflate. *)
+  windowBits = if st.Coding == "gzip" 31 else if zlibHeader(b1, b2) 15 else -15 end
+  status = st.Api.Zlib.InflateInit(st.Stream, windowBits, st.Api.Zlib.Version, c.Size(st.Api.Zlib.Layout))
+  bug.Assert(status == 0, "zlib can't start a stream (status $status).")
+  setPhase(1, st)
+end
+
+defn zdecode(st, piece)
+  (** Write of a Decoder of zlib. Its first byte waits for the second, at 24. *)
+  if phase(st) == 0
+    held = c.Get("u64", 16, st.Flags)
+    if held == 0 and text.ByteLength(piece) < 2
+      if piece != ""
+        c.Set("u64", 16, 1, st.Flags)
+        c.Set("u8", 24, text.Byte(1, piece), st.Flags)
+      end
+      return result.Ok("")
+    end
+    if held == 1
+      piece = "$(c.Load(24, 1, st.Flags))$piece"
+    end
+    zstart(st, text.Byte(1, piece), text.Byte(2, piece))
+  end
+  if piece == ""
+    return result.Ok("")
+  end
+  if phase(st) == 2
+    if st.Coding != "gzip"
+      return failed("There are bytes after the end of the $(st.Coding) data.")
+    end
+    st.Api.Zlib.InflateReset(st.Stream)
+    setPhase(1, st)
+  end
+  b = inBlock(piece)
+  c.Set("ptr", zfield(1, st), b, st.Stream)
+  c.Set("u32", zfield(2, st), text.ByteLength(piece), st.Stream)
+  pieces = []
+  outcome = result.Ok(missing)
+  while true
+    r = zcall(st, st.Api.Zlib.Inflate, 0)
+    if r.Status != 0 and r.Status != 1 and r.Status != -5
+      outcome = failed("The $(st.Coding) data is damaged: $(zmessage(st, r.Status)).")
+      break
+    end
+    got = grown(st, r.Bytes)
+    if result.IsErr(got)
+      outcome = got
+      break
+    end
+    pieces = list.Append(got.Value, pieces)
+    if r.Status == 1
+      setPhase(2, st)
+      if r.Pending > 0 and st.Coding == "gzip"
+        (* Another member follows, as gzip -c a b writes them. *)
+        st.Api.Zlib.InflateReset(st.Stream)
+        setPhase(1, st)
+      else
+        if r.Pending > 0
+          outcome = failed("There are bytes after the end of the $(st.Coding) data.")
+        end
+        break
+      end
+    else if r.Status == -5 or (not r.Full and r.Pending == 0)
+      break
+    end
+  end
+  c.Free(b)
+  if result.IsErr(outcome) outcome else result.Ok(text.Join("", pieces)) end
+end
+
+defn zdone(st)
+  (** End of a Decoder of zlib. *)
+  ended = phase(st) == 2
+  zfree(st, st.Api.Zlib.InflateEnd)
+  if ended result.Ok("") else failed("The $(st.Coding) data stops before its end.") end
+end
+
+(* ---- brotli: avail_in, next_in, avail_out, next_out and total_out, each by its address, in five blocks of a word ---- *)
+
+defn bstate(api, s, most)
+  (** The blocks of a brotli stream whose C state is s. *)
+  {Api: api, Handle: wordAt(0) then held(s), Out: c.Alloc(chunk), Flags: c.Alloc(32), Most: most,
+    Words: [wordAt(0), wordAt(0), wordAt(0), wordAt(0), wordAt(0)]}
+end
+
+defn held(s, b)
+  (** The block b holding the pointer s. *)
+  c.Set("ptr", 0, s, b)
+  b
+end
+
+defn bset(st, piece)
+  (** Points brotli at the bytes of piece and at the out block; gives the block of the bytes, which the caller frees. *)
+  w = st.Words
+  b = inBlock(piece)
+  c.Set("u64", 0, text.ByteLength(piece), w[1])
+  c.Set("ptr", 0, b, w[2])
+  c.Set("u64", 0, chunk, w[3])
+  c.Set("ptr", 0, st.Out, w[4])
+  b
+end
+
+defn bout(st)
+  (** The bytes brotli wrote into the out block since it was last emptied, and the block emptied. *)
+  w = st.Words
+  n = chunk - c.Get("u64", 0, w[3])
+  c.Set("u64", 0, chunk, w[3])
+  c.Set("ptr", 0, st.Out, w[4])
+  c.Load(0, n, st.Out)
+end
+
+defn bfree(st)
+  c.Free(st.Handle)
+  c.Free(st.Out)
+  c.Free(st.Flags)
+  list.Map(c.Free, st.Words)
+end
+
+defn bencoder(api, level)
+  (** A new brotli encoder: its quality (parameter 1) level, 11 when missing, and a window of 4 MiB (parameter 2: 22
+      bits), as brotli's tool writes. *)
+  s = api.Brotli.EncoderNew(missing, missing, missing)
+  bug.Assert(not value.IsMissing(s), "brotli can't make an encoder.")
+  api.Brotli.EncoderSet(s, 1, if value.IsMissing(level) 11 else level end)
+  api.Brotli.EncoderSet(s, 2, 22)
+  bstate(api, s, 0)
+end
+
+defn bencode(st, piece, op)
+  (** Runs the encoder on piece with op: 0 process, 1 flush, 2 finish. *)
+  s = c.Get("ptr", 0, st.Handle)
+  b = bset(st, piece)
+  w = st.Words
+  pieces = []
+  while true
+    ok = st.Api.Brotli.EncoderStream(s, op, w[1], w[2], w[3], w[4], w[5])
+    bug.Assert(ok == 1, "brotli's encoder failed.")
+    pieces = list.Append(bout(st), pieces)
+    if c.Get("u64", 0, w[1]) == 0 and st.Api.Brotli.EncoderMore(s) == 0 and (op != 2 or st.Api.Brotli.EncoderDone(s) == 1)
+      break
+    end
+  end
+  c.Free(b)
+  text.Join("", pieces)
+end
+
+defn bfinish(st)
+  (** The last bytes of a brotli stream, then its end. *)
+  out = bencode(st, "", 2)
+  st.Api.Brotli.EncoderFree(c.Get("ptr", 0, st.Handle))
+  bfree(st)
+  out
+end
+
+defn bdecoder(api, most)
+  (** A new brotli decoder. *)
+  s = api.Brotli.DecoderNew(missing, missing, missing)
+  bug.Assert(not value.IsMissing(s), "brotli can't make a decoder.")
+  bstate(api, s, most)
+end
+
+defn bdecode(st, piece)
+  (** Write of a brotli Decoder: BrotliDecoderDecompressStream gives 0 for an error, 1 at the end, 2 when it wants more
+      input, 3 when it wants more room. *)
+  s = c.Get("ptr", 0, st.Handle)
+  if piece == ""
+    return result.Ok("")
+  end
+  if phase(st) == 2
+    return failed("There are bytes after the end of the br data.")
+  end
+  b = bset(st, piece)
+  w = st.Words
+  pieces = []
+  outcome = result.Ok(missing)
+  while true
+    r = st.Api.Brotli.DecoderStream(s, w[1], w[2], w[3], w[4], w[5])
+    got = grown(st, bout(st))
+    if result.IsErr(got)
+      outcome = got
+      break
+    end
+    pieces = list.Append(got.Value, pieces)
+    if r == 0
+      outcome = failed("The br data is damaged: $(st.Api.Brotli.DecoderError(st.Api.Brotli.DecoderCode(s))).")
+      break
+    end
+    if r == 1
+      setPhase(2, st)
+      if c.Get("u64", 0, w[1]) > 0
+        outcome = failed("There are bytes after the end of the br data.")
+      end
+      break
+    end
+    if r == 2
+      break
+    end
+  end
+  c.Free(b)
+  if result.IsErr(outcome) outcome else result.Ok(text.Join("", pieces)) end
+end
+
+defn bdone(st)
+  (** End of a brotli Decoder. *)
+  ended = phase(st) == 2
+  st.Api.Brotli.DecoderFree(c.Get("ptr", 0, st.Handle))
+  bfree(st)
+  if ended result.Ok("") else failed("The br data stops before its end.") end
+end
+
+(* ---- zstd: its ZSTD_inBuffer and ZSTD_outBuffer, {pointer, size, position}, 24 bytes each ---- *)
+
+defn sstate(api, s, most)
+  (** The blocks of a zstd stream whose C context is s. *)
+  st = {Api: api, Handle: wordAt(0) then held(s), Out: c.Alloc(chunk), Flags: c.Alloc(32), Most: most, In: c.Alloc(24), OutBuffer: c.Alloc(24)}
+  c.Set("ptr", 0, st.Out, st.OutBuffer)
+  c.Set("u64", 8, chunk, st.OutBuffer)
+  st
+end
+
+defn zerror(st, code, what)
+  (** An error code of zstd as a message, or missing. *)
+  if st.Api.Zstd.IsError(code) != 0 "zstd's $what failed: $(st.Api.Zstd.ErrorName(code))" else missing end
+end
+
+defn sset(st, piece)
+  (** Points zstd's in buffer at the bytes of piece; gives their block, which the caller frees. *)
+  b = inBlock(piece)
+  c.Set("ptr", 0, b, st.In)
+  c.Set("u64", 8, text.ByteLength(piece), st.In)
+  c.Set("u64", 16, 0, st.In)
+  b
+end
+
+defn sout(st)
+  (** The bytes zstd wrote into the out block, and the out buffer emptied. *)
+  n = c.Get("u64", 16, st.OutBuffer)
+  c.Set("u64", 16, 0, st.OutBuffer)
+  c.Load(0, n, st.Out)
+end
+
+defn sfree(st)
+  c.Free(st.Handle)
+  c.Free(st.Out)
+  c.Free(st.Flags)
+  c.Free(st.In)
+  c.Free(st.OutBuffer)
+end
+
+defn sencoder(api, level)
+  (** A new zstd encoder: its level (parameter 100), 3 when missing, and a checksum of its content (parameter 201), as
+      zstd's tool writes; its window stays at most 8 MiB up to level 19 (RFC 9659 asks that much of HTTP). *)
+  s = api.Zstd.CNew()
+  bug.Assert(not value.IsMissing(s), "zstd can't make an encoder.")
+  st = sstate(api, s, 0)
+  for p in [[100, if value.IsMissing(level) 3 else level end], [201, 1]]
+    m = zerror(st, api.Zstd.CSet(s, p[1], p[2]), "level $level")
+    bug.Assert(value.IsMissing(m), m)
+  end
+  st
+end
+
+defn sencode(st, piece, op)
+  (** Runs the encoder on piece with op: 0 continue, 1 flush, 2 end. ZSTD_compressStream2 gives what it has yet to
+      write, 0 once a flush or the end is done. *)
+  s = c.Get("ptr", 0, st.Handle)
+  b = sset(st, piece)
+  pieces = []
+  while true
+    left = st.Api.Zstd.CStream(s, st.OutBuffer, st.In, op)
+    m = zerror(st, left, "encoder")
+    bug.Assert(value.IsMissing(m), m)
+    full = c.Get("u64", 16, st.OutBuffer) == chunk
+    pieces = list.Append(sout(st), pieces)
+    if c.Get("u64", 16, st.In) == text.ByteLength(piece) and not full and (op == 0 or left == 0)
+      break
+    end
+  end
+  c.Free(b)
+  text.Join("", pieces)
+end
+
+defn sfinish(st)
+  (** The last bytes of a zstd stream, then its end. *)
+  out = sencode(st, "", 2)
+  st.Api.Zstd.CFree(c.Get("ptr", 0, st.Handle))
+  sfree(st)
+  out
+end
+
+defn sdecoder(api, most, window)
+  (** A new zstd decoder; with window, its window at most 2^n bytes, n the smallest that holds window (parameter 100,
+      windowLogMax). *)
+  s = api.Zstd.DNew()
+  bug.Assert(not value.IsMissing(s), "zstd can't make a decoder.")
+  st = sstate(api, s, most)
+  setPhase(2, st)
+  if not value.IsMissing(window)
+    bug.Assert(value.IsInt(window) and window >= 1024, "window is the most bytes of a zstd window, 1024 or more: $window.")
+    n = 10
+    size = 1024
+    while n < 31 and size < window
+      n += 1
+      size = size * 2
+    end
+    m = zerror(st, api.Zstd.DSet(s, 100, n), "window of $window bytes")
+    bug.Assert(value.IsMissing(m), m)
+  end
+  st
+end
+
+defn sdecode(st, piece)
+  (** Write of a zstd Decoder: ZSTD_decompressStream gives 0 at the end of a frame, else a hint of the bytes it wants;
+      a new frame may follow. *)
+  s = c.Get("ptr", 0, st.Handle)
+  if piece == ""
+    return result.Ok("")
+  end
+  b = sset(st, piece)
+  pieces = []
+  outcome = result.Ok(missing)
+  while true
+    r = st.Api.Zstd.DStream(s, st.OutBuffer, st.In)
+    m = zerror(st, r, "decoder")
+    if not value.IsMissing(m)
+      outcome = failed("The zstd data is damaged: $m.")
+      break
+    end
+    full = c.Get("u64", 16, st.OutBuffer) == chunk
+    got = grown(st, sout(st))
+    if result.IsErr(got)
+      outcome = got
+      break
+    end
+    pieces = list.Append(got.Value, pieces)
+    setPhase(if r == 0 2 else 1 end, st)
+    if c.Get("u64", 16, st.In) == text.ByteLength(piece) and not full
+      break
+    end
+  end
+  c.Free(b)
+  if result.IsErr(outcome) outcome else result.Ok(text.Join("", pieces)) end
+end
+
+defn sdone(st)
+  (** End of a zstd Decoder. *)
+  ended = phase(st) == 2
+  st.Api.Zstd.DFree(c.Get("ptr", 0, st.Handle))
+  sfree(st)
+  if ended result.Ok("") else failed("The zstd data stops before its end.") end
+end
+
+(* ---- the streams ---- *)
+
+defn Encoder(coding, api, level = missing)
+  (** A stream that compresses: {Write(piece), Flush(), End()}, each giving the compressed bytes it has made, a text
+      that may be empty. Flush makes all that was written decodable at once, as each piece of a streamed response
+      needs; End ends the stream and frees its memory, which an encoder never ended keeps. Its level is that of its
+      library: 0 to 9 for gzip and deflate (6 when missing), 0 to 11 for br (11), 1 to 19 for zstd (3); lower is faster.
+
+        z = Open(["gzip"])!
+        e = Encoder("gzip", z)
+        packed = "$(e.Write("hello, "))$(e.Write("world"))$(e.End())"
+        Decode("gzip", packed, z) --> result.Ok("hello, world") *)
+  known(coding, api)
+  if coding == "gzip" or coding == "deflate"
+    st = zencoder(coding, api, level)
+    return {Write: piece -> zencode(st, value.Text(piece), 0), Flush: () -> zencode(st, "", 2), End: () -> zfinish(st)}
+  end
+  if coding == "br"
+    st = bencoder(api, level)
+    return {Write: piece -> bencode(st, value.Text(piece), 0), Flush: () -> bencode(st, "", 1), End: () -> bfinish(st)}
+  end
+  st = sencoder(api, level)
+  {Write: piece -> sencode(st, value.Text(piece), 0), Flush: () -> sencode(st, "", 1), End: () -> sfinish(st)}
+end
+
+defn Decoder(coding, api, most = DefaultMost, window = missing)
+  (** A stream that decompresses: {Write(piece), End()}. Write gives an Ok of the bytes decoded so far, or an Err for
+      data that isn't of the coding, or that makes more than most bytes in all; End gives an Ok of "", or an Err when
+      the data stopped before its end, and frees the decoder's memory. gzip takes members one after the other, as
+      gzip -c a b writes them; deflate takes zlib's format, and raw deflate too, as browsers do; zstd takes frames one
+      after the other, each with a window of at most window bytes (zstd's own limit, 128 MiB, when missing).
+
+        z = Open(["gzip"])!
+        packed = Encode("gzip", "hello", z)
+        d = Decoder("gzip", z)
+        d.Write(text.ByteSlice(1, 5, packed)) --> result.Ok("")
+        d.Write(text.ByteSlice(6, text.ByteLength(packed), packed)) --> result.Ok("hello")
+        d.End() --> result.Ok("") *)
+  known(coding, api)
+  bug.Assert(value.IsInt(most) and most >= 0, "most is the bytes a Decoder may give, an integer: $most.")
+  if coding == "gzip" or coding == "deflate"
+    st = zstate(api, coding)
+    st.Most = most
+    return {Write: piece -> zdecode(st, value.Text(piece)), End: () -> zdone(st)}
+  end
+  if coding == "br"
+    st = bdecoder(api, most)
+    return {Write: piece -> bdecode(st, value.Text(piece)), End: () -> bdone(st)}
+  end
+  st = sdecoder(api, most, window)
+  {Write: piece -> sdecode(st, value.Text(piece)), End: () -> sdone(st)}
+end
+
+(* ---- in one call ---- *)
+
+defn Encode(coding, data, api, level = missing)
+  (** The bytes of data compressed in a coding that api opened, as one stream: a gzip member, zlib's format, a brotli
+      stream or a zstd frame. level as Encoder's.
+
+        z = Open(["gzip", "deflate"])!
+        text.ByteLength(Encode("gzip", text.Repeat(1000, "a"), z)) < 40 --> true
+        Decode("deflate", Encode("deflate", "Émile", z), z) --> result.Ok("Émile") *)
+  e = Encoder(coding, api, level = level)
+  "$(e.Write(value.Text(data)))$(e.End())"
+end
+
+defn Decode(coding, data, api, most = DefaultMost, window = missing)
+  (** The bytes of data decompressed from a coding that api opened: an Ok, or an Err for data that isn't of the coding,
+      is cut short, or would make more than most bytes. window as Decoder's.
+
+        z = Open(["gzip"])!
+        Decode("gzip", "not gzip", z).Error.Kind --> "compress"
+        Decode("gzip", Encode("gzip", text.Repeat(100, "ab"), z), z, most = 10).Error.Message --> "The data decodes to more than 10 bytes." *)
+  d = Decoder(coding, api, most = most, window = window)
+  got = d.Write(value.Text(data))
+  last = d.End()
+  if result.IsErr(got)
+    return got
+  end
+  if result.IsErr(last)
+    return last
+  end
+  result.Ok("$(got.Value)$(last.Value)")
+end

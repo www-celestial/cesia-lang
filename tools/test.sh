@@ -81,6 +81,7 @@ skip() {  # folder, reason
 command -v g++ > /dev/null || skip tests/cpp "no g++"
 pkg-config --exists libsodium 2>/dev/null || skip tests/crypto "no libsodium"
 pkg-config --exists openssl 2>/dev/null || skip tests/tls "no OpenSSL"
+pkg-config --exists zlib libbrotlienc libbrotlidec libzstd 2>/dev/null || skip tests/compress "no zlib, brotli or zstd"
 "$cesia" run --allow ffi=ssl,ffi=crypto tests/quic/has-quic.ce > /dev/null 2>&1 || skip tests/quic "no ngtcp2 on OpenSSL 3.5 or later"
 "$cesia" run tests/sqlite/has-sqlite.ce > /dev/null 2>&1 || { skip tests/sqlite "no SQLite"; skip tests/sql "no SQLite"; }
 "$cesia" run tests/image/has-image.ce > /dev/null 2>&1 || skip tests/image "no libvips"
