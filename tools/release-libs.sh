@@ -141,11 +141,12 @@ build_brotli() {
       macos-*) file=libbrotli$part.1.dylib name=(-install_name "$work/prefix/lib/$file") ;;
       windows-*) file=libbrotli$part.dll name=() ;;
     esac
+    # The library common needs no other; ${a[@]+...}: the bash 3.2 of macOS calls an empty array unbound under set -u.
     common=()
     [ "$part" = common ] || common=("$work/prefix/lib/$(echo "$file" | sed "s/$part/common/")")
     "${CC:-cc}" -O2 -fPIC -shared -I"brotli-$brotli/c/include" -DBROTLI_SHARED_COMPILATION \
-      -DBROTLI"$(echo "$part" | tr a-z A-Z)"_SHARED_COMPILATION "brotli-$brotli/c/$part"/*.c "${common[@]}" \
-      "${name[@]}" ${LDFLAGS:-} -lm -o "$work/prefix/lib/$file"
+      -DBROTLI"$(echo "$part" | tr a-z A-Z)"_SHARED_COMPILATION "brotli-$brotli/c/$part"/*.c ${common[@]+"${common[@]}"} \
+      ${name[@]+"${name[@]}"} ${LDFLAGS:-} -lm -o "$work/prefix/lib/$file"
   done
   cp "brotli-$brotli/LICENSE" "$lib/licenses/brotli.txt"
 }
