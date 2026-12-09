@@ -310,9 +310,7 @@ value cesia_copy_data(value from, value to, value size) { return Val_false; }
 
 #define MAX_EVENTS 1024
 
-value cesia_epoll_create(value unit) {
-  return Val_int(epoll_create1(EPOLL_CLOEXEC));
-}
+value cesia_epoll_create(value unit) { return Val_int(epoll_create1(EPOLL_CLOEXEC)); }
 
 /* how: 0 removes, 1 adds, 2 adds a listener, which wakes one of the processes that wait on it, 3 the same told ready at
    each wait while a connection waits: the workers of a server. */
@@ -320,16 +318,14 @@ value cesia_epoll_ctl(value ep, value how, value fd) {
   struct epoll_event event;
   event.events = Int_val(how) >= 2 ? EPOLLIN | EPOLLEXCLUSIVE | (Int_val(how) == 2 ? EPOLLET : 0) : EPOLLIN | EPOLLOUT | EPOLLRDHUP | EPOLLET;
   event.data.fd = Int_val(fd);
-  int op = Int_val(how) ? EPOLL_CTL_ADD : EPOLL_CTL_DEL;
-  return Val_int(epoll_ctl(Int_val(ep), op, Int_val(fd), &event));
+  return Val_int(epoll_ctl(Int_val(ep), Int_val(how) ? EPOLL_CTL_ADD : EPOLL_CTL_DEL, Int_val(fd), &event));
 }
 
 /* The descriptors go in [out], which holds at least MAX_EVENTS. Returns how many; 0 if a signal arrived. */
 value cesia_epoll_wait(value ep, value out, value milliseconds) {
   CAMLparam1(out);
   struct epoll_event events[MAX_EVENTS];
-  int epfd = Int_val(ep);
-  int timeout = Int_val(milliseconds);
+  int epfd = Int_val(ep), timeout = Int_val(milliseconds);
   caml_enter_blocking_section();
   int count = epoll_wait(epfd, events, MAX_EVENTS, timeout);
   caml_leave_blocking_section();
