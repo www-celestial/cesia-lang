@@ -884,6 +884,8 @@
 
 ### Fixes
 
+- `check.Read` with `texts = true` reads a list of texts, as a form gives a name sent more than once
+  (`Tags=a&Tags=b`): it stopped on "a condition must be true or false" before.
 - Compiled to WebAssembly, `dict.GetOr` shares the default it gives back, as the native does: a list given as the
   default, then written through the result, changed the variable it came from too (`[9, 2] [9, 2]` where `cesia run`
   prints `[1, 2] [9, 2]`); `tests/lang/dict-keyed` found it under `tools/wasm-test.sh`.

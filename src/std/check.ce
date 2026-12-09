@@ -99,9 +99,11 @@ Record(fields, optional = false, default = missing) = shape("record", optional, 
 defn Read(shape, x, texts = false)
   (** An Ok of x made clean by its shape, or an Err of a map from each wrong field to its message: the field's path
       from the top, as Lines.2.Qty, or "" for the value itself. texts = true reads values written as texts, as a query,
-      a form or the environment give them: "42" for an Int, "true" for a Bool, and "" for an absent field.
+      a form or the environment give them: "42" for an Int, "true" for a Bool, and "" for an absent field; a list of
+      texts for a List, as a form gives a name sent more than once.
 
-        Read(Record({Page: Int(1, 99, optional = true, default = 1)}), {Page: "3"}, texts = true) --> result.Ok({Page: 3}) *)
+        Read(Record({Page: Int(1, 99, optional = true, default = 1)}), {Page: "3"}, texts = true) --> result.Ok({Page: 3})
+        Read(Record({Ids: List(Id())}), {Ids: ["4", "9"]}, texts = true) --> result.Ok({Ids: [4, 9]}) *)
   got = read(shape, x, texts, "")
   if result.IsOk(got)
     return got
@@ -141,7 +143,7 @@ defn number(x, texts)
 end
 
 defn read(shape, x, texts, path)
-  if texts and x == ""
+  if texts and value.IsText(x) and x == ""
     x = missing
   end
   if value.IsMissing(x)

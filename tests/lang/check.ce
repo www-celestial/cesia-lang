@@ -51,6 +51,13 @@ defn isTextsRead()
     result.IsErr(check.Read(q, {Client: "7e3"}, texts = true)) and result.IsErr(check.Read(q, {Page: "2"}))
 end
 
+defn isTextsListRead()
+  (** A form gives a name sent more than once as a list of texts: each item read as a text is, an empty one absent. *)
+  f = check.Record({Ids: check.List(check.Id(), 0, 5), Tags: check.List(check.Text(1, 10), optional = true)})
+  check.Read(f, {Ids: ["4", "9"], Tags: ["a"]}, texts = true) == result.Ok({Ids: [4, 9], Tags: ["a"]}) and
+    result.IsErr(check.Read(f, {Ids: ["4", ""]}, texts = true)) and result.IsErr(check.Read(f, {Ids: ["x"]}, texts = true))
+end
+
 defn isOutFiltered()
   (** Out gives the declared fields only, dates as text, and no secret. *)
   s = check.Record({Id: check.Id(), Due: check.Date(), Key: check.Secret()})
