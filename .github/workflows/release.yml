@@ -106,6 +106,14 @@ jobs:
           else
             sudo mkdir -p /usr/local/lib && sudo install -m 644 libraries/lib/libvips.42.dylib /usr/local/lib/
           fi
+      # fontconfig makes its cache of the system's fonts at the first image worker, once: 7 s on a fresh macOS runner,
+      # past the 10 s of a test when the suites run side by side. One image made before them makes it.
+      - name: The cache of the fonts, for std/image
+        if: runner.os != 'Windows'
+        run: |
+          opam exec -- dune build 2>&1 | tail -3
+          printf 'use std/image\nuse std/io\n\nio.Print(image.Info(image.New(8, 8)))\n' > "$RUNNER_TEMP/fonts.ce"
+          _build/default/src/bin/main.exe run "$RUNNER_TEMP/fonts.ce"
       # The tests first, on the tree as it is, +dev: they check that form. tools/test.sh builds in the dev profile, so the
       # release build comes after it, and is what the archive holds.
       # std/image's tests run on Linux and macOS, never skipped there.
