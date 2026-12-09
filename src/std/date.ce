@@ -1,8 +1,10 @@
-(** Dates and times, from the seconds since 1970: in UTC, or on the clock of this machine with date.Local. The calendar is
-    the proleptic Gregorian one. *)
+(** Dates and times, from the seconds since 1970: in UTC, on the clock of this machine with date.Local, or on the clock of
+    a time zone of IANA's database with Zone, In and AtZone, summer time included. The calendar is the proleptic
+    Gregorian one. *)
 use std/list
 use std/math
 use std/result
+use std/sys
 use std/text
 use std/value
 
@@ -190,4 +192,415 @@ defn Parse(s)
     return bad(s)
   end
   result.Ok(Date(y, n[2], n[3], n[4], n[5], n[6], Offset = offset))
+end
+
+(* ---- Time zones of IANA's database, tzdata, read from the system's files in the format TZif (RFC 9636), as Go's time
+   package reads them (src/time/zoneinfo_read.go, BSD licence): the changes of offset as the file writes them, then the
+   rule at its end, a TZ string of POSIX, for every instant after the last one, whatever the year. Moved here from
+   Centauri's jobs, whose schedules run on it. ---- *)
+
+(** The folder of the system's zones: Debian, Ubuntu, Arch, Fedora, Alpine (with its package tzdata) and macOS keep them
+    there. Reading it needs --allow read=/usr/share/zoneinfo.
+
+      ZoneFolder --> "/usr/share/zoneinfo" *)
+ZoneFolder = "/usr/share/zoneinfo"
+
+(** The zone UTC, which needs no file: its offset is 0 at every instant.
+
+      ZoneOffset(1794528000, UtcZone) --> 0 *)
+UtcZone = {Name: "UTC", Times: [], Kinds: [], Types: [{Offset: 0, Dst: false, Abbr: "UTC"}], Rule: missing}
+
+defn FixedZone(name, offset)
+  (** A zone whose clock is always offset seconds ahead of UTC, with name as its abbreviation.
+
+        ZoneOffset(0, FixedZone("IST", 19800)) --> 19800 *)
+  {Name: name, Times: [], Kinds: [], Types: [{Offset: offset, Dst: false, Abbr: name}], Rule: missing}
+end
+
+zoneError(message) = result.Err({Kind: "date", Message: message})
+
+defn zoneName(name)
+  (** Is this the name of a zone, as Europe/Paris: letters, digits, _, -, + and /, no part that leaves the folder. *)
+  if not value.IsText(name) or text.ByteLength(name) == 0 or text.ByteLength(name) > 64 or text.StartsWith("/", name)
+    return false
+  end
+  if not value.IsMissing(text.ByteFindAny("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-+/", 1, name, not = true))
+    return false
+  end
+  not (".." in text.Split("/", name)) and not ("" in text.Split("/", name)) and not ("." in text.Split("/", name))
+end
+
+defn Zone(name, folder = ZoneFolder)
+  (** The zone of a name of IANA's database, as Europe/Paris or America/New_York, read from the system's files: an Ok of
+      it, or an Err that says what is missing. UTC and Etc/UTC need no file. A name is letters, digits, _, -, + and /,
+      and never leaves the folder. Reading it needs --allow read=/usr/share/zoneinfo.
+
+        ZoneOffset(1782864000, Zone("Europe/Paris")!) --> 7200
+        Zone("Mars/Olympus").Error.Kind --> "date" *)
+  if name == "UTC" or name == "Etc/UTC" or name == "Z"
+    return result.Ok(UtcZone)
+  end
+  if not zoneName(name)
+    return zoneError("$name is no name of a time zone, as Europe/Paris.")
+  end
+  bytes = sys.Read("$folder/$name")
+  if result.IsErr(bytes)
+    return zoneError("The time zone $name can't be read in $folder: is tzdata installed?")
+  end
+  ReadZone(name, bytes.Value)
+end
+
+defn be(b, at, n)
+  (** The unsigned number of n bytes, big-endian, from position at (from 1) of a list of bytes. *)
+  v = 0
+  for k in 0..(n - 1)
+    v = v * 256 + b[at + k]
+  end
+  v
+end
+
+signed32(v) = if v >= 2147483648 v - 4294967296 else v end   (* A 32-bit unsigned number read as two's complement. *)
+
+defn time64(b, at)
+  (** A signed 64-bit time, big-endian: its high half signed, as every time of a zone fits. *)
+  signed32(be(b, at, 4)) * 4294967296 + be(b, at + 4, 4)
+end
+
+defn ReadZone(name, bytes)
+  (** The zone of a file of TZif (RFC 9636), given its bytes, as a program that keeps its own tzdata has them: an Ok
+      of the zone, named name, or an Err. Version 1 files are read with their 32-bit times; later ones with their
+      64-bit times and the TZ string at their end, which gives the changes after the last one written.
+
+        ReadZone("x", "not a zone").Error.Message --> "x is no file of TZif." *)
+  b = text.Bytes(bytes)
+  n = value.Len(b)
+  if n < 44 or text.ByteSlice(1, 4, bytes) != "TZif"
+    return zoneError("$name is no file of TZif.")
+  end
+  version = b[5]
+  c1 = [be(b, 21 + 4 * k, 4) for k in 0..5]
+  h = 1
+  wide = 4
+  if version >= 50
+    (* The data of version 1, then a second header for the 64-bit data. *)
+    h = 45 + c1[4] * 5 + c1[5] * 6 + c1[6] + c1[3] * 8 + c1[2] + c1[1]
+    wide = 8
+    if n < h + 43 or text.ByteSlice(h, h + 3, bytes) != "TZif"
+      return zoneError("$name has no second header of TZif.")
+    end
+  end
+  c = [be(b, h + 20 + 4 * k, 4) for k in 0..5]
+  isut = c[1]
+  isstd = c[2]
+  leaps = c[3]
+  times = c[4]
+  types = c[5]
+  chars = c[6]
+  at = h + 44
+  rest = at + times * (wide + 1) + types * 6 + chars + leaps * (wide + 4) + isstd + isut
+  if types == 0 or n < rest - 1
+    return zoneError("$name is cut short, or has no type of time.")
+  end
+  instants = [if wide == 8 time64(b, at + 8 * k) else signed32(be(b, at + 4 * k, 4)) end for k in 0..(times - 1)]
+  kinds = [b[at + times * wide + k] for k in 0..(times - 1)]
+  tt = at + times * (wide + 1)
+  abbrs = text.ByteSlice(tt + types * 6, tt + types * 6 + chars - 1, bytes)
+  defn kind(k)
+    i = b[tt + 6 * k + 5]
+    stop = text.ByteFind(text.Char(0), i + 1, abbrs)
+    {Offset: signed32(be(b, tt + 6 * k, 4)), Dst: b[tt + 6 * k + 4] == 1, Abbr: if i >= chars "" else text.ByteSlice(i + 1, if value.IsMissing(stop) chars else stop - 1 end, abbrs) end}
+  end
+  if list.Any([k >= types for k in kinds])
+    return zoneError("$name has a change to a type of time it doesn't have.")
+  end
+  footer = if version >= 50 and rest <= n text.Trim(text.Replace("\n", " ", text.ByteSlice(rest, n, bytes))) else "" end
+  rule = if footer == "" result.Ok(missing) else posixRule(footer) end
+  if result.IsErr(rule)
+    return zoneError("$name: $(rule.Error)")
+  end
+  result.Ok({Name: name, Times: instants, Kinds: kinds, Types: [kind(k) for k in 0..(types - 1)], Rule: rule.Value})
+end
+
+defn PosixZone(tz)
+  (** The zone of a TZ string of POSIX, as the variable TZ or the end of a file of TZif holds one: "CET-1CEST,M3.5.0,
+      M10.5.0/3" is UTC+1 in winter and +2 from the last Sunday of March at 02:00 to the last of October at 03:00. An
+      Ok, or an Err.
+
+        ZoneOffset(1782864000, PosixZone("CET-1CEST,M3.5.0,M10.5.0/3")!) --> 7200
+        ZoneAbbreviation(0, PosixZone("<+0330>-3:30")!) --> "+0330" *)
+  rule = posixRule(tz)
+  if result.IsErr(rule)
+    return zoneError(rule.Error)
+  end
+  result.Ok({Name: tz, Times: [], Kinds: [], Types: [rule.Value.Std], Rule: rule.Value})
+end
+
+defn posixRule(s)
+  (** The rule of a TZ string: an Ok of {Std, Dst, Start, End}, Std and Dst types of time {Offset, Dst, Abbr} (Dst
+      missing without summer time), Start and End the dates summer time starts and ends, or an Err of a text. *)
+  p = nameEnd(s, 1)?
+  o = clockOf(s, p.At)?
+  std = {Offset: 0 - o.Value, Dst: false, Abbr: p.Name}
+  at = o.At
+  if at > text.ByteLength(s)
+    return result.Ok({Std: std, Dst: missing, Start: missing, End: missing})
+  end
+  q = nameEnd(s, at)?
+  at = q.At
+  dst = {Offset: std.Offset + 3600, Dst: true, Abbr: q.Name}
+  if at <= text.ByteLength(s) and text.ByteSlice(at, at, s) != ","
+    o = clockOf(s, at)?
+    dst.Offset = 0 - o.Value
+    at = o.At
+  end
+  if at > text.ByteLength(s) or text.ByteSlice(at, at, s) != ","
+    return result.Err("the TZ string $s has summer time without its dates")
+  end
+  a = ruleDate(s, at + 1)?
+  if a.At > text.ByteLength(s) or text.ByteSlice(a.At, a.At, s) != ","
+    return result.Err("the TZ string $s has summer time without its end")
+  end
+  e = ruleDate(s, a.At + 1)?
+  if e.At <= text.ByteLength(s)
+    return result.Err("the TZ string $s has more after its end of summer time")
+  end
+  result.Ok({Std: std, Dst: dst, Start: a.Rule, End: e.Rule})
+end
+
+defn nameEnd(s, at)
+  (** The name of a zone at position at, <...> or three letters or more: an Ok of {Name, At}, At the position after it. *)
+  n = text.ByteLength(s)
+  if at <= n and text.ByteSlice(at, at, s) == "<"
+    close = text.ByteFind(">", at, s)
+    return if value.IsMissing(close) result.Err("the TZ string $s has a < without its >") else result.Ok({Name: text.ByteSlice(at + 1, close - 1, s), At: close + 1}) end
+  end
+  k = at
+  while k <= n and not value.IsMissing(text.ByteFind(text.ByteSlice(k, k, s), 1, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"))
+    k += 1
+  end
+  if k - at < 3 result.Err("the TZ string $s has no name of 3 letters at $at") else result.Ok({Name: text.ByteSlice(at, k - 1, s), At: k}) end
+end
+
+defn clockOf(s, at)
+  (** A time [+-]hh[:mm[:ss]] at position at: an Ok of {Value, At}, Value in seconds, At the position after it. *)
+  n = text.ByteLength(s)
+  sign = 1
+  k = at
+  if k <= n and text.ByteSlice(k, k, s) in ["+", "-"]
+    sign = if text.ByteSlice(k, k, s) == "-" (-1) else 1 end
+    k += 1
+  end
+  parts = []
+  for round in 1..3
+    start = k
+    while k <= n and not value.IsMissing(text.ByteFind(text.ByteSlice(k, k, s), 1, "0123456789"))
+      k += 1
+    end
+    if k == start
+      return result.Err("the TZ string $s has no number at $start")
+    end
+    parts = list.Append(text.Number(text.ByteSlice(start, k - 1, s)), parts)
+    if k <= n and text.ByteSlice(k, k, s) == ":" and round < 3
+      k += 1
+    else
+      break
+    end
+  end
+  secs = parts[1] * 3600 + (if value.Len(parts) > 1 parts[2] * 60 else 0 end) + (if value.Len(parts) > 2 parts[3] else 0 end)
+  result.Ok({Value: sign * secs, At: k})
+end
+
+defn ruleDate(s, at)
+  (** A date of a rule at position at, Mm.w.d, Jn or n, and its time after a /, 02:00 when it has none: an Ok of
+      {Rule, At}, Rule {Kind, Month, Week, Day, Time}. The time may be negative or past 24 hours (RFC 9636, 3.3.1). *)
+  n = text.ByteLength(s)
+  rule = missing
+  k = at
+  if k <= n and text.ByteSlice(k, k, s) == "M"
+    stop = k + 1
+    while stop <= n and not value.IsMissing(text.ByteFind(text.ByteSlice(stop, stop, s), 1, "0123456789."))
+      stop += 1
+    end
+    f = [text.Number(x) for x in text.Split(".", text.ByteSlice(k + 1, stop - 1, s))]
+    if value.Len(f) != 3 or not list.All([value.IsInt(x) for x in f]) or f[1] < 1 or f[1] > 12 or f[2] < 1 or f[2] > 5 or f[3] < 0 or f[3] > 6
+      return result.Err("the TZ string $s has a wrong date at $k")
+    end
+    rule = {Kind: "M", Month: f[1], Week: f[2], Day: f[3]}
+    k = stop
+  else
+    julian = k <= n and text.ByteSlice(k, k, s) == "J"
+    start = if julian k + 1 else k end
+    stop = start
+    while stop <= n and not value.IsMissing(text.ByteFind(text.ByteSlice(stop, stop, s), 1, "0123456789"))
+      stop += 1
+    end
+    if stop == start
+      return result.Err("the TZ string $s has no date at $k")
+    end
+    day = text.Number(text.ByteSlice(start, stop - 1, s))
+    if (julian and (day < 1 or day > 365)) or (not julian and day > 365)
+      return result.Err("the TZ string $s has a wrong day at $k")
+    end
+    rule = {Kind: if julian "J" else "n" end, Month: 0, Week: 0, Day: day}
+    k = stop
+  end
+  rule.Time = 7200
+  if k <= n and text.ByteSlice(k, k, s) == "/"
+    t = clockOf(s, k + 1)?
+    rule.Time = t.Value
+    k = t.At
+  end
+  result.Ok({Rule: rule, At: k})
+end
+
+daysFrom(y, m, d) = daysFromCivil(y, m, d)   (* The days since 1970-01-01 of a date. *)
+weekday0(days) = math.Mod(days + 4, 7)   (* The day of the week of a count of days since 1970: 0 for Sunday. *)
+
+defn ruleInstant(r, y, off)
+  (** The instant of a date of a rule of POSIX in year y, its time read on a clock off seconds ahead of UTC. *)
+  days = 0
+  if r.Kind == "M"
+    first = daysFrom(y, r.Month, 1)
+    d = first + math.Mod(r.Day - weekday0(first) + 7, 7) + 7 * (r.Week - 1)
+    while d - first >= DaysInMonth(y, r.Month)
+      d -= 7
+    end
+    days = d
+  else if r.Kind == "J"
+    days = daysFrom(y, 1, 1) + r.Day - 1 + (if IsLeap(y) and r.Day >= 60 1 else 0 end)
+  else
+    days = daysFrom(y, 1, 1) + r.Day
+  end
+  days * 86400 + r.Time - off
+end
+
+defn ruleType(t, r)
+  (** The type of time a rule gives at instant t, by the dates of its summer time in the year of t, as Go's tzset: in
+      the south, summer time spans the turn of the year. *)
+  if value.IsMissing(r.Dst)
+    return r.Std
+  end
+  y = civil(math.Div(math.Floor(t), 86400)).Year
+  start = ruleInstant(r.Start, y, r.Std.Offset)
+  stop = ruleInstant(r.End, y, r.Dst.Offset)
+  summer = if start < stop t >= start and t < stop else not (t >= stop and t < start) end
+  if summer r.Dst else r.Std end
+end
+
+defn typeAt(t, z)
+  (** The type of time {Offset, Dst, Abbr} of a zone at instant t: the first type before its first change (RFC 9636,
+      section 3.2), the type of the last change at or before t, and past the last one the zone's rule when it has one. *)
+  n = value.Len(z.Times)
+  if (n == 0 or t >= z.Times[n]) and not value.IsMissing(z.Rule)
+    return ruleType(t, z.Rule)
+  end
+  if n == 0 or t < z.Times[1]
+    return z.Types[1]
+  end
+  lo = 1
+  hi = n
+  while lo < hi
+    mid = math.Div(lo + hi + 1, 2)
+    if z.Times[mid] <= t
+      lo = mid
+    else
+      hi = mid - 1
+    end
+  end
+  z.Types[z.Kinds[lo] + 1]
+end
+
+(** The seconds a zone's clock is ahead of UTC at an instant, in seconds since 1970, summer time included.
+
+      paris = Zone("Europe/Paris")!
+      ZoneOffset(1794528000, paris) --> 3600
+      ZoneOffset(1782864000, paris) --> 7200 *)
+ZoneOffset(seconds, zone) = typeAt(seconds, zone).Offset
+
+(** The abbreviation of a zone's time at an instant, as CET or CEST; the offset, as +0530, for a zone that has no
+    letters for it.
+
+      ZoneAbbreviation(1782864000, Zone("Europe/Paris")!) --> "CEST" *)
+ZoneAbbreviation(seconds, zone) = typeAt(seconds, zone).Abbr
+
+(** Is it summer time (daylight saving time) in a zone at an instant?
+
+      IsSummerTime(1782864000, Zone("Europe/Paris")!) --> true
+      IsSummerTime(1782864000, Zone("Australia/Sydney")!) --> false *)
+IsSummerTime(seconds, zone) = typeAt(seconds, zone).Dst
+
+(** The same instant on the clock of a zone: the Date that a clock of that place shows then, its Offset the zone's at
+    that instant, summer time included.
+
+      Format(In(Zone("Europe/Paris")!, Date(2026, 7, 1, 12))) --> "2026-07-01T14:00:00+02:00"
+      Format(In(Zone("America/New_York")!, Date(2026, 12, 1, 12))) --> "2026-12-01T07:00:00-05:00" *)
+In(zone, d) = onClock(ToUnix(d), ZoneOffset(ToUnix(d), zone))
+
+defn AtZone(zone, d)
+  (** The Date whose clock shows the fields of d in a zone, its Offset ignored: its Offset is the zone's then. A time
+      the clock skips, as 02:30 when summer time starts, is moved later by the length of the skip, to 03:30; a time the
+      clock shows twice, as 02:30 when it ends, is the first, in summer time, as Java's ZonedDateTime and Python's
+      zoneinfo do.
+
+        paris = Zone("Europe/Paris")!
+        Format(AtZone(paris, Date(2026, 7, 1, 9))) --> "2026-07-01T09:00:00+02:00"
+        Format(AtZone(paris, Date(2026, 3, 29, 2, 30))) --> "2026-03-29T03:30:00+02:00"
+        Format(AtZone(paris, Date(2026, 10, 25, 2, 30))) --> "2026-10-25T02:30:00+02:00" *)
+  wall = ToUnix(Date(d.Year, d.Month, d.Day, d.Hour, d.Minute, d.Second))
+  before = ZoneOffset(wall - 86400, zone)
+  after = ZoneOffset(wall + 86400, zone)
+  t1 = wall - before
+  t2 = wall - after
+  ok1 = ZoneOffset(t1, zone) == before
+  ok2 = ZoneOffset(t2, zone) == after
+  t = if ok1 and ok2 list.Min([t1, t2]) else if ok2 t2 else t1 end
+  onClock(t, ZoneOffset(t, zone))
+end
+
+defn NextChange(seconds, zone)
+  (** The first instant after seconds when a zone's offset or abbreviation changes, or missing when it never does
+      again, as UTC. A change is looked for over 400 days ahead at most, beyond the changes written in the file.
+
+        paris = Zone("Europe/Paris")!
+        Format(FromUnix(NextChange(1782864000, paris))) --> "2026-10-25T01:00:00Z" *)
+  for k in 1..value.Len(zone.Times)
+    at = zone.Times[k]
+    if at > seconds and not value.Equal(typeAt(at, zone), typeAt(at - 1, zone))
+      return at
+    end
+  end
+  if value.IsMissing(zone.Rule) or value.IsMissing(zone.Rule.Dst)
+    return missing
+  end
+  (* The rule's changes, its two dates of this year and of the next. *)
+  y = civil(math.Div(math.Floor(seconds), 86400)).Year
+  r = zone.Rule
+  later = [t for t in [ruleInstant(r.Start, y, r.Std.Offset), ruleInstant(r.End, y, r.Dst.Offset), ruleInstant(r.Start, y + 1, r.Std.Offset), ruleInstant(r.End, y + 1, r.Dst.Offset)] if t > seconds]
+  if value.Len(later) == 0 missing else list.Min(later) end
+end
+
+defn ZoneNames(folder = ZoneFolder)
+  (** The names of the zones of the system's tzdata, those of its links too (Europe/Monaco, US/Eastern), in order: an
+      Ok, read from its tzdata.zi, else from its zone1970.tab, which has no links; an Err when neither can be read.
+
+        "Europe/Paris" in ZoneNames()! --> true *)
+  zi = sys.Read("$folder/tzdata.zi")
+  if result.IsOk(zi)
+    names = []
+    for line in text.Lines(zi.Value)
+      f = [w for w in text.Split(" ", line) if w != ""]
+      if value.Len(f) >= 2 and f[1] == "Z"
+        names = list.Append(f[2], names)
+      else if value.Len(f) >= 3 and f[1] == "L"
+        names = list.Append(f[3], names)
+      end
+    end
+    return result.Ok(list.Sort(list.Unique(names)))
+  end
+  tab = sys.Read("$folder/zone1970.tab")
+  if result.IsErr(tab)
+    return zoneError("The names of the time zones can't be read in $folder: is tzdata installed?")
+  end
+  rows = [text.Split("\t", line) for line in text.Lines(tab.Value) if line != "" and not text.StartsWith("#", line)]
+  result.Ok(list.Sort(list.Unique([r[3] for r in rows if value.Len(r) >= 3])))
 end

@@ -1,0 +1,35 @@
+(* std/date's time zones on the system's tzdata, checked against Python's zoneinfo for the same instants: offsets and
+   abbreviations in both hemispheres, half hours, Dublin's negative summer time, years past the file's last change
+   (its POSIX rule), times that a clock skips or shows twice, and names that would leave the folder. *)
+use std/date
+use std/list
+use std/result
+use std/value
+
+paris = date.Zone("Europe/Paris")!
+york = date.Zone("America/New_York")!
+sydney = date.Zone("Australia/Sydney")!
+
+isWinterAndSummer() = date.ZoneOffset(1794528000, paris) == 3600 and date.ZoneOffset(1782864000, paris) == 7200 and date.ZoneOffset(1794528000, york) == -18000 and date.ZoneOffset(1782864000, york) == -14400
+(* Summer time starts in Paris on 2026-03-29 at 01:00 UTC. *)
+isChangeInstant() = date.ZoneOffset(1774746000 - 1, paris) == 3600 and date.ZoneOffset(1774746000, paris) == 7200
+isSouth() = date.ZoneOffset(1767225600, sydney) == 39600 and date.ZoneOffset(1782864000, sydney) == 36000 and date.IsSummerTime(1767225600, sydney)
+isHalfHours() = date.ZoneOffset(1794528000, date.Zone("Asia/Kolkata")!) == 19800 and date.ZoneOffset(1767225600, date.Zone("Australia/Lord_Howe")!) == 39600 and date.ZoneOffset(1782864000, date.Zone("Australia/Lord_Howe")!) == 37800
+isAbbreviations() = date.ZoneAbbreviation(1794528000, paris) == "CET" and date.ZoneAbbreviation(1782864000, paris) == "CEST" and date.ZoneAbbreviation(1782864000, date.Zone("America/Sao_Paulo")!) == "-03"
+(* Ireland's standard time is its summer one, IST: its winter, GMT, is summer time of -1 hour in tzdata. *)
+isDublin() = date.ZoneOffset(1794528000, date.Zone("Europe/Dublin")!) == 0 and date.ZoneAbbreviation(1782864000, date.Zone("Europe/Dublin")!) == "IST"
+(* 2150 is past the changes written in the file: the rule at its end gives them. *)
+isFarFuture() = date.ZoneOffset(5687805600, paris) == 7200 and date.ZoneOffset(5687805600 + 230 * 86400, paris) == 3600 and date.ZoneOffset(4102444800 + 200 * 86400, sydney) == 36000
+isLongAgo() = date.ZoneOffset(-2500000000, paris) == 561 and date.ZoneAbbreviation(-2500000000, paris) == "LMT"
+isIn() = date.Format(date.In(paris, date.Date(2026, 7, 1, 12))) == "2026-07-01T14:00:00+02:00" and date.ToUnix(date.In(york, date.Date(2026, 7, 1, 12))) == date.ToUnix(date.Date(2026, 7, 1, 12))
+(* 02:30 doesn't exist in Paris on 2026-03-29: 03:30; on 2026-10-25 it comes twice: the first, in summer time. *)
+isGapAndOverlap() = date.Format(date.AtZone(paris, date.Date(2026, 3, 29, 2, 30))) == "2026-03-29T03:30:00+02:00" and date.Format(date.AtZone(paris, date.Date(2026, 10, 25, 2, 30))) == "2026-10-25T02:30:00+02:00" and date.Format(date.AtZone(paris, date.Date(2026, 10, 25, 3, 30))) == "2026-10-25T03:30:00+01:00"
+isAtZoneIgnoresOffset() = date.ToUnix(date.AtZone(york, date.Date(2026, 1, 15, 9, Offset = 7200))) == date.ToUnix(date.Date(2026, 1, 15, 14))
+isNextChange() = date.NextChange(1782864000, paris) == 1792890000 and date.NextChange(5687805600, paris) > 5687805600 and value.IsMissing(date.NextChange(0, date.UtcZone))
+isPosix() = date.ZoneOffset(1782864000, date.PosixZone("CET-1CEST,M3.5.0,M10.5.0/3")!) == 7200 and date.ZoneOffset(0, date.PosixZone("JST-9")!) == 32400 and date.ZoneOffset(0, date.PosixZone("<+0330>-3:30")!) == 12600
+isPosixBad() = list.All([result.IsErr(date.PosixZone(s)) for s in ["", "C-1", "CET-1CEST", "CET-1CEST,M3.5.0", "CET-1CEST,M13.5.0,M10.5.0", "<X-1"]])
+isFixed() = date.ZoneOffset(123456, date.FixedZone("X", -3600)) == -3600 and date.ZoneAbbreviation(0, date.FixedZone("X", -3600)) == "X"
+isUtc() = date.Zone("UTC")!.Name == "UTC" and date.Zone("Etc/UTC")!.Name == "UTC" and date.ZoneOffset(1782864000, date.Zone("UTC")!) == 0
+isNameChecked() = list.All([result.IsErr(date.Zone(n)) for n in ["../../etc/passwd", "/etc/passwd", "Europe/../../etc", "Europe//Paris", "Europe/./Paris", "Mars/Olympus", "", "Europe/Paris\n"]])
+isNotTzif() = result.IsErr(date.ReadZone("x", "TZif2 but nothing else")) and result.IsErr(date.ReadZone("x", ""))
+isNames() = "Europe/Paris" in date.ZoneNames()! and "US/Eastern" in date.ZoneNames()! and value.Len(date.ZoneNames()!) > 300
