@@ -171,6 +171,41 @@ build_zstd() {
 # (librsvg), its fonts (fontconfig, FreeType, HarfBuzz, Pango) and colour (lcms2); no loader std/image keeps blocked
 # (ImageMagick, PDF, OpenSlide) is even in it. Named libvips.so.42 and libvips.42.dylib, the name of libvips' C API,
 # which it holds whole: the names std/image asks for (src/image/vips.ml). Its licenses: the table of its README.
+# The soname of a library made shorter where its string lies, nothing else of the file moved: the patchelf of Ubuntu
+# 22.04 (0.14.3) rebuilt sharp's libvips around its new soname and broke its start (a crash in its init, at dlopen). The
+# soname is how the tests on Linux find it, by name, before the runner's own libvips 8.12. File, name.
+soname_in_place() {
+  python3 -I - "$1" "$2" << 'PY'
+import struct, sys
+path, new = sys.argv[1], sys.argv[2].encode()
+b = bytearray(open(path, "rb").read())
+assert b[:4] == b"\x7fELF" and b[4] == 2 and b[5] == 1, "not a 64-bit little-endian ELF"
+phoff, = struct.unpack_from("<Q", b, 32)
+size, count = struct.unpack_from("<HH", b, 54)
+heads = [struct.unpack_from("<IIQQQQQQ", b, phoff + k * size) for k in range(count)]
+def at(vaddr):  # the file offset of an address, by the PT_LOAD that holds it
+    for kind, _, offset, start, _, length, _, _ in heads:
+        if kind == 1 and start <= vaddr < start + length:
+            return offset + vaddr - start
+    sys.exit("no segment holds %#x" % vaddr)
+dynamic = next(h for h in heads if h[0] == 2)
+tags = {}
+for k in range(dynamic[5] // 16):
+    tag, value = struct.unpack_from("<qQ", b, dynamic[2] + 16 * k)
+    if tag == 0:
+        break
+    tags[tag] = value
+start = at(tags[5]) + tags[14]  # DT_STRTAB, DT_SONAME
+old = bytes(b[start:b.index(0, start)])
+if len(new) > len(old):
+    sys.exit("%s is longer than %s" % (new.decode(), old.decode()))
+# The rest of the old string stays: another name may end on it.
+b[start:start + len(new) + 1] = new + b"\0"
+open(path, "wb").write(b)
+print("soname", old.decode(), "->", new.decode())
+PY
+}
+
 get_vips() {  # npm's name of the system, sha256, file in the package, file in lib/
   get "https://registry.npmjs.org/@img/sharp-libvips-$1/-/sharp-libvips-$1-$vips_package.tgz" vips.tgz "$2"
   mkdir vips
@@ -197,7 +232,7 @@ case "$system" in
       "$lib/libz.so.1" "$lib/libbrotlicommon.so.1" "$lib/libbrotlidec.so.1" "$lib/libbrotlienc.so.1" "$lib/libzstd.so.1"
     build_sqlite libsqlite3.so.0 -Wl,-soname,libsqlite3.so.0
     get_vips linux-x64 "$vips_linux_sha256" "libvips-cpp.so.$vips" libvips.so.42
-    patchelf --set-soname libvips.so.42 "$lib/libvips.so.42"
+    soname_in_place "$lib/libvips.so.42" libvips.so.42
     # A library finds the others beside it.
     for f in "$lib"/*.so*; do patchelf --set-rpath '$ORIGIN' "$f"; done
     ;;
