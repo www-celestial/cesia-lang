@@ -1,0 +1,4 @@
+wrap-no-plugin.ce:12:1: The documentation's plugin, cesia_docs.cmxs, didn't load: no cesia_docs.cmxs beside the binary, and the label @Checked needs it.
+  12 | @Checked
+     | ^
+exit 1

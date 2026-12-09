@@ -1,0 +1,4 @@
+wrap-target.ce:12:1: Checked has a Wrap, which replaces the function under its label: @Checked goes above a defn, not on a value.
+  12 | @Checked
+     | ^
+exit 1

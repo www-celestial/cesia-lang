@@ -147,9 +147,13 @@ let doc_native ?result name native min_args max_args =
   in
   name, Native.nat ?result native min_args max_args run
 
-(* At load, a module with labels (Parser.noted) has the plugin wrap what an annotation with a Wrap labels. *)
+(* At load, a module with labels (Parser.noted) has the plugin wrap what they are on; without it, the load stops at one. *)
 let labelled w m =
-  if List.exists (fun (n, _) -> String.starts_with ~prefix:"#@" n) w.modules.(m).mnames then Result.iter (fun d -> d.wrap w m) (docs_code ())
+  match List.find_opt (fun (n, _) -> String.starts_with ~prefix:"#@" n) w.modules.(m).mnames with
+  | Some (n, _) -> (match docs_code () with Ok d -> d.wrap w m | Error r -> Scanf.sscanf n "#@%[^@]@%_[^;];%_[^;];%_[^;];%d" (fun s l ->
+      let { Messages.text; hint } = Messages.docs_plugin (r ^ ", and the label @" ^ String.map (function '~' -> '.' | c -> c) s ^ " needs it") in
+      raise (Pos.Load_error { file = w.modules.(m).path; pos = Pos.make l 1; kind = "load"; text; hint })))
+  | None -> ()
 
 (* std/program, the loaded program, read-only: its code is in the documentation's plugin. *)
 let program = List.map (fun (n, most) -> doc_native n ("program." ^ n) (min most 1) most) [ "Collected", 1; "Notes", 1; "Params", 1; "Packages", 0 ]

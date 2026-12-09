@@ -22,6 +22,6 @@ val docs_loader : (unit -> (unit, string) result) ref
 (** The documentation's code, its plugin loaded at the first ask. *)
 val docs_code : unit -> (docs, string) result
 
-(** At load, through the plugin, wraps what an annotation that has a Wrap labels in a module; then the natives of std/program. *)
+(** At load, through the plugin, wraps what a module's labels with a Wrap are on (no plugin: an error at a label). *)
 val labelled : world -> int -> unit
 val program : (string * t) list

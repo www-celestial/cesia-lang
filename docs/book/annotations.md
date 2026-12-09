@@ -120,7 +120,9 @@ A new command is one more labelled function, in this file or in any package the 
 
 - **At load**, Cesia notes each label and checks it: a name that is no annotation, a place its declaration doesn't allow,
   the same label twice, each stops the program at the label's line (see [Errors at load](#errors-at-load)). Nothing of
-  the annotation runs: a program that never asks pays nothing more.
+  the annotation runs but its `Wrap`: a program that never asks pays nothing more. A plugin that comes with Cesia,
+  `cesia_docs.cmxs`, reads the labels: if it doesn't load, the program stops at a label rather than run a function
+  without its `Wrap`.
 - **At the first question**, `program.Collected(Command)` makes each label's value and calls `Collect` on it, once, and
   keeps the list: a second question gives the same list at once.
 - **`Collect` runs offline**: no file, no network, no process, no environment, and at most 10,000,000 steps. What it makes
@@ -231,7 +233,9 @@ score([1, 2, 3, 4, 5]) -->
 Labels wrap from the nearest to the definition up: `score` is clamped, then doubled, as Python applies its decorators. A
 `Collect` above a `Wrap` gets the wrapped function. A wrapper costs every call one more call, and every program that
 loads it the call to `Wrap`, at load: when only some callers want the behaviour, `Collect` can give the wrapped function
-in its list (`Run: clamped(f)`) and leave the direct calls plain.
+in its list (`Run: clamped(f)`) and leave the direct calls plain. A `Wrap` replaces a function: a label of it anywhere
+else stops the program at the label (see [Errors at load](#errors-at-load)), since a wrapper left out, a check of rights
+or of input, would change what the program does without a word.
 
 ## Services
 
@@ -330,6 +334,20 @@ A parameter of a lambda: only a function of the top of a file has parameters tha
 use std/inject {Named}
 
 send = (@Named("smtp") mail) -> mail
+```
+
+A label of an annotation with a `Wrap`, not above a function:
+
+```cesia fails
+annotation Checked on [defn, value]
+  (** Pays nothing for a negative amount. *)
+  defn Wrap(label, f)
+    (x) -> if x < 0 0 else f(x) end
+  end
+end
+
+@Checked
+pay = (x) -> x * 2
 ```
 
 What `Collect` must not do, as read a file: it stops at the first `program.Collected`, even with `--allow read`.

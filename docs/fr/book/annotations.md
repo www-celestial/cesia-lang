@@ -124,8 +124,9 @@ utilise : la liste suit.
 
 - **Au chargement**, Cesia note chaque étiquette et la vérifie : un nom qui n'est pas une annotation, une place que sa
   déclaration n'autorise pas, la même étiquette deux fois, chacun arrête le programme à la ligne de l'étiquette (voir
-  [Erreurs au chargement](#erreurs-au-chargement)). Rien de l'annotation ne s'exécute : un programme qui ne demande rien
-  ne paie rien de plus.
+  [Erreurs au chargement](#erreurs-au-chargement)). Rien de l'annotation ne s'exécute, sauf son `Wrap` : un programme
+  qui ne demande rien ne paie rien de plus. Un plugin livré avec Cesia, `cesia_docs.cmxs`, lit les étiquettes : s'il ne
+  se charge pas, le programme s'arrête à une étiquette plutôt que d'exécuter une fonction sans son `Wrap`.
 - **À la première question**, `program.Collected(Command)` fabrique la valeur de chaque étiquette et appelle `Collect`
   dessus, une fois, puis garde la liste : une deuxième question donne aussitôt la même liste.
 - **`Collect` s'exécute hors ligne** : ni fichier, ni réseau, ni processus, ni environnement, et au plus 10 000 000 pas.
@@ -241,7 +242,9 @@ Les étiquettes enveloppent de la plus proche de la définition vers le haut : `
 Python applique ses décorateurs. Un `Collect` au-dessus d'un `Wrap` reçoit la fonction enveloppée. Une enveloppe coûte
 à chaque appel un appel de plus, et à tout programme qui la charge l'appel de `Wrap`, au chargement : quand seuls
 certains appelants veulent ce comportement, `Collect` peut donner la fonction enveloppée dans sa liste
-(`Run: clamped(f)`) et laisser les appels directs tels quels.
+(`Run: clamped(f)`) et laisser les appels directs tels quels. Un `Wrap` remplace une fonction : une étiquette de lui
+ailleurs arrête le programme à l'étiquette (voir [Erreurs au chargement](#erreurs-au-chargement)), car une enveloppe
+oubliée, une vérification de droits ou d'entrée, changerait sans un mot ce que fait le programme.
 
 ## Les services
 
@@ -342,6 +345,20 @@ Un paramètre d'une lambda : seule une fonction du haut d'un fichier a des param
 use std/inject {Named}
 
 send = (@Named("smtp") mail) -> mail
+```
+
+Une étiquette d'une annotation qui a un `Wrap`, ailleurs qu'au-dessus d'une fonction :
+
+```cesia fails
+annotation Checked on [defn, value]
+  (** Pays nothing for a negative amount. *)
+  defn Wrap(label, f)
+    (x) -> if x < 0 0 else f(x) end
+  end
+end
+
+@Checked
+pay = (x) -> x * 2
 ```
 
 Ce que `Collect` ne doit pas faire, comme lire un fichier : il s'arrête au premier `program.Collected`, même avec

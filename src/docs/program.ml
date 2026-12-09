@@ -77,6 +77,12 @@ let entry w (l : label) s value =
     [| Text l.def; Text l.kind; (if l.part = "" then Missing else Text l.part); defined w l; value; s;
        Text (package w l.m); Text w.modules.(l.m).path; Int l.line |]
 
+(* What an annotation's code says when it can't run, here since nothing but this plugin runs it. *)
+let collect_stopped s long =
+  Messages.plain (s ^ if long then ".Collect ran too long: it has 10,000,000 steps." else ".Collect runs offline: no file, network, process or environment.")
+let wrap_target s kind =
+  Messages.plain (Printf.sprintf "%s has a Wrap, which replaces the function under its label: @%s goes above a defn, not on a %s." s s kind)
+
 (* Runs [f] in a frame of its own, with no permission and at most 10,000,000 steps: what an annotation runs (its
    Collect, its Wrap) is the same on every machine and can't hang a start, as the macros of the 2026-11-07 design. *)
 let offline ctx s f =
@@ -91,8 +97,8 @@ let offline ctx s f =
   in
   match f (Runtime.create_ctx ~stack:64 w) with
   | v -> restore (); v
-  | exception Value.Limit { what = "steps"; _ } -> restore (); Runtime.fail ctx Type (Messages.collect_stopped s true)
-  | exception Value.Kerr { kind = Permission; _ } -> restore (); Runtime.fail ctx Permission (Messages.collect_stopped s false)
+  | exception Value.Limit { what = "steps"; _ } -> restore (); Runtime.fail ctx Type (collect_stopped s true)
+  | exception Value.Kerr { kind = Permission; _ } -> restore (); Runtime.fail ctx Permission (collect_stopped s false)
   | exception e -> restore (); raise e
 
 (* Calls a function in a frame of its own, with as many of [args] as it has parameters. *)
@@ -166,19 +172,25 @@ let packages ctx _ =
   Arrays.list (Array.of_list (List.map (fun m -> Trie.record package_keys [| Text (package w m); Arrays.list (Array.of_list (files m)) |]) firsts))
 
 (* At load, before the module runs: each function a label of an annotation that has a Wrap is on becomes what that Wrap
-   gives, the label nearest to the definition first, as Python applies decorators (PEP 318). *)
+   gives, the label nearest to the definition first, as Python applies decorators (PEP 318). A Wrap replaces a function:
+   its label on anything else stops the load there, as a wrapper left out (a check of rights, of input) would change what
+   the program does without a word. *)
 let wrap w m =
   let ctx = Runtime.create_ctx ~stack:64 w in
   List.iter
     (fun l ->
        match head l with
-       | Some (hm, hk) when l.kind = "defn" ->
+       | Some (hm, hk) ->
+         let s = Option.value (name_of w hm hk) ~default:"" in
          (match static w hm hk "Wrap", List.assoc_opt l.def w.modules.(m).mnames with
-          | Some f, Some k ->
+          | Some f, Some k when l.kind = "defn" ->
             let md = w.modules.(m) in
             let value = call ctx l.cell [||] in
-            md.cells.(k) <- offline ctx (Option.value (name_of w hm hk) ~default:"") (fun c -> call c f [| value; md.cells.(k) |]);
+            md.cells.(k) <- offline ctx s (fun c -> call c f [| value; md.cells.(k) |]);
             md.stable.(k) <- false
-          | _ -> ())
-       | _ -> ())
+          | Some _, _ ->
+            let { Messages.text; hint } = wrap_target s l.kind in
+            raise (Pos.Load_error { file = w.modules.(m).path; pos = Pos.make l.line 1; kind = "load"; text; hint })
+          | None, _ -> ())
+       | None -> ())
     (List.rev (labels w m))

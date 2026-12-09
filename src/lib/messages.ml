@@ -39,7 +39,6 @@ let note n = match String.split_on_char '@' (String.sub n 1 (String.length n - 1
   | [] -> plain n
 let note_place = plain "An annotation goes on the line above a definition at the top of a file, above a field, or before a parameter of such a function."
 let note_form = plain "An annotation is written @Name, @package.Name or @Name(arguments), with no () without arguments."
-let collect_stopped s long = plain (s ^ if long then ".Collect ran too long: it has 10,000,000 steps." else ".Collect runs offline: no file, network, process or environment.")
 let note_target = plain "An annotation goes on defn, value, struct, field or param."
 let undefined name = if String.starts_with ~prefix:"#" name then note name else plain (Printf.sprintf "Name \"%s\" doesn't exist." name)
 let package_unused name =

@@ -1,0 +1,15 @@
+(* A label whose annotation has a Wrap, in a cesia whose documentation's plugin doesn't load: the load stops at the
+   label, never runs the function without its wrapper. *)
+use std/io
+
+annotation Checked on [defn]
+  (** Pays nothing for a negative amount. *)
+  defn Wrap(label, f)
+    (x) -> if x < 0 0 else f(x) end
+  end
+end
+
+@Checked
+pay(x) = x * 2
+
+io.Print(pay(-1))

@@ -32,7 +32,6 @@ val undefined : string -> t
 val note_place : t
 val note_form : t
 val note_target : t
-val collect_stopped : string -> bool -> t
 
 (** [moved name p]: a name of std/p written without its package, as Print for io.Print. *)
 val package_unused : string -> t

@@ -1,0 +1,15 @@
+(* A Wrap replaces the function under its label: a label of it on a value stops the load there, rather than leave the
+   value unwrapped without a word. *)
+use std/io
+
+annotation Checked on [defn, value]
+  (** Pays nothing for a negative amount. *)
+  defn Wrap(label, f)
+    (x) -> if x < 0 0 else f(x) end
+  end
+end
+
+@Checked
+pay = (x) -> x * 2
+
+io.Print(pay(-1))
