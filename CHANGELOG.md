@@ -668,8 +668,8 @@
   `cesia_jit.cmxs` in 0.45 instead of 1.88, `cesia_image.cmxs` in 0.22 instead of 1.21, `cesia_sqlite.cmxs` in 0.10
   instead of 0.28. And each is linked with `-z now` and `-z relro` on every toolchain: full RELRO, its table of
   addresses read-only once loaded, as the binary's; the release's plugins bound each function at its first call, that
-  table writable all along. The binary keeps PIE and ASLR, and the release still runs on glibc 2.35 ([How Cesia
-  works](docs/book/internals.md#what-the-loader-does)).
+  table writable all along. The binary keeps PIE and ASLR, and the release still runs on glibc 2.35 ([Under the
+  hood](docs/book/internals.md#start-up)).
 - A plugin, as it loads (the documentation's, SQLite's, a native package's engine), is checked against the units of the
   program read where the link left them in the binary, their names and digests only: the whole table, with the
   symbols of each unit, was unmarshalled into the heap at each load. About 146,000 fewer instructions for each
