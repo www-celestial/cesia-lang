@@ -17,6 +17,25 @@ This book teaches Cesia from the start. Every example on these pages ran when th
 it printed. When the site builds, an example that gives another result stops the build, so the book can't drift from the
 language.
 
+## Basics
+
+Where to find the first things you need:
+
+- Install Cesia and run a first program: [Install and first run](install.md).
+- Start a project with `cesia new`: [A project](install.md#a-project).
+- Numbers, texts and names: [Values and names](values.md).
+- `if`, `for` and `while`: [Choices and loops](choices.md).
+- Write a function: [Functions](functions.md).
+- Lists: [Lists and arrays](lists.md). Values under names: [Maps](maps.md). Texts: [Texts](texts.md).
+- Handle an error: [Errors](errors.md).
+- Read and write a file: [Files](files.md).
+- Read and write JSON or CSV: [JSON and CSV](json.md).
+- Make a web server, with its routes: [An application](http.md#an-application).
+- Call a web API: [The client](http.md#the-client).
+- Keep data in a database: [SQLite](sqlite.md).
+- Test your code: [Test functions](tests.md#test-functions).
+- All of it in one program, a small web service: [A real program](project.md).
+
 ## How to read it
 
 - Read the chapters in order the first time: each one uses what the ones before it showed.
@@ -49,7 +68,7 @@ language.
 18. [3D objects](3d.md): parts made of triangles, boxes, cylinders, cones, spheres and STL files, moved and turned,
     lit and shaded, with their edges and a camera, as a CAD program shows them, and how each step works.
 19. [Numerical methods](numerical.md): the zero of a function, its minimum, differential equations, integrals and
-    sparse systems, as `fzero`, `fminsearch`, `ode45`, `integral` and `A \ b`, with what each method promises.
+    sparse systems, with what each method promises.
 20. [Statistics](statistics.md): the laws of probability as values, their densities, tails, quantiles and draws, Monte
     Carlo means with their intervals, the special functions under them, with what each method promises.
 21. [JSON and CSV](json.md): reading, writing, and checking what comes in; CBOR, the binary data of passkeys.

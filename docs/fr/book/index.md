@@ -17,6 +17,25 @@ Ce livre enseigne Cesia depuis le début. Chaque exemple de ces pages a tourné 
 en dessous est ce qu'il a affiché. Quand le site se construit, un exemple qui donne un autre résultat arrête la
 construction : le livre ne peut donc pas s'écarter du langage.
 
+## Les bases
+
+Où trouver les premières choses dont vous avez besoin :
+
+- Installer Cesia et lancer un premier programme : [Installer et lancer un premier programme](install.md).
+- Commencer un projet avec `cesia new` : [Un projet](install.md#un-projet).
+- Les nombres, les textes et les noms : [Valeurs et noms](values.md).
+- `if`, `for` et `while` : [Choix et boucles](choices.md).
+- Écrire une fonction : [Fonctions](functions.md).
+- Les listes : [Listes et arrays](lists.md). Des valeurs sous des noms : [Maps](maps.md). Les textes : [Textes](texts.md).
+- Traiter une erreur : [Erreurs](errors.md).
+- Lire et écrire un fichier : [Fichiers](files.md).
+- Lire et écrire du JSON ou du CSV : [JSON et CSV](json.md).
+- Faire un serveur web, avec ses routes : [Une application](http.md#une-application).
+- Appeler une API web : [Le client](http.md#le-client).
+- Garder des données dans une base : [SQLite](sqlite.md).
+- Tester votre code : [Les fonctions de test](tests.md#les-fonctions-de-test).
+- Tout cela dans un seul programme, un petit service web : [Un vrai programme](project.md).
+
 ## Comment le lire
 
 - La première fois, lisez les chapitres dans l'ordre : chacun se sert de ce que les précédents ont montré.
@@ -54,8 +73,8 @@ construction : le livre ne peut donc pas s'écarter du langage.
     et tournées, éclairées et ombrées, avec leurs arêtes et une caméra, comme les montre un logiciel de CAO, et comment
     marche chaque étape.
 19. [Méthodes numériques](numerical.md) : le zéro d'une fonction, son minimum, les équations différentielles, les
-    intégrales et les systèmes sparse (dont la matrice est presque toute faite de zéros), comme `fzero`, `fminsearch`,
-    `ode45`, `integral` et `A \ b`, avec ce que promet chaque méthode.
+    intégrales et les systèmes sparse (dont la matrice est presque toute faite de zéros), avec ce que promet chaque
+    méthode.
 20. [Statistiques](statistics.md) : les lois de probabilité comme valeurs, leurs densités, leurs queues,
     leurs quantiles et leurs tirages, les moyennes de Monte-Carlo avec leur intervalle, les fonctions spéciales en
     dessous, avec ce que promet chaque méthode.
