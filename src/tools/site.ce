@@ -2381,6 +2381,25 @@ defn settings(root)
   result.Ok(out)
 end
 
+defn released(root)
+  (** The version of the project's last release, as its CHANGELOG.md names it: the first heading "## 1.2.3 (2026-12-10)",
+      one whose parenthesis holds no date, "## 1.2.4 (unreleased)", passed over; "" without such a heading. *)
+  file = "$root/CHANGELOG.md"
+  read = if sys.Exists(file) sys.Read(file) else result.Err("none") end
+  if result.IsErr(read)
+    return ""
+  end
+  for line in text.Lines(read.Value)
+    parts = text.Split(" ", line)
+    if value.Len(parts) >= 3 and parts[1] == "##" and digit(parts[2], 1) and text.StartsWith("(", parts[3]) and digit(parts[3], 2)
+      return parts[2]
+    end
+  end
+  ""
+end
+
+digit(t, i) = value.Len(t) >= i and text.Slice(i, i, t) in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+
 defn written(folder, pages, kept = [])
   (** Writes each page {Path, Html} under the folder, the folders first, and leaves each kept page {Path, Print} as it is.
       .pages keeps the fingerprint of each, so that a page that didn't change isn't written again, and one that is gone is
@@ -3704,8 +3723,12 @@ defn build(root, folder, cache, runs)
     end
   end
   hasFr = sys.Exists("$root/docs/fr") or sys.Exists("$root/README.fr.md")
+  (* The header names the version of the project's last release, beside its title; without a CHANGELOG.md that names one,
+     the version of the Cesia that built the site. *)
+  last = released(root)
+  version = if last != "" last else if config.Name == "cesia" cesia.Version() else "Cesia $(cesia.Version())" end
   site = {Title: config.Title, Source: config.Source, Self: selfOf(config.Source), Modules: modules, Targets: targets, Mistakes: fiber.Channel(), BookPaths: {}, Book: [], Cache: cache,
-    Run: runs, Tree: {}, Columns: {}, Images: {}, Version: if config.Name == "cesia" cesia.Version() else "Cesia $(cesia.Version())" end, Home: "book", HasFr: hasFr, FrTree: {}, FrColumns: {}, FrPaths: {}, Places: {}, FrPlaces: {}}
+    Run: runs, Tree: {}, Columns: {}, Images: {}, Version: version, Home: "book", HasFr: hasFr, FrTree: {}, FrColumns: {}, FrPaths: {}, Places: {}, FrPlaces: {}}
   books = booksOf(root, site)
   book = books.Pages
   site.Home = books.Home
@@ -3747,7 +3770,7 @@ defn build(root, folder, cache, runs)
       end
     end
   end
-  key = cesia.Fingerprint(text.Str(stamp(root, config), "|", config.Title, "|", config.Source, "|", config.Color, "|", hasFr, "|", text.Join(",", [p.Path for p in english])))
+  key = cesia.Fingerprint(text.Str(stamp(root, config), "|", config.Title, "|", site.Version, "|", config.Source, "|", config.Color, "|", hasFr, "|", text.Join(",", [p.Path for p in english])))
   prints = printsIn(folder)
   kept = keptReference(folder, key, prints)
   (* A page of the book is made again only when what it is made from changed: the titles and sections of the book are in

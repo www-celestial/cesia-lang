@@ -129,3 +129,7 @@ color = "#0c8599"
 | `title` | le nom en haut de chaque page |
 | `source` | le début d'un lien vers le code : la page d'un nom renvoie à son fichier et à sa ligne. Son hôte, son propriétaire et son nom sont la place du projet, si bien que les exemples du livre peuvent utiliser ses packages comme le fait un autre projet : voir Tests, Un site pour votre projet |
 | `color` | la couleur du projet, `#rrggbb`, dont le site tire ses couleurs au contraste AA : voir [Tests](tests.md#couleurs) |
+
+À côté du titre, chaque page donne la version de la dernière sortie du projet : le premier titre de son `CHANGELOG.md`
+qui porte une date, `## 0.5.0 (2026-12-10)`, un titre encore `(unreleased)` étant sauté. Sans lui, elle donne le Cesia
+qui a construit le site.

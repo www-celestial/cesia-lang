@@ -1,0 +1,10 @@
+== a release under an unreleased heading
+exit 0
+Proj | 0.5.0
+== no release yet
+exit 0
+Proj | Cesia VERSION
+== no CHANGELOG.md
+exit 0
+Proj | Cesia VERSION
+exit 0

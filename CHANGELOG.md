@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.2 (2026-12-10)
+
+One change: a project's site names its version.
+
+### Sites
+
+- `cesia doc --site` names, beside the title of each page, the version of the project's last release: the first heading
+  of its `CHANGELOG.md` that has a date, `## 0.5.0 (2026-12-10)`, one still `(unreleased)` passed over. Without one it
+  names the Cesia that built the site, as before. A new version makes every page again.
+
 ## 1.3.1 (2026-12-10)
 
 One fix: HTTP/3 beside a native package's engine on systems whose OpenSSL is older than the release's.
