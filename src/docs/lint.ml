@@ -235,6 +235,9 @@ let rec walk w add known host (u : use) (e : expr) =
   | Match { subject; arms } ->
     go Kept subject;
     Array.iter (fun a -> Option.iter (go Plain) a.guard; go u a.abody) arms
+  (* A label's hidden function (Parser.noted) reads what it labels and its annotation's marks, so that a wrong label is
+     refused at load: those reads drop no value. The label's own value, the call it gives, is checked as any other. *)
+  | Fn_def (n, f) when String.starts_with ~prefix:"#@" n.text -> Array.iter (go Kept) (Lazy.force f.body)
   | Lambda f | Fn_def (_, f) -> func w add known host f
   | Use { unamed; _ } -> List.iter (fun i -> if not i.read then add i.ipos true (Messages.import_unread i.local)) unamed
   | _ -> Resolve.children (go Kept) e
@@ -707,9 +710,19 @@ let file_checks w add path src (fn : func) =
       with Sys_error _ -> []
     in
     let others = lazy (List.concat_map (fun f -> try names_of (In_channel.with_open_bin (Filename.concat dir f) In_channel.input_all) with Sys_error _ -> []) siblings) in
+    (* What the labels are on, from the names of their hidden functions, #@S@def;kind;part;line (Parser.noted): a label
+       may take several lines, so the line above a definition can't tell. *)
+    let labelled =
+      Array.to_list body
+      |> List.filter_map (fun (e : expr) ->
+          match e.e with
+          | Fn_def (n, _) when String.starts_with ~prefix:"#@" n.text ->
+            (match String.split_on_char '@' n.text with [ _; _; d ] -> Some (List.hd (String.split_on_char ';' d)) | _ -> None)
+          | _ -> None)
+    in
     List.iter
       (fun (text, _, pos, _) ->
-         let annotated = match Codes.line_text src (Pos.line pos - 1) with Some l -> String.starts_with ~prefix:"@" (String.trim l) | None -> false in
+         let annotated = List.mem text labelled in
          if text <> "" && (not (Lexer.is_public text)) && Lexer.is_plain_name text && text <> "_" && not annotated then begin
            let count l = List.length (List.filter (fun (s, _, _) -> s = text) l) in
            if count names <= 1 && count (Lazy.force others) = 0 then

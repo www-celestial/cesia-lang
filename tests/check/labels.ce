@@ -1,0 +1,39 @@
+(* Labels, bare and with arguments, above a value, a function of one line and a defn: cesia check finds nothing in them. *)
+use std/inject {Service}
+use std/io
+use std/program
+use std/value
+
+annotation Command on [defn]
+  (** A command of the tool: its name, its help, and the function under it. *)
+  Name Text
+  Help Text = ""
+
+  defn Collect(label, f)
+    {Name: label.Name, Help: label.Help, Run: f}
+  end
+end
+
+@Service
+Rate = 0.2
+
+@Command("greet", Help = "Says hello.")
+greet(args) = "hello $(args[1])"
+
+@Command("sum",
+  Help = "A label on two lines: the line above sum isn't the label's first.")
+sum(args) = "$(value.Len(args)) to add"
+
+@Command("count")
+defn count(args)
+  n = 0
+  for _ in args
+    n = n + 1
+  end
+  "$n arguments"
+end
+
+for c in program.Collected(Command)
+  io.Print(c.Name, c.Run(["Ada"]))
+end
+io.Print(Rate)

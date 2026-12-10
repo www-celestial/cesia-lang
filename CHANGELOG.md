@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.3 (unreleased)
+
+One fix: `cesia check` finds nothing wrong in a label.
+
+### Fixes
+
+- `cesia check` said `This value is computed and dropped. [W0116]` at every label, `@Service` as `@Get("/notes", ...)`
+  of a web framework, and called a private function under a label of several lines `defined and never used. [W0104]`.
+  A label reads what it is on and its annotation, so that a wrong one is refused at load: those reads are no values
+  dropped, and what a label is on is used.
+
 ## 1.3.2 (2026-12-10)
 
 One change: a project's site names its version.
