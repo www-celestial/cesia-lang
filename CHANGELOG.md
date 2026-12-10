@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.1 (2026-12-10)
+
+One fix: HTTP/3 beside a native package's engine on systems whose OpenSSL is older than the release's.
+
+### Fixes
+
+- A program that loaded a native package's engine before it opened QUIC got no HTTP/3 where the system's OpenSSL is
+  older than the release's 3.5, as on Ubuntu 22.04 and 24.04: the engine (Cepheus's, which links OpenSSL for TLS)
+  brought the system's libssl.so.3, and `quic.Open()` failed with `version OPENSSL_3.5.0 not found`. A release now opens
+  its own OpenSSL before the first engine, which shares it with the rest of the program.
+
 ## 1.3.0 (2026-12-10)
 
 A big one. Programs written for 1.2 run as they did; what grows is what you can reach from them:
