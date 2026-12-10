@@ -64,6 +64,16 @@ let lacking reason =
 let names (natives : native list) = List.sort_uniq String.compare (List.map (fun (n, _, _, _) -> n) natives)
 let without b a = List.filter (fun n -> not (List.mem n b)) a
 
+external dlopen : string -> int = "cesia_dlopen"
+
+(* An engine that links OpenSSL (Cepheus's does, for TLS) names libssl.so.3 and libcrypto.so.3 with no folder: the first
+   one loaded would get the system's, older on many systems (3.0 on Ubuntu 22.04 and 24.04), and by their names that copy
+   is the one every library opened after it gets, std/quic's ngtcp2 too, which needs the 3.5 of a release ("version
+   OPENSSL_3.5.0 not found"). So a release's own are opened before the first engine, and an engine shares them with the
+   rest of the program. Outside a release, nothing: the system's are the program's anyway. *)
+let release_openssl =
+  lazy (List.iter (fun f -> ignore (dlopen f)) (Cesia_sys.C.in_release [ "libcrypto.so.3"; "libssl.so.3"; "libcrypto.3.dylib"; "libssl.3.dylib" ]))
+
 (* The permission, then the file, as installed, then the engine, whose natives must be those of cesia.toml. *)
 let link ctx ~label ~folder ~path (p : Package.native) =
   Runtime.check_perm ctx Native (Some label);
@@ -88,6 +98,7 @@ let link ctx ~label ~folder ~path (p : Package.native) =
     | Some (before, _) when before <> print -> fail (Messages.engine_changed shown)
     | Some (_, r) -> r
     | None ->
+      Lazy.force release_openssl;
       loading := true;
       registered := None;
       let loaded = Fun.protect ~finally:(fun () -> loading := false) (fun () -> Cesia_sys.Plugin.load ~strict:true path) in
