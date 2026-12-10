@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.3 (unreleased)
+## 1.3.3 (2026-12-10)
 
 One fix: `cesia check` finds nothing wrong in a label.
 
