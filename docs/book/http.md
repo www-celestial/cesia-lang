@@ -306,7 +306,7 @@ for every worker, as rate limits must be ([Fibers](fibers.md#a-table-for-every-w
 counts for them all. The supervisor starts again a worker
 that ends, and TERM or Ctrl-C stops them all, each as [Stopping](#stopping) says; it ends with 0 when they all did. A
 program that can't start, as one with an error, ends at once, with the code of its first worker. `--workers` needs
-Linux or macOS: on Windows, a program serves on one core. This is the *pre-fork* model of nginx: processes, not threads,
+Linux or macOS: on Windows, a program serves on one core. This is the *pre-fork* model: processes, not threads,
 so a bug in one worker can't touch the memory of another, and the supervisor starts a new one;
 [Under the hood](internals.md#on-every-core) shows it in detail.
 
@@ -350,9 +350,10 @@ text.Contains("http_requests_total{method=\"GET\",status=\"200\"} 1", metrics.Te
 ```
 
 A metric keeps every series its labels make, as many as the program makes: [metrics.Limit] holds one to a number of
-them, past which a new set of labels counts in one series more, `otel_metric_overflow="true"`, as OpenTelemetry's SDKs
-do. Nothing is logged or counted unless the program asks. A line of the log costs about 5 microseconds and a count about 3. Under `--workers`, each worker counts its own requests, and a scrape reads the
-counts of the worker that answers it; their log lines don't cut each other.
+them, past which a new set of labels counts in one series more, `otel_metric_overflow="true"`. Nothing is logged or
+counted unless the program asks. A line of the log costs about 5 microseconds and a count about 3. Under `--workers`,
+each worker counts its own requests, and a scrape reads the counts of the worker that answers it; their log lines don't
+cut each other.
 
 ### A handler that stops on a bug
 
@@ -437,13 +438,6 @@ A sampled span costs about 15 µs from its start to the collector, in protobuf a
 bytes, about 210 a span of a request and 140 a span inside it, JSON 500 and 360. `compression = "gzip"` (zlib, with the
 permission `ffi=z`) cuts them again, for a collector across a network. Centauri traces every request this way with one
 setting, `APP_OTEL=on`, and its pages' clicks with them ([Centauri's Telemetry](https://github.com/www-celestial/centauri/blob/main/docs/book/telemetry.md)).
-
-```go
-// Go: go.opentelemetry.io/otel, its SDK, its exporter of OTLP over HTTP and otelhttp, wired at the start
-tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exp), sdktrace.WithResource(res))
-otel.SetTracerProvider(tp)
-http.Handle("/stock", otelhttp.NewHandler(http.HandlerFunc(stock), "GET /stock"))
-```
 
 ### Serving and asking in one program
 
@@ -575,10 +569,10 @@ needs.
 
 But the text is not the only place a value lands. In `href="{{link}}"` a link `javascript:alert(1)` runs when it is
 clicked, and it holds none of those five characters; in `title={{t}}`, without quotes, a space ends the attribute and
-`x onmouseover=alert(1)` adds one; in a script, a quote or a line end ends a string, and `&lt;` is not read back as
-`<`, so HTML's escapes are both too few and wrong there. [http.Template] escapes
-each value for the place where it lands, as Go's `html/template` does, after the design of Samuel, Saxena and Song
-(*Context-Sensitive Auto-Sanitization*, CCS 2011, see [References](references.md#the-server-and-the-network)):
+`x onmouseover=alert(1)` adds one; in a script, a quote or a line end ends a string, and `&lt;` is not read back as `<`,
+so HTML's escapes are both too few and wrong there. [http.Template] escapes each value for the place where it lands,
+after the design of Samuel, Saxena and Song (*Context-Sensitive Auto-Sanitization*, CCS 2011, see
+[References](references.md#the-server-and-the-network)):
 
 ```cesia
 page = "<a href=\"{{link}}\" title={{title}}>{{name}}</a><script>let user = {{user}};</script>"
@@ -595,7 +589,7 @@ http.Template("<p style=\"color: {{color}}\">", {color: "red; background: url(//
 | an attribute in quotes | the same |
 | an attribute without quotes | the same, and the bytes that would end it, a space, a tab, a line end, `=`, `` ` ``, as `&#32;`, `&#9;`, `&#10;`, `&#61;`, `&#96;`; an empty value as `""`, so that it doesn't take the next attribute |
 | a URL: `href`, `src`, `action`, `formaction`, `poster`, `cite`, `data`, `background`, `srcset`, `imagesrcset`, `xlink:href`, the `url=` of a meta refresh, the `values`, `from`, `to`, `by` of an SVG animation, a CSS `url(...)`, and any attribute whose name holds `src`, `uri` or `url` | where its scheme is written, only `http`, `https`, `mailto`, `tel`, or none (a relative address); any other, `javascript:` in any case, with a tab or a line end inside or spaces before, `data:`, `vbscript:`, becomes `about:invalid#zCesiaz`, an address that opens nothing and loads nothing; in its query or fragment (after `?` or `#`), each byte but letters, digits and `-._~` as `%XX` |
-| JavaScript: a `<script>`, an `onclick` or any `on...` attribute | a JSON value: a text a string, a number a number, a list an array, a map an object, missing `null`; `<`, `>`, `&` as `\u003c`, `\u003e`, `\u0026`, so that nothing in it ends the script; bytes of a text that aren't UTF-8 as `\ufffd`, as Go's `encoding/json`, and a value that JSON can't hold (NaN, a function) as `null`: a template never stops on a value |
+| JavaScript: a `<script>`, an `onclick` or any `on...` attribute | a JSON value: a text a string, a number a number, a list an array, a map an object, missing `null`; `<`, `>`, `&` as `\u003c`, `\u003e`, `\u0026`, so that nothing in it ends the script; bytes of a text that aren't UTF-8 as `\ufffd`, and a value that JSON can't hold (NaN, a function) as `null`: a template never stops on a value |
 | a JavaScript string, `"..."`, `'...'`, or a template literal, `` `...` `` | its escapes: `\u0022`, `\u0027`, `\\`, `\n`, `\u003c`...; in a template literal `$`, `{` and `}` too, so that no `${...}` opens |
 | a regular expression of JavaScript, `/.../` | the same, and its own special characters, so that it matches itself |
 | CSS: a `<style>`, a `style` attribute | a plain value, a color, a size, a name, as it is; one with a quote, a parenthesis, `;`, `{`, `}`, `\`, `@`, `&`, `--`, `expression` or `-moz-binding` becomes `zCesiaz` |
@@ -617,22 +611,22 @@ http.Template("<p>{{note}}</p><img src=\"{{dot}}\">", {note: http.Unsafe("<b>sen
 #### How the place is found
 
 The first time a source is used, Template reads it once as a browser does, by the states of HTML's tokenizer (WHATWG):
-the text, a tag and its name, an attribute's name, its value with or without quotes and its character references
-decoded (`&quot;` in `onclick="f(&quot;{{x}}&quot;)"` is a quote of JavaScript), a comment, the raw text of a
-`<script>` with its `<!--` and `<script>` that HTML keeps escaped, of a `<style>`, a `<textarea>`, a `<title>`. Inside a
-URL it follows its part (its scheme, its path, its query); inside JavaScript its strings, its template literals and
-their `${...}`, its comments, and its regular expressions, told from a division by the token before the `/`, as Go's
-`nextJSCtx` does; inside CSS its strings, its comments and its `url(...)`. Each `{{name}}` keeps its place; from its
-second use, a source's pieces are kept, and the next calls only look them up and escape each value given (a slot that
-the values don't name is written as it is, for nothing). A source used once, as one made anew at each call, is not
-kept: it costs its read and no more (TinyLFU's doorkeeper, Einziger, Friedman and Manes, 2017). The sources are kept up
-to 512 of them and 4 MiB; one of more than 1 MiB is read at each call. The reader and the escapers are native code, the
-plugin `cesia_template.cmxs` beside the binary, loaded at a program's first template: a program that renders none
-never loads it, and `std/http` holds no line of it.
+the text, a tag and its name, an attribute's name, its value with or without quotes and its character references decoded
+(`&quot;` in `onclick="f(&quot;{{x}}&quot;)"` is a quote of JavaScript), a comment, the raw text of a `<script>` with
+its `<!--` and `<script>` that HTML keeps escaped, of a `<style>`, a `<textarea>`, a `<title>`. Inside a URL it follows
+its part (its scheme, its path, its query); inside JavaScript its strings, its template literals and their `${...}`, its
+comments, and its regular expressions, told from a division by the token before the `/`; inside CSS its strings, its
+comments and its `url(...)`. Each `{{name}}` keeps its place; from its second use, a source's pieces are kept, and the
+next calls only look them up and escape each value given (a slot that the values don't name is written as it is, for
+nothing). A source used once, as one made anew at each call, is not kept: it costs its read and no more (TinyLFU's
+doorkeeper, Einziger, Friedman and Manes, 2017). The sources are kept up to 512 of them and 4 MiB; one of more than 1
+MiB is read at each call. The reader and the escapers are native code, the plugin `cesia_template.cmxs` beside the
+binary, loaded at a program's first template: a program that renders none never loads it, and `std/http` holds no line
+of it.
 
 A scheme is checked where a value can still write one, with the template's own text around it: in `href="java{{x}}"`,
 `script:alert(1)` makes `javascript:`, and in `href="{{proto}}://{{host}}/"`, `javascript` before `://` does too; both
-are refused. Go's `html/template` lets both through (`javascript:alert%281%29`, run as it is percent-decoded).
+are refused.
 
 #### What changed since 1.2
 
@@ -665,10 +659,10 @@ It reads what the browser writes, which no page can change:
 - A request with neither comes from no browser, so from no visitor's cookies: it passes, and the app checks who sent it,
   by a cookie or a token.
 
-These are the steps of `http.CrossOriginProtection` in Go 1.25, with their limit: by the `Origin` alone the scheme isn't
-checked, since the `Host` has none, so an older browser lets a page of `http://shop.example`, which a machine on the way
-can forge, post to `https://shop.example`. HSTS, the `Strict-Transport-Security` header, closes that: the browser never
-opens the `http://` page. [live.Route] checks its WebSockets the same way.
+These steps have a limit: by the `Origin` alone the scheme isn't checked, since the `Host` has none, so an older browser
+lets a page of `http://shop.example`, which a machine on the way can forge, post to `https://shop.example`. HSTS, the
+`Strict-Transport-Security` header, closes that: the browser never opens the `http://` page. [live.Route] checks its
+WebSockets the same way.
 
 ## WebSocket
 
@@ -869,12 +863,12 @@ them, as a route checks a form.
 On the page, `live.act(name, args, effects)` sends the action and gives a `Promise` of its reply. `effects` maps the
 names of shows to functions that give the rows with the action's effect: the page draws each show as the app's rows with
 the effect of each action not yet answered, in the order they were asked for, again at each change. This is how games
-show a player's own moves at once and Replicache a page's own writes: *client-side prediction*, then *reconciliation*
-when the server's state arrives. A reply drops the effect: at once on an `Err`; on an `Ok`, on each show that got a
-message since the action was asked for, and on the others at their next message, at most 100 ms later, so that the
-action's row is drawn neither twice nor not at all, whichever of its change and its reply comes first. While an action
-runs, the screen holds the changes of its shows, at most 0.1 s, and sends them with the reply in one frame. A page draws
-each show at most once a frame of the display, at `requestAnimationFrame`.
+show a player's own moves at once: *client-side prediction*, then *reconciliation* when the server's state arrives. A
+reply drops the effect: at once on an `Err`; on an `Ok`, on each show that got a message since the action was asked for,
+and on the others at their next message, at most 100 ms later, so that the action's row is drawn neither twice nor not
+at all, whichever of its change and its reply comes first. While an action runs, the screen holds the changes of its
+shows, at most 0.1 s, and sends them with the reply in one frame. A page draws each show at most once a frame of the
+display, at `requestAnimationFrame`.
 
 ### The page's side
 
@@ -894,21 +888,20 @@ each show at most once a frame of the display, at `requestAnimationFrame`.
 
 A break of the connection is no end: a wifi lost, a phone that goes from wifi to 4G with another address, a laptop
 asleep, the app restarted or deployed, a proxy that cuts idle connections. For a drop of seconds to minutes the page
-comes back by itself and goes on where it stopped, once, as Socket.IO's *connection state recovery* and SignalR's
-*stateful reconnect* do; nothing to write, on either side.
+comes back by itself and goes on where it stopped, once; nothing to write, on either side.
 
 - **The page comes back by itself**, after a wait drawn at random between 0 and a bound that doubles at each failure,
   from `ReconnectFirst` (500 ms) to `ReconnectMax` (30 s): *full jitter* (Marc Brooker, "Exponential Backoff And
   Jitter", AWS Architecture Blog, 2015), so that a thousand pages cut together by a restart don't all come back in the
   same instant. It tries at once when the browser says it is online again, and when its tab is shown again.
-- **A silent network is a break too**: a router gone or a cable pulled closes nothing, and TCP takes minutes to give
-  up. The page pings every `PingEvery` seconds (15), and no frame for `DeadAfter` seconds (30) is a break: the values
-  of SignalR's `KeepAliveInterval` and `ServerTimeout`. The browser's `offline` is a break at once.
+- **A silent network is a break too**: a router gone or a cable pulled closes nothing, and TCP takes minutes to give up.
+  The page pings every `PingEvery` seconds (15), and no frame for `DeadAfter` seconds (30) is a break. The browser's
+  `offline` is a break at once.
 - **The app keeps the screen**: a page that says `{"Hello": 2}` gets a screen that outlives its connection, kept
-  `resume` seconds (120, Socket.IO's `maxDisconnectionDuration`), its shows going on, the frames it sends numbered
-  (`{"Seq": n}` first) and kept until the page says it has them (`{"Got": n}`, at most a second later), `buffer` bytes
-  at most (1 MiB; SignalR keeps 100,000 bytes). The page comes back with its token and the last frame it has: the app
-  sends it every frame after that one, once, and the page goes on. *Nothing missed, nothing twice.*
+  `resume` seconds (120), its shows going on, the frames it sends numbered (`{"Seq": n}` first) and kept until the page
+  says it has them (`{"Got": n}`, at most a second later), `buffer` bytes at most (1 MiB). The page comes back with its
+  token and the last frame it has: the app sends it every frame after that one, once, and the page goes on. *Nothing
+  missed, nothing twice.*
 - **Past that** (the app restarted, another server, too long, too much missed), the page gets a new screen, whose first
   messages are the whole answers: its rows are replaced, its data reloaded, not the page, and `onStatus` says so
   (`Last: "reloaded"`).
@@ -1021,13 +1014,12 @@ z = compress.Open()!
 http.Fetch("https://example.org/", decode = z)!.Body   (* the page, though it came in brotli *)
 ```
 
-A program that asks the same server again and again, as a client of an API or of a collector, keeps its connection
-open with `keep`, a place that [http.Kept] makes: after a response, the connection waits there for the next request
-of the same `keep` to the same server, as the clients of Go and Java keep theirs (HTTP/1.1's persistent connections),
-and no request pays a new TCP connection, nor, over https, a new TLS handshake. Two connections a server wait at most,
-each `idle` seconds (30) at most; one that the server closed meanwhile is opened again, its request sent again, since
-nothing of it was answered. Fibers may share a `keep`: each request has a connection of its own. Without `keep`, each
-`Fetch` opens its connection and closes it.
+A program that asks the same server again and again, as a client of an API or of a collector, keeps its connection open
+with `keep`, a place that [http.Kept] makes: after a response, the connection waits there for the next request of the
+same `keep` to the same server (HTTP/1.1's persistent connections), and no request pays a new TCP connection, nor, over
+https, a new TLS handshake. Two connections a server wait at most, each `idle` seconds (30) at most; one that the server
+closed meanwhile is opened again, its request sent again, since nothing of it was answered. Fibers may share a `keep`:
+each request has a connection of its own. Without `keep`, each `Fetch` opens its connection and closes it.
 
 ```cesia norun
 keep = http.Kept()
@@ -1163,16 +1155,15 @@ signed, as one of tests or of a machine of one's own, is trusted by its hash:
 
 ### QUIC on ngtcp2
 
-[std/quic] runs on *ngtcp2* (1.26, MIT licence), the QUIC of curl and of Node: a library that does the protocol and
-nothing else, its packets, their losses, its *congestion control* (how fast to send as the path allows) and its
-*pacing* (the packets of a window spread over the round trip, not sent in one burst). The TLS of its handshake and
-the encryption of its packets are OpenSSL's, through OpenSSL's own QUIC TLS API (OpenSSL 3.5 and later), by
-`ngtcp2_crypto_ossl`; Cesia keeps the UDP socket, reads and sends its datagrams in batches (`recvmmsg` and `sendmmsg`
-where the system has them), and keeps the timers on its own loop: one fiber drives each socket and waits for a
-datagram, a call of a stream or the next timer, so no fiber waits on another. ngtcp2 calls back into Cesia for what
-happens, bytes read, bytes acknowledged, a stream opened; each callback only tells the fiber, which acts once C has
-returned. ngtcp2 reaches Cesia by [std/c], as OpenSSL does, without a line of C: `--allow ffi=ssl` opens it with
-OpenSSL.
+[std/quic] runs on *ngtcp2* (1.26, MIT licence): a library that does the protocol and nothing else, its packets, their
+losses, its *congestion control* (how fast to send as the path allows) and its *pacing* (the packets of a window spread
+over the round trip, not sent in one burst). The TLS of its handshake and the encryption of its packets are OpenSSL's,
+through OpenSSL's own QUIC TLS API (OpenSSL 3.5 and later), by `ngtcp2_crypto_ossl`; Cesia keeps the UDP socket, reads
+and sends its datagrams in batches (`recvmmsg` and `sendmmsg` where the system has them), and keeps the timers on its
+own loop: one fiber drives each socket and waits for a datagram, a call of a stream or the next timer, so no fiber waits
+on another. ngtcp2 calls back into Cesia for what happens, bytes read, bytes acknowledged, a stream opened; each
+callback only tells the fiber, which acts once C has returned. ngtcp2 reaches Cesia by [std/c], as OpenSSL does, without
+a line of C: `--allow ffi=ssl` opens it with OpenSSL.
 
 Cesia spoke OpenSSL's own QUIC before, and changed: OpenSSL's congestion control, NewReno alone,
 grows its window too slowly when acknowledgements come together, and it has no pacing, no migration, no 0-RTT. The routes, [std/http3] and every function of [std/quic] are the same; a stream has

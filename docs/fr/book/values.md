@@ -54,8 +54,8 @@ math.Mod(7, 2) -->
 ### Entiers et floats
 
 Un entier et un float se mélangent : le résultat est un float. C'est une [type coercion](glossary.md#type-coercion), une
-valeur que le langage change lui-même en une valeur d'un autre type. Et ils se comparent par leur valeur exacte, comme en
-Python : au-delà de 2^53, un float ne tient plus chaque entier, et un entier se compare à lui tel qu'il est, sans être
+valeur que le langage change lui-même en une valeur d'un autre type. Et ils se comparent par leur valeur exacte :
+au-delà de 2^53, un float ne tient plus chaque entier, et un entier se compare à lui tel qu'il est, sans être
 d'abord arrondi en float :
 
 ```cesia
@@ -66,7 +66,7 @@ d'abord arrondi en float :
 
 Un entier a 63 bits : de -4 611 686 018 427 387 904 à 4 611 686 018 427 387 903. Un résultat au-delà est une erreur, pas
 un nombre faux, et son message dit d'utiliser un float. Un float est un nombre de 64 bits en *binary floating-point*
-(virgule flottante en base 2), le `double` du C, tel que le définit la norme IEEE 754 : environ 15 à 17 chiffres
+(virgule flottante en base 2), tel que le définit la norme IEEE 754 : environ 15 à 17 chiffres
 décimaux significatifs, jusqu'à environ $1{,}8 \times 10^{308}$. Il garde une fraction en base 2 : une fraction décimale
 comme `0.1` est donc proche, pas exacte. [math.Round] et [math.Floor] redonnent des nombres entiers :
 
@@ -155,7 +155,7 @@ avant toute minuscule, et `é`, 233, vient après `z`, 122. C'est aussi l'ordre 
 
 ## Missing
 
-`missing` veut dire qu'il n'y a pas de valeur, comme [null](glossary.md#null) dans d'autres langages : une clé qui n'est
+`missing` veut dire qu'il n'y a pas de valeur, un [null](glossary.md#null) : une clé qui n'est
 pas dans un dictionnaire, un texte qui n'est pas un nombre. [value.IsMissing] pose la question, et [value.IsSome] pose
 la question inverse :
 
@@ -240,7 +240,7 @@ Une fonction qui reçoit votre liste ne peut donc pas la changer : elle en rend 
 
 ## Public et privé
 
-La première lettre d'un nom dit qui peut le voir, comme en Go :
+La première lettre d'un nom dit qui peut le voir :
 
 - Une majuscule le rend public : `Print`, `LineCount`, `Area`. Les autres fichiers peuvent l'utiliser.
 - Une minuscule le rend privé à son package (le dossier de fichiers dont il fait partie) : `count`, `chunk`. Les noms

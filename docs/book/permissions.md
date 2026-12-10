@@ -2,8 +2,7 @@
 
 In this chapter you decide what a program may touch: files, the network, other programs. A Cesia program can touch nothing
 outside itself until its command line allows it: it runs in a [sandbox](glossary.md#sandbox), a place where a program has
-only the rights it was given. Python, Node, Java and Go give a program every right of the user who runs it; Deno, a
-runtime of JavaScript, works as Cesia does, with no right by default and `--allow` flags. You also set limits on how long it runs and how much memory it takes, so that
+only the rights it was given. You also set limits on how long it runs and how much memory it takes, so that
 a program you don't trust, or a bug, can't harm the machine.
 
 ## Nothing by default
@@ -137,7 +136,7 @@ cesia run --limit memory=512M,steps=10000000 program.ce
 
 Without `--limit memory`, a program may take at most 80% of the machine's memory, so that one large array can't freeze it.
 A function that calls itself forever stops at the depth limit, with the function it enters, at its line, then the calls
-that led there, as Python names the frame being entered:
+that led there:
 
 ```cesia fails
 forever(n) = forever(n + 1) + 1

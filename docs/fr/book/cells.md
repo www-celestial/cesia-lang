@@ -1,7 +1,7 @@
 # Cells
 
 Un *notebook* (un cahier de calcul) est du code coupé en *cells* (des cellules), des morceaux qui tournent un par un,
-chacun avec son résultat en dessous : Jupyter et Pluto.jl sont des notebooks. En Cesia, un notebook est un fichier `.ce`
+chacun avec son résultat en dessous. En Cesia, un notebook est un fichier `.ce`
 normal, coupé par des commentaires, et [std/cells] le fait tourner : les cells qui dépendent d'une cell tournent de
 nouveau quand elle tourne, comme dans un notebook *réactif* (qui suit de lui-même les changements). Le fichier reste un
 programme : `cesia run` le lance depuis le haut, et donne ce que donnent les cells. Cemacs dessine les résultats sous
@@ -97,9 +97,8 @@ cells.ToRun(a, 3) -->
 C'est le modèle de Pluto.jl, dont le README dit : « When you change a variable, Pluto automatically re-runs the cells
 that refer to it » (quand vous changez une variable, Pluto relance de lui-même les cells qui s'y réfèrent), et « deleted
 code leaves no trace » (le code supprimé ne laisse aucune trace). Les noms d'une cell supprimée sont oubliés avec
-[cells.Forget], et les cells qui les lisent montrent l'erreur de la troisième règle. Une différence : Pluto laisse les
-cells dans n'importe quel ordre, et Cesia non, par la deuxième règle, pour que `cesia run` calcule ce que les cells
-montrent.
+[cells.Forget], et les cells qui les lisent montrent l'erreur de la troisième règle. Les cells gardent l'ordre du
+fichier, par la deuxième règle, pour que `cesia run` calcule ce que les cells montrent.
 
 Une cell qui tourne de nouveau répète ce qu'elle fait en plus de sa valeur : elle affiche de nouveau, elle écrit de
 nouveau ses fichiers. Rien ne le cache : une cell qui doit écrire une seule fois gagne à ne tourner qu'une fois, exprès.
@@ -135,7 +134,7 @@ end
 ```
 
 Une cell montre la valeur de sa dernière expression, et [cells.Show] en montre plus en chemin : un graphe, un tableau, une
-matrice ou le texte de n'importe quelle valeur, à sa place parmi ce que la cell affiche, comme `display` dans Jupyter. Deux
+matrice ou le texte de n'importe quelle valeur, à sa place parmi ce que la cell affiche. Deux
 graphes dans une cell :
 
 ```cesia norun

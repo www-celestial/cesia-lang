@@ -2,13 +2,11 @@
 
 Dans ce chapitre, vous faites plusieurs choses à la fois : chercher des pages pendant que d'autres se chargent, servir
 beaucoup de clients, empêcher une tâche lente de retenir une rapide. Une [fiber](glossary.md#fiber) est une fonction qui
-tourne à côté du reste du programme, avec sa propre stack (la pile de ses appels en cours) : ce que Go appelle une
-goroutine, Java 21 un virtual thread, et d'autres un *green thread*, un thread (un fil d'exécution) que le langage fait
-tourner, et non le système. Les fibers sont légères, environ 2,1 KB chacune : un programme peut en faire tourner cent
-mille. Elles tournent chacune à son tour sur un cœur : elles tournent
+tourne à côté du reste du programme, avec sa propre stack (la pile de ses appels en cours) : un thread (un fil
+d'exécution) que Cesia fait tourner, et non le système. Les fibers sont légères, environ 2,1 KB chacune : un programme
+peut en faire tourner cent mille. Elles tournent chacune à son tour sur un cœur : elles tournent
 [en concurrence](glossary.md#concurrency-and-parallelism), pas en parallèle, et l'attente de l'une est du temps pour les
-autres. Contrairement à `async` en Python ou en JavaScript, rien n'est marqué : n'importe quelle fonction peut attendre, et
-le code qui l'appelle ne change pas.
+autres. Rien n'est marqué : n'importe quelle fonction peut attendre, et le code qui l'appelle ne change pas.
 
 ## Spawn et Wait
 
@@ -43,15 +41,15 @@ plein, une base de données occupée.
 
 ### Un long calcul
 
-Un long calcul ne retient pas non plus les autres : tous les millions de pas, un pas étant un appel ou un tour de boucle,
-une fiber qui calcule cède la place aux autres fibers prêtes, ce qu'on appelle le
+Un long calcul ne retient pas non plus les autres : tous les millions de pas, un pas étant un appel ou un tour de
+boucle, une fiber qui calcule cède la place aux autres fibers prêtes, ce qu'on appelle le
 [preemptive scheduling](glossary.md#preemptive-scheduling) (l'ordonnancement préemptif) : personne n'écrit de yield
-(l'instruction qui cède la main), comme dans Erlang, qui compte ses réductions. Un serveur continue donc de répondre à ses
-autres clients pendant que l'un d'eux demande un gros rapport. Ce n'est pas la préemption d'un thread du système, qu'un
-timer (une minuterie du système) peut arrêter n'importe où : une fonction de `std/` écrite en OCaml, comme un [list.Sort]
-d'un million d'éléments, va jusqu'à sa fin avant qu'une autre fiber ait son tour. La fiber est ici une fonction sans nom
-sur plusieurs lignes, écrite comme un [do block](functions.md#do-blocks) après [fiber.Spawn] : `do` seul, puisqu'elle ne
-prend pas de paramètre, ses lignes, et `end` :
+(l'instruction qui cède la main). Un serveur continue donc de répondre à ses autres clients pendant que l'un d'eux
+demande un gros rapport. Ce n'est pas la préemption d'un thread du système, qu'un timer (une minuterie du système) peut
+arrêter n'importe où : une fonction de `std/` écrite en OCaml, comme un [list.Sort] d'un million d'éléments, va jusqu'à
+sa fin avant qu'une autre fiber ait son tour. La fiber est ici une fonction sans nom sur plusieurs lignes, écrite comme
+un [do block](functions.md#do-blocks) après [fiber.Spawn] : `do` seul, puisqu'elle ne prend pas de paramètre, ses
+lignes, et `end` :
 
 ```cesia
 busy = fiber.Spawn() do
@@ -178,10 +176,10 @@ fiber.Receive(fiber.Channel(), timeout = 0.05) -->
 
 ### Plusieurs channels à la fois
 
-[fiber.Select] attend sur une liste de channels et reçoit du premier qui a une valeur, comme le `select` de Go. Il donne
-un `Ok` du `Channel` et de la `Value`, un `Err` de sorte `"closed"` pour un channel fermé et vide, ou de sorte
-`"timeout"`. Les channels sont essayés dans l'ordre de la liste : un worker (une fiber qui traite des travaux) peut donc
-faire passer un arrêt avant son travail.
+[fiber.Select] attend sur une liste de channels et reçoit du premier qui a une valeur. Il donne un `Ok` du `Channel` et
+de la `Value`, un `Err` de sorte `"closed"` pour un channel fermé et vide, ou de sorte `"timeout"`. Les channels sont
+essayés dans l'ordre de la liste : un worker (une fiber qui traite des travaux) peut donc faire passer un arrêt avant
+son travail.
 
 ```cesia
 jobs = fiber.Channel()
@@ -329,29 +327,6 @@ tirée au hasard, pour que personne ne puisse choisir des clés qui tombent tout
 lente : une *algorithmic complexity attack* (Crosby et Wallach, 2003). Chaque processus de `cesia run --workers` a ses
 propres tables, sauf si la table est partagée : voir plus bas.
 
-En Go, la même chose est une map derrière un lock, ses heures vérifiées à la main, et un limiter de
-`golang.org/x/time/rate`, un token bucket (un seau de jetons qui se remplit au fil du temps), pour chaque clé, dans une
-autre map que rien n'élague si vous ne le faites pas :
-
-```go
-var mu sync.Mutex
-var limiters = map[string]*rate.Limiter{}
-func allow(ip string) bool {
-	mu.Lock()
-	l, ok := limiters[ip]
-	if !ok {
-		l = rate.NewLimiter(rate.Every(time.Minute/600), 150)
-		limiters[ip] = l
-	}
-	mu.Unlock()
-	return l.Allow()
-}
-```
-
-Là, chaque goroutine peut tourner sur son propre cœur, donc le lock est nécessaire, et l'oublier est une data race que le
-race detector ne trouve que quand elle se produit. Le `cachetools.TTLCache` de Python en demande un aussi dès que des
-threads le partagent.
-
 ### Une table pour tous les workers d'un serveur
 
 `cesia run --workers 4` sert un port avec quatre processus, les *workers*, chacun avec sa propre mémoire : quatre tables
@@ -378,12 +353,12 @@ fiber.Admit(["ip:203.0.113.7"], [{Per: 600, Period: 60, Burst: 150}], 1000, limi
 Chaque worker écrit les clés qu'il oublie dans une colonne à lui, que les autres lisent ; ce que tous écrivent, un
 verrou ou un compte, change par les opérations *atomiques* du processeur (une lecture et une écriture que rien ne peut
 couper). Un verrou porte le numéro du processus qui le tient : un worker qui attend un verrou dont le processus est mort
-le reprend, comme nginx libère les verrous d'un worker mort. Seules les tables qui se nomment sont partagées : celles de
-`std/http3` et de `std/live`, qui tiennent les connexions propres à un processus, ne le sont jamais. Cette mémoire est
-l'œuvre d'un *plugin* (un morceau de code que le programme charge quand il en a besoin), `cesia_shared.cmxs`, à côté du
-binaire comme celui du JIT : un worker le charge à sa première table, son premier anneau ou sa première métrique
-partagés, une fois : 0,41 ms (la médiane de 42 workers, de 0,29 à 1,76 ms ; une deuxième table partagée prend ensuite 4 µs), et un programme qui ne partage rien, ou qui tourne sans `--workers`, ne le charge
-jamais.
+le reprend. Seules les tables qui se nomment sont partagées : celles de `std/http3` et de `std/live`, qui tiennent les
+connexions propres à un processus, ne le sont jamais. Cette mémoire est l'œuvre d'un *plugin* (un morceau de code que le
+programme charge quand il en a besoin), `cesia_shared.cmxs`, à côté du binaire comme celui du JIT : un worker le charge
+à sa première table, son premier anneau ou sa première métrique partagés, une fois : 0,41 ms (la médiane de 42 workers,
+de 0,29 à 1,76 ms ; une deuxième table partagée prend ensuite 4 µs), et un programme qui ne partage rien, ou qui tourne
+sans `--workers`, ne le charge jamais.
 
 ### Un anneau des dernières valeurs
 
@@ -414,8 +389,7 @@ un handle ne peut pas y aller (une panique).
 - C. A. R. Hoare, *Communicating Sequential Processes*, 1978 : les channels, et la rencontre d'un envoi et d'une réception
   qu'est un channel de taille 0.
 - The Go Programming Language Specification : les buffered channels (les channels d'une taille donnée), `close` et
-  `select`, que Cesia suit, sauf pour [fiber.Select], qui essaie ses channels dans l'ordre de sa liste, là où Go tire au
-  hasard parmi ceux qui sont prêts.
+  `select`, que Cesia suit.
 - KC Sivaramakrishnan et al., *Retrofitting Effect Handlers onto OCaml*, 2021 : ce qu'est chaque fiber à l'intérieur.
 - Joe Armstrong, *A History of Erlang*, 2007 : des processus qui se relaient au bout d'un nombre de pas compté.
 - Recommandation ITU-T I.371, *Traffic control and congestion control in B-ISDN* : GCRA, les limites de débit de

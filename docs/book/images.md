@@ -35,7 +35,7 @@ image.Info(img)! then [it.Width, it.Height, it.Format, it.Alpha] --> [64, 64, "p
 | Format | Read | Write | Notes |
 | --- | --- | --- | --- |
 | JPEG | yes | yes | progressive with `progressive = true`; no alpha: a clear image is laid on `background` |
-| PNG | yes | yes | a `quality` makes a PNG of a palette, as pngquant does |
+| PNG | yes | yes | a `quality` makes a PNG of a palette |
 | WebP | yes | yes | lossy, lossless, animated |
 | AVIF | yes | yes | AV1 in HEIF: the smallest files of the web, the slowest to write |
 | JPEG XL | yes | yes | lossless recompression of a JPEG, lossy, lossless |

@@ -99,11 +99,10 @@ stabilise.
 
 ## Les propriétés
 
-Une fonction de test vérifie les cas auxquels vous avez pensé. Une propriété vérifie une règle sur beaucoup de cas que Cesia
-fabrique, ce qu'on appelle le *property-based testing* (le test par propriétés) : QuickCheck l'a lancé en Haskell en 2000,
-et Hypothesis l'a apporté à Python. [test.ForAll] prend la règle, une fonction qui donne `true`, et un générateur de
-std/gen, qui fabrique les cas. Une solution rapide comparée à une solution lente et sûre est la plus utile de toutes les
-règles :
+Une fonction de test vérifie les cas auxquels vous avez pensé. Une propriété vérifie une règle sur beaucoup de cas que
+Cesia fabrique, ce qu'on appelle le *property-based testing* (le test par propriétés), la méthode de QuickCheck, de
+Claessen et Hughes (2000). [test.ForAll] prend la règle, une fonction qui donne `true`, et un générateur de std/gen, qui
+fabrique les cas. Une solution rapide comparée à une solution lente et sûre est la plus utile de toutes les règles :
 
 ```cesia norun
 use std/test
@@ -114,11 +113,12 @@ radixSort(xs) = list.Sort(xs)   (* stands for your fast solution *)
 isSortAgrees() = test.ForAll(xs -> value.Equal(radixSort(xs), list.Sort(xs)), gen.List(gen.Int()))
 ```
 
-Il essaie 100 cas, les petits d'abord. Quand l'un échoue, Cesia le rend plus petit tant qu'il échoue encore, et montre le
-plus petit : c'est le *shrinking* (la réduction). Un cas est fabriqué à partir des nombres que son générateur a tirés, sa
-*tape* (la bande de ses tirages), et Cesia réduit la tape, moins de tirages et de plus petits, puis refait le cas à partir
-d'elle, comme le fait Hypothesis : le cas plus petit vient toujours du même générateur, c'est donc toujours un cas que le
-générateur aurait pu fabriquer, et une struct dont les champs ont des règles reste valide pendant qu'elle se réduit.
+Il essaie 100 cas, les petits d'abord. Quand l'un échoue, Cesia le rend plus petit tant qu'il échoue encore, et montre
+le plus petit : c'est le *shrinking* (la réduction). Un cas est fabriqué à partir des nombres que son générateur a
+tirés, sa *tape* (la bande de ses tirages), et Cesia réduit la tape, moins de tirages et de plus petits, puis refait le
+cas à partir d'elle, la méthode de MacIver et Donaldson (2020) : le cas plus petit vient toujours du même générateur,
+c'est donc toujours un cas que le générateur aurait pu fabriquer, et une struct dont les champs ont des règles reste
+valide pendant qu'elle se réduit.
 
 ```text
 src/shop/sort.test.ce:6: isSortAgrees failed at case 41 of 100, shrunk from 33 draws to 9:
@@ -162,10 +162,10 @@ page(name) = "<h1>$name</h1>\n<p>Total: 3</p>\n"
 isPage() = test.Snapshot(page("Ana"))
 ```
 
-C'est le *snapshot testing*, comme Jest le fait pour JavaScript, ou un *golden test* quand le texte est une sortie
-entière. Un nouveau snapshot échoue et montre son texte : lisez-le, puis `cesia test --update` l'accepte. Un snapshot
-changé montre les lignes qui ont changé. Le fichier `.snap` va dans git, où une review (la relecture d'un changement par
-quelqu'un d'autre) voit chaque changement.
+C'est le *snapshot testing*, ou un *golden test* quand le texte est une sortie entière. Un nouveau snapshot échoue et
+montre son texte : lisez-le, puis `cesia test --update` l'accepte. Un snapshot changé montre les lignes qui ont changé.
+Le fichier `.snap` va dans git, où une review (la relecture d'un changement par quelqu'un d'autre) voit chaque
+changement.
 
 ## Ce qu'un test peut faire
 
@@ -349,56 +349,13 @@ docs/
 ### Onglets dans d'autres langages
 
 Un bloc `python`, `r` ou `matlab` juste après un bloc `cesia`, sans rien entre eux, est le même exemple dans ce langage :
-le site le montre comme un onglet à côté de celui de Cesia, Cesia | Python | R | MATLAB, qu'un clic ou les flèches du
-clavier font passer de l'un à l'autre, sans script. Les onglets suivent leur bloc dans cet ordre, chacun une fois, sans
-mot après le langage, et un bloc marqué `fails` n'en a pas. Cette source :
+le site le montre comme un onglet à côté de celui de Cesia, qu'un clic ou les flèches du clavier font passer de l'un à
+l'autre, sans script. Les onglets suivent leur bloc dans l'ordre `python`, `r`, `matlab`, chacun une fois, sans mot
+après le langage, et un bloc marqué `fails` n'en a pas.
 
-````markdown
-```cesia
-use std/math
-math.Sqrt(2.0) -->
-```
-
-```python
-import math
-print(math.sqrt(2.0))
-```
-````
-
-avec un bloc `r` et un bloc `matlab` après elle, affiche :
-
-```cesia
-use std/math
-math.Sqrt(2.0) -->
-```
-
-```python
-import math
-print(math.sqrt(2.0))
-```
-
-```r
-print(sqrt(2))
-```
-
-```matlab
-disp(sqrt(2))
-```
-
-Chaque onglet du propre livre de Cesia tourne, et doit afficher ce que montre son bloc cesia : la valeur de chaque `-->`
-et ce qu'affiche le bloc, dans leur ordre. `tools/check.sh` et la CI du site lancent `tools/tabs.ce`, qui compare les
-deux une valeur à la fois : les textes exactement, `True` et `true` pareils, les marques de position de R comme `[1]`
-laissées de côté, `Ok(missing)`, ce que donne une action qui s'est bien passée, comme rien, et les nombres aux chiffres
-que montre l'onglet. Un nombre que montre Cesia est exact : son float écrit avec 15 chiffres significatifs, sinon 16,
-sinon 17, le premier qui se relit en le même float, ce qui est aussi le texte le plus court du float sauf pour quelques
-puissances de 2 et les plus petits subnormaux (les floats plus petits que le plus petit float normal, écrits avec moins
-de chiffres de précision) : `4.94065645841247e-324`, là où `5e-324` suffirait. Un nombre qu'affiche l'onglet tient lieu
-de ceux qu'il arrondit, et celui de Cesia doit en faire partie, à 1e-14 de sa taille près. Ainsi le `1.414214` de R et
-le `1.4142` d'Octave valent `1.4142135623730951`, `0.54` n'est pas `0.5`, et `3.0` est `3`. Python tourne avec numpy,
-scipy, pandas et matplotlib, R avec ses packages de base, et l'onglet MATLAB dans GNU Octave, qui fait tourner du code
-MATLAB sans licence. Chaque onglet tourne seul, avec les fichiers de son livre, si bien qu'il contient ses imports et
-ses données ; sans réseau, sans autre variable d'environnement que `PATH`, avec au plus 1 GiB de mémoire et
-30 secondes, dans un dossier que seul son propriétaire peut ouvrir, effacé après lui.
+`tools/check.sh` et la CI du site lancent chaque onglet d'un livre avec `tools/tabs.ce`, et vérifient qu'il affiche ce
+que montre son bloc cesia : la valeur de chaque `-->` et ce qu'affiche le bloc, dans leur ordre. Chaque onglet tourne
+seul, avec les fichiers de son livre, si bien qu'il contient ses imports et ses données.
 
 ### Couleurs des autres langages
 
@@ -407,7 +364,7 @@ nombres, commentaires, et champs, c'est-à-dire les noms après un point, comme 
 INI, les variables d'un shell et les propriétés de CSS. Le site le colore quand il se construit, sans script, par un petit
 lecteur qu'une table règle pour chaque langage. Il lit ce que montre un livre, pas chaque recoin de chaque langage, et ce
 qu'il ne sait pas dire reste sans couleur ; chaque caractère du bloc reste, dans son ordre. Il lit un bloc une seule fois,
-de gauche à droite : 1 Mo de Python prend 2,5 s, quatre fois 250 Ko.
+de gauche à droite : son temps grandit avec sa taille, et pas plus.
 
 ![Quatre blocs d'une page du site, colorés comme le code de Cesia : Java, SQL, JSON et un diff. Les mots-clés sont bleu foncé, les textes verts, les nombres bleus, les commentaires gris et en italique, les champs violets, comme les noms après un point, les clés de JSON et le paramètre $1 de SQL ; le diff montre sa ligne ajoutée en vert, sa ligne retirée en violet et son hunk @@ en bleu-vert.](../../book/images/colors-languages.png)
 

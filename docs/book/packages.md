@@ -39,7 +39,7 @@ A use takes no `./`, no `../` and no quotes. The reference lists everything unde
 
 ## A package is a folder
 
-A package is all the `.ce` files of one folder, as in Go. There is no `package` line, and no import of one file. Here is a
+A package is all the `.ce` files of one folder. There is no `package` line, and no import of one file. Here is a
 project with two packages of its own:
 
 ```text
@@ -203,18 +203,14 @@ The other rules, each refused when the file loads, with the message Cesia gives:
 | a line of code, then `use src/shapes {Point}` | `A use that names what it imports comes before the code of the file.` |
 | `use src/shapes {*}` | `Expected a name, found *.` |
 
-Braces come before the first line of code, as imports do in Go, Java and Haskell: a reader finds every name of the file
-at its top. A use without braces stays free to come later, as before.
+Braces come before the first line of code: a reader finds every name of the file at its top. A use without braces stays free to come later, as before.
 
 ### Why there is no {*}
 
 A use can't take every name of its package. A public name added to a package one day, say a `Badge` in Ceres's `web`,
 would meet the `Badge` of a file that took all of `web`, and that file, which loaded the day before, would stop loading:
-a change that should harm nobody would break working code. The style guides of other languages refuse it for the same
-reason, and because a reader can't tell where a name comes from: Go's
-[code review comments](https://go.dev/wiki/CodeReviewComments#import-dot), Python's
-[PEP 8](https://peps.python.org/pep-0008/#imports) and
-[Google's Java style](https://google.github.io/styleguide/javaguide.html#s3.3.1-wildcard-imports).
+a change that should harm nobody would break working code. And a reader of that file couldn't tell where a name comes
+from.
 
 ### When to import a name
 
@@ -323,7 +319,7 @@ that runs.
 ## Code from other projects
 
 Any project with a `cesia.toml` can give its packages to others, as a [dependency](glossary.md#dependency) of theirs:
-there is no registry, no central server of packages as PyPI is for Python or npm for Node. As with Go's modules, a
+there is no registry, no central server of packages. A
 dependency is a git repository and a *tag*, a name given to one commit, as `v1.2.0`. A `[deps]` table names the
 repository, a tag, and the packages you take:
 
@@ -375,7 +371,7 @@ cesia pkg
 ### What a dependency may do
 
 Permissions belong to the program, not to a package: a dependency's code runs with every permission the command line
-gives, as in Python, Node or Go. Read the code you take, or keep its program's `--allow` narrow, as the next chapter
+gives. Read the code you take, or keep its program's `--allow` narrow, as the next chapter
 shows.
 
 ## Next

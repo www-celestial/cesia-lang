@@ -51,7 +51,7 @@ math.Mod(7, 2) -->
 ### Integers and floats
 
 An integer and a float mix: the result is a float, a [type coercion](glossary.md#type-coercion). And they compare by
-their exact value, as in Python: past 2^53 a float no longer holds every integer, and an integer is compared with it as it
+their exact value: past 2^53 a float no longer holds every integer, and an integer is compared with it as it
 is, not rounded to a float first:
 
 ```cesia
@@ -61,7 +61,7 @@ is, not rounded to a float first:
 ```
 
 An integer has 63 bits: from -4,611,686,018,427,387,904 to 4,611,686,018,427,387,903. A result past them is an error, not a
-wrong number, and its message says to use a float. A float is a 64-bit *binary floating-point* number, the `double` of C,
+wrong number, and its message says to use a float. A float is a 64-bit *binary floating-point* number,
 as the standard IEEE 754 defines it: about 15 to 17 significant decimal digits, up to about $1.8 \times 10^{308}$. It holds a
 fraction in base 2, so a decimal fraction such as `0.1` is close, not exact. [math.Round] and [math.Floor] give whole
 numbers back:
@@ -149,7 +149,7 @@ small letter, and `é`, 233, after `z`, 122. That is the order of [list.Sort] to
 
 ## Missing
 
-`missing` means that there is no value, as [null](glossary.md#null) does in other languages: a key that isn't in a dictionary, a text that isn't a number. [value.IsMissing] asks, and
+`missing` means that there is no value, a [null](glossary.md#null): a key that isn't in a dictionary, a text that isn't a number. [value.IsMissing] asks, and
 [value.IsSome] asks the opposite:
 
 ```cesia
@@ -229,7 +229,7 @@ to this.
 
 ## Public and private
 
-The first letter of a name says who can see it, as in Go:
+The first letter of a name says who can see it:
 
 - A capital makes it public: `Print`, `LineCount`, `Area`. Other files can use it.
 - A small letter makes it private to its package: `count`, `chunk`. Local names, parameters and files are small.

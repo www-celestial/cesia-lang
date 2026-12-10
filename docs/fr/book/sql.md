@@ -96,8 +96,8 @@ en texte puis relu.
 
 Un paramètre est `missing`, un Bool, un nombre, un `Text`, une `date.Date` (envoyée en heure UTC), une liste ou un
 dictionnaire (envoyés en JSON, ou en tableau vers une colonne PostgreSQL d'un type tableau). PostgreSQL donne à chaque
-paramètre le type de l'endroit où il va : `select ? as n` seul dans un select est un texte, comme avec tout driver de
-PostgreSQL ; écrivez `select ?::int as n`.
+paramètre le type de l'endroit où il va : `select ? as n` seul dans un select est un texte ;
+écrivez `select ?::int as n`.
 
 ## Les erreurs, les mêmes sur chaque serveur
 
@@ -185,7 +185,7 @@ avant de lire les réponses. Un aller-retour vers un serveur dans un autre bâti
 
 ![À gauche, chaque insert attend sa réponse : 1 000 allers-retours. À droite, le pipeline envoie les 1 000 inserts, puis lit les 1 000 réponses : un seul aller-retour.](../../book/images/sql-pipeline-fr.svg)
 
-Les instructions peuvent différer, comme le `Batch` de pgx en Go : une commande et ses lignes en un aller-retour, puis
+Les instructions peuvent différer : une commande et ses lignes en un aller-retour, puis
 ce qu'elles ont fait :
 
 ```cesia norun

@@ -2,12 +2,9 @@
 
 Dans ce chapitre, vous décidez de ce qu'un programme a le droit de toucher : les fichiers, le réseau, les autres
 programmes. Un programme Cesia ne peut rien toucher hors de lui-même tant que sa ligne de commande ne le permet pas : il
-tourne dans une [sandbox](glossary.md#sandbox), un endroit où un programme n'a que les droits qu'on lui a donnés. Python,
-Node, Java et Go donnent à un programme tous les droits de l'utilisateur qui le lance ; Deno, un runtime de JavaScript
-(le programme qui exécute du JavaScript hors d'un navigateur), fait comme Cesia, sans aucun droit par défaut et avec des
-flags `--allow` (des options de la ligne de commande). Vous fixez aussi des limites sur la durée de son exécution et sur
-la mémoire qu'il prend, pour qu'un programme en qui vous n'avez pas confiance, ou un bug, ne puisse pas nuire à la
-machine.
+tourne dans une [sandbox](glossary.md#sandbox), un endroit où un programme n'a que les droits qu'on lui a donnés. Vous
+fixez aussi des limites sur la durée de son exécution et sur la mémoire qu'il prend, pour qu'un programme en qui vous
+n'avez pas confiance, ou un bug, ne puisse pas nuire à la machine.
 
 ## Rien par défaut
 
@@ -152,7 +149,7 @@ cesia run --limit memory=512M,steps=10000000 program.ce
 Sans `--limit memory`, un programme peut prendre au plus 80 % de la mémoire de la machine, pour qu'un seul grand array
 (une liste de valeurs rangées par position) ne puisse pas la figer. Une fonction qui s'appelle elle-même sans fin
 s'arrête à la limite de profondeur, avec la fonction dans laquelle elle entre, à sa ligne, puis les appels qui y ont
-mené, comme Python nomme la frame (le cadre d'un appel en cours) dans laquelle il entre :
+mené :
 
 ```cesia fails
 forever(n) = forever(n + 1) + 1

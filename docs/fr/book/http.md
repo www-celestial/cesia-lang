@@ -309,7 +309,7 @@ qui se dit `shared` : un seul pour tous les workers, comme doivent l'être les l
 supervisor redémarre un worker qui s'arrête, et TERM ou Ctrl-C les arrête tous, chacun comme le dit [Arrêter](#arrêter) ;
 il termine avec 0 quand ils l'ont tous fait. Un programme qui ne peut pas démarrer, comme un programme qui a une erreur,
 s'arrête aussitôt, avec le code de son premier worker. `--workers` demande Linux ou macOS : sous Windows, un programme sert
-sur un seul cœur. C'est le modèle *pre-fork* de nginx : des processus, pas des threads (des fils d'exécution d'un même
+sur un seul cœur. C'est le modèle *pre-fork* : des processus, pas des threads (des fils d'exécution d'un même
 processus, qui partagent sa mémoire), si bien qu'un bug dans un worker ne peut pas toucher la mémoire d'un autre, et que le
 supervisor en démarre un nouveau ; [Sous le capot](internals.md#sur-chaque-cœur) le montre en détail.
 
@@ -358,10 +358,9 @@ text.Contains("http_requests_total{method=\"GET\",status=\"200\"} 1", metrics.Te
 
 Une métrique garde toutes les séries que font ses labels, autant qu'en fait le programme : [metrics.Limit] en borne une
 à un nombre de séries, au-delà duquel un nouveau jeu de labels compte dans une série de plus,
-`otel_metric_overflow="true"`, comme le font les SDK d'OpenTelemetry. Rien n'est écrit dans le log ni compté sauf si le
-programme le demande. Une ligne de log coûte environ 5 microsecondes et
-un comptage environ 3. Avec `--workers`, chaque worker compte ses propres requêtes, et un
-scrape (la lecture des compteurs par Prometheus) lit les comptes du worker qui lui répond ; leurs lignes de log ne se
+`otel_metric_overflow="true"`. Rien n'est écrit dans le log ni compté sauf si le programme le demande. Une ligne de log
+coûte environ 5 microsecondes et un comptage environ 3. Avec `--workers`, chaque worker compte ses propres requêtes, et
+un scrape (la lecture des compteurs par Prometheus) lit les comptes du worker qui lui répond ; leurs lignes de log ne se
 coupent pas les unes les autres.
 
 ### Un handler qui s'arrête sur un bug
@@ -453,13 +452,6 @@ d'octets, environ 210 pour le span d'une requête et 140 pour un span à l'inté
 `compression = "gzip"` (zlib, avec la permission `ffi=z`) les réduit encore, pour un collector de l'autre côté d'un
 réseau. Centauri trace chaque requête de cette façon avec un seul réglage, `APP_OTEL=on`, et les clics de ses pages
 avec elles ([la Télémétrie de Centauri](https://github.com/www-celestial/centauri/blob/main/docs/book/telemetry.md)).
-
-```go
-// Go: go.opentelemetry.io/otel, its SDK, its exporter of OTLP over HTTP and otelhttp, wired at the start
-tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exp), sdktrace.WithResource(res))
-otel.SetTracerProvider(tp)
-http.Handle("/stock", otelhttp.NewHandler(http.HandlerFunc(stock), "GET /stock"))
-```
 
 ### Servir et interroger dans un seul programme
 
@@ -601,9 +593,10 @@ guillemets comme `&quot;` et `&#39;` : ce dont ont besoin le texte d'une page et
 Mais le texte n'est pas le seul endroit où tombe une valeur. Dans `href="{{link}}"`, un lien `javascript:alert(1)`
 s'exécute quand on clique, et il ne contient aucun de ces cinq caractères ; dans `title={{t}}`, sans guillemets, une
 espace termine l'attribut et `x onmouseover=alert(1)` en ajoute un ; dans un script, un guillemet ou une fin de ligne
-termine une chaîne, et `&lt;` n'y est pas relu comme `<` : les échappements de HTML y sont à la fois trop peu et faux. [http.Template] échappe chaque valeur pour la place où elle tombe (son *contexte*),
-comme le fait le `html/template` de Go, d'après le travail de Samuel, Saxena et Song (*Context-Sensitive
-Auto-Sanitization*, CCS 2011, voir les [Références](references.md#le-serveur-et-le-réseau)) :
+termine une chaîne, et `&lt;` n'y est pas relu comme `<` : les échappements de HTML y sont à la fois trop peu et faux.
+[http.Template] échappe chaque valeur pour la place où elle tombe (son *contexte*), d'après le travail de Samuel, Saxena
+et Song (*Context-Sensitive Auto-Sanitization*, CCS 2011, voir les
+[Références](references.md#le-serveur-et-le-réseau)) :
 
 ```cesia
 page = "<a href=\"{{link}}\" title={{title}}>{{name}}</a><script>let user = {{user}};</script>"
@@ -643,24 +636,24 @@ http.Template("<p>{{note}}</p><img src=\"{{dot}}\">", {note: http.Unsafe("<b>sen
 #### Comment la place est trouvée
 
 La première fois qu'une source sert, Template la lit une fois comme un navigateur, par les états du tokenizer (le
-découpeur) de HTML du WHATWG : le texte, une balise et son nom, le nom d'un attribut, sa valeur avec ou sans guillemets et
-ses références de caractères décodées (les `&...;` qui écrivent un caractère : `&quot;` dans `onclick="f(&quot;{{x}}&quot;)"` est un guillemet de JavaScript),
-un commentaire, le texte brut d'un `<script>` avec ses `<!--` et `<script>` que HTML garde échappés, d'un `<style>`, d'un
-`<textarea>`, d'un `<title>`. Dans une URL, il suit sa partie (son scheme, son chemin, sa query) ; dans du JavaScript,
-ses chaînes, ses template literals et leurs `${...}`, ses commentaires, et ses expressions régulières, distinguées d'une
-division par le mot avant le `/`, comme le `nextJSCtx` de Go ; dans du CSS, ses chaînes, ses commentaires et ses
-`url(...)`. Chaque `{{name}}` garde sa place ; dès sa deuxième utilisation, les morceaux d'une source sont gardés, et les
-appels suivants les retrouvent et échappent seulement chaque valeur donnée (un slot que les valeurs ne nomment pas est
-écrit tel quel, pour rien). Une source qui ne sert qu'une fois, comme une source refaite à chaque appel, n'est pas
-gardée : elle coûte sa lecture et rien de plus (le portier, doorkeeper, de TinyLFU : Einziger, Friedman et Manes, 2017).
-Les sources sont gardées jusqu'à 512 et 4 Mio ; une de plus de 1 Mio est lue à chaque appel. Le lecteur et les escapers
-sont du code natif, le plugin `cesia_template.cmxs` à côté du binaire, chargé au premier template d'un programme : un
-programme qui n'en rend aucun ne le charge jamais, et `std/http` n'en contient aucune ligne.
+découpeur) de HTML du WHATWG : le texte, une balise et son nom, le nom d'un attribut, sa valeur avec ou sans guillemets
+et ses références de caractères décodées (les `&...;` qui écrivent un caractère : `&quot;` dans
+`onclick="f(&quot;{{x}}&quot;)"` est un guillemet de JavaScript), un commentaire, le texte brut d'un `<script>` avec ses
+`<!--` et `<script>` que HTML garde échappés, d'un `<style>`, d'un `<textarea>`, d'un `<title>`. Dans une URL, il suit
+sa partie (son scheme, son chemin, sa query) ; dans du JavaScript, ses chaînes, ses template literals et leurs `${...}`,
+ses commentaires, et ses expressions régulières, distinguées d'une division par le mot avant le `/` ; dans du CSS, ses
+chaînes, ses commentaires et ses `url(...)`. Chaque `{{name}}` garde sa place ; dès sa deuxième utilisation, les
+morceaux d'une source sont gardés, et les appels suivants les retrouvent et échappent seulement chaque valeur donnée (un
+slot que les valeurs ne nomment pas est écrit tel quel, pour rien). Une source qui ne sert qu'une fois, comme une source
+refaite à chaque appel, n'est pas gardée : elle coûte sa lecture et rien de plus (le portier, doorkeeper, de TinyLFU :
+Einziger, Friedman et Manes, 2017). Les sources sont gardées jusqu'à 512 et 4 Mio ; une de plus de 1 Mio est lue à
+chaque appel. Le lecteur et les escapers sont du code natif, le plugin `cesia_template.cmxs` à côté du binaire, chargé
+au premier template d'un programme : un programme qui n'en rend aucun ne le charge jamais, et `std/http` n'en contient
+aucune ligne.
 
 Un scheme est vérifié là où une valeur peut encore en écrire un, avec le texte du template autour d'elle : dans
 `href="java{{x}}"`, `script:alert(1)` fait `javascript:`, et dans `href="{{proto}}://{{host}}/"`, `javascript` avant
-`://` aussi ; les deux sont refusés. Le `html/template` de Go laisse passer les deux (`javascript:alert%281%29`, qui
-s'exécute une fois décodé).
+`://` aussi ; les deux sont refusés.
 
 #### Ce qui change depuis 1.2
 
@@ -696,11 +689,10 @@ Il lit ce qu'écrit le navigateur, qu'aucune page ne peut changer :
 - Une requête sans l'un ni l'autre ne vient d'aucun navigateur, donc des cookies d'aucun visiteur : elle passe, et
   l'application vérifie qui l'a envoyée, par un cookie ou un token.
 
-Ce sont les étapes de `http.CrossOriginProtection` dans Go 1.25, avec leur limite : par l'`Origin` seul, le scheme
-(`http` ou `https`) n'est pas vérifié, puisque le `Host` n'en a pas ; un navigateur ancien laisse donc une page de
-`http://shop.example`, qu'une machine sur le chemin peut falsifier, poster vers `https://shop.example`. HSTS, le header
-`Strict-Transport-Security`, ferme cette porte : le navigateur n'ouvre jamais la page `http://`. [live.Route] vérifie
-ses WebSockets de la même façon.
+Ces étapes ont une limite : par l'`Origin` seul, le scheme (`http` ou `https`) n'est pas vérifié, puisque le `Host` n'en
+a pas ; un navigateur ancien laisse donc une page de `http://shop.example`, qu'une machine sur le chemin peut falsifier,
+poster vers `https://shop.example`. HSTS, le header `Strict-Transport-Security`, ferme cette porte : le navigateur
+n'ouvre jamais la page `http://`. [live.Route] vérifie ses WebSockets de la même façon.
 
 ## WebSocket
 
@@ -915,13 +907,13 @@ Sur la page, `live.act(name, args, effects)` envoie l'action et donne une `Promi
 de sa réponse. `effects` associe des noms de shows à des fonctions qui donnent les lignes avec l'effet de l'action : la
 page dessine chaque show comme les lignes de l'application, avec par-dessus l'effet de chaque action encore sans
 réponse, dans l'ordre où elles ont été demandées, et de nouveau à chaque changement. C'est ainsi que les jeux montrent
-aussitôt les coups d'un joueur, et Replicache les écritures d'une page : la *client-side prediction* (la prédiction du
-côté du client), puis la *reconciliation* (la réconciliation) quand l'état du serveur arrive. Une réponse retire
-l'effet : aussitôt sur un `Err` ; sur un `Ok`, de chaque show qui a reçu un message depuis que l'action a été demandée,
-et des autres à leur message suivant, au plus 100 ms plus tard, pour que la ligne de l'action ne soit dessinée ni deux
-fois ni pas du tout, que son changement ou sa réponse arrive en premier. Pendant qu'une action tourne, l'écran retient
-les changements de ses shows, au plus 0,1 s, et les envoie avec la réponse dans une seule frame. Une page dessine chaque
-show au plus une fois par image de l'affichage, à `requestAnimationFrame`.
+aussitôt les coups d'un joueur : la *client-side prediction* (la prédiction du côté du client), puis la *reconciliation*
+(la réconciliation) quand l'état du serveur arrive. Une réponse retire l'effet : aussitôt sur un `Err` ; sur un `Ok`, de
+chaque show qui a reçu un message depuis que l'action a été demandée, et des autres à leur message suivant, au plus 100
+ms plus tard, pour que la ligne de l'action ne soit dessinée ni deux fois ni pas du tout, que son changement ou sa
+réponse arrive en premier. Pendant qu'une action tourne, l'écran retient les changements de ses shows, au plus 0,1 s, et
+les envoie avec la réponse dans une seule frame. Une page dessine chaque show au plus une fois par image de l'affichage,
+à `requestAnimationFrame`.
 
 ### Le côté de la page
 
@@ -942,9 +934,7 @@ show au plus une fois par image de l'affichage, à `requestAnimationFrame`.
 Une coupure de la connexion n'est pas une fin : un wifi perdu, un téléphone qui passe du wifi à la 4G avec une autre
 adresse, un portable en veille, l'application redémarrée ou redéployée, un proxy qui coupe les connexions restées
 muettes. Pour une coupure de quelques secondes à quelques minutes, la page revient d'elle-même et reprend là où elle
-s'était arrêtée, une seule fois, comme le font la *connection state recovery* de Socket.IO (la reprise de l'état de la
-connexion) et le *stateful reconnect* de SignalR (la reconnexion qui garde l'état) ; rien à écrire, d'un côté comme de
-l'autre.
+s'était arrêtée, une seule fois ; rien à écrire, d'un côté comme de l'autre.
 
 - **La page revient d'elle-même**, après une attente tirée au hasard entre 0 et une borne qui double à chaque échec,
   de `ReconnectFirst` (500 ms) à `ReconnectMax` (30 s) : le *full jitter* (l'attente entièrement tirée au hasard ; Marc
@@ -953,14 +943,13 @@ l'autre.
   de nouveau le réseau, et quand son onglet se montre de nouveau.
 - **Un réseau muet est une coupure aussi** : un routeur tombé ou un câble débranché ne ferme rien, et TCP met des
   minutes à abandonner. La page envoie un ping (un petit message qui ne sert qu'à prouver que l'autre côté entend)
-  toutes les `PingEvery` secondes (15), et aucune trame pendant `DeadAfter` secondes (30) est une coupure : les valeurs
-  du `KeepAliveInterval` et du `ServerTimeout` de SignalR. Le `offline` du navigateur est une coupure aussitôt.
+  toutes les `PingEvery` secondes (15), et aucune trame pendant `DeadAfter` secondes (30) est une coupure. Le `offline`
+  du navigateur est une coupure aussitôt.
 - **L'application garde l'écran** : une page qui dit `{"Hello": 2}` reçoit un écran qui survit à sa connexion, gardé
-  `resume` secondes (120, le `maxDisconnectionDuration` de Socket.IO), ses shows continuant, les trames qu'il envoie
-  numérotées (`{"Seq": n}` en tête) et gardées jusqu'à ce que la page dise qu'elle les a (`{"Got": n}`, au plus une
-  seconde plus tard), `buffer` octets au plus (1 Mio ; SignalR en garde 100 000). La page revient avec son jeton
-  (*token*) et la dernière trame qu'elle a : l'application lui envoie chaque trame d'après, une fois, et la page
-  continue. *Rien de manqué, rien en double.*
+  `resume` secondes (120), ses shows continuant, les trames qu'il envoie numérotées (`{"Seq": n}` en tête) et gardées
+  jusqu'à ce que la page dise qu'elle les a (`{"Got": n}`, au plus une seconde plus tard), `buffer` octets au plus (1
+  Mio). La page revient avec son jeton (*token*) et la dernière trame qu'elle a : l'application lui envoie chaque trame
+  d'après, une fois, et la page continue. *Rien de manqué, rien en double.*
 - **Au-delà** (l'application redémarrée, un autre serveur, trop longtemps, trop de manqué), la page reçoit un nouvel
   écran, dont les premiers messages sont les résultats entiers : ses lignes sont remplacées, ses données rechargées,
   pas la page, et `onStatus` le dit (`Last: "reloaded"`).
@@ -1081,12 +1070,11 @@ http.Fetch("https://example.org/", decode = z)!.Body   (* the page, though it ca
 
 Un programme qui interroge le même serveur encore et encore, comme le client d'une API ou d'un collector, garde sa
 connexion ouverte avec `keep`, un endroit que fait [http.Kept] : après une réponse, la connexion y attend la requête
-suivante du même `keep` vers le même serveur, comme les clients de Go et de Java gardent les leurs (les connexions
-persistantes de HTTP/1.1), et aucune requête ne paie une nouvelle connexion TCP, ni, en https, une nouvelle poignée de
-main TLS (*handshake*). Deux connexions par serveur y attendent au plus, chacune `idle` secondes (30) au plus ; une que
-le serveur a fermée entre-temps est rouverte, et sa requête renvoyée, puisque rien n'en avait reçu de réponse. Des
-fibers peuvent partager un `keep` : chaque requête a sa propre connexion. Sans `keep`, chaque `Fetch` ouvre sa
-connexion et la ferme.
+suivante du même `keep` vers le même serveur (les connexions persistantes de HTTP/1.1), et aucune requête ne paie une
+nouvelle connexion TCP, ni, en https, une nouvelle poignée de main TLS (*handshake*). Deux connexions par serveur y
+attendent au plus, chacune `idle` secondes (30) au plus ; une que le serveur a fermée entre-temps est rouverte, et sa
+requête renvoyée, puisque rien n'en avait reçu de réponse. Des fibers peuvent partager un `keep` : chaque requête a sa
+propre connexion. Sans `keep`, chaque `Fetch` ouvre sa connexion et la ferme.
 
 ```cesia norun
 keep = http.Kept()
@@ -1236,17 +1224,17 @@ demandent les navigateurs.
 
 ### QUIC sur ngtcp2
 
-[std/quic] tourne sur *ngtcp2* (1.26, licence MIT), le QUIC de curl et de Node : une bibliothèque qui fait le protocole et
-rien d'autre, ses paquets, leurs pertes, son *congestion control* (la vitesse d'envoi réglée sur ce que le chemin laisse
-passer) et son *pacing* (les paquets d'une fenêtre, ce qu'il peut avoir en route à la fois, étalés sur l'aller-retour au
-lieu de partir d'une seule rafale). Le TLS de son handshake et le chiffrement de ses paquets sont ceux d'OpenSSL, par
-l'API QUIC TLS propre à OpenSSL (OpenSSL 3.5 et plus récent), à travers `ngtcp2_crypto_ossl` ; Cesia garde la socket
-UDP, lit et envoie ses datagrams (ses paquets UDP) par lots (`recvmmsg` et `sendmmsg` là où le système les a), et garde
-les timers (les minuteries qui disent quand renvoyer ou abandonner) dans sa propre boucle : une seule fiber fait tourner
-chaque socket et attend un datagram, un appel d'un stream ou le prochain timer, si bien qu'aucune fiber n'en attend une
-autre. ngtcp2 rappelle Cesia pour ce qui arrive, des octets lus, des octets dont la réception est accusée, un stream
-ouvert ; chaque callback (une fonction de Cesia que C appelle) ne fait que prévenir la fiber, qui agit une fois C revenu.
-ngtcp2 est atteint par [std/c], comme OpenSSL, sans une ligne de C : `--allow ffi=ssl` l'ouvre avec OpenSSL.
+[std/quic] tourne sur *ngtcp2* (1.26, licence MIT) : une bibliothèque qui fait le protocole et rien d'autre, ses
+paquets, leurs pertes, son *congestion control* (la vitesse d'envoi réglée sur ce que le chemin laisse passer) et son
+*pacing* (les paquets d'une fenêtre, ce qu'il peut avoir en route à la fois, étalés sur l'aller-retour au lieu de partir
+d'une seule rafale). Le TLS de son handshake et le chiffrement de ses paquets sont ceux d'OpenSSL, par l'API QUIC TLS
+propre à OpenSSL (OpenSSL 3.5 et plus récent), à travers `ngtcp2_crypto_ossl` ; Cesia garde la socket UDP, lit et envoie
+ses datagrams (ses paquets UDP) par lots (`recvmmsg` et `sendmmsg` là où le système les a), et garde les timers (les
+minuteries qui disent quand renvoyer ou abandonner) dans sa propre boucle : une seule fiber fait tourner chaque socket
+et attend un datagram, un appel d'un stream ou le prochain timer, si bien qu'aucune fiber n'en attend une autre. ngtcp2
+rappelle Cesia pour ce qui arrive, des octets lus, des octets dont la réception est accusée, un stream ouvert ; chaque
+callback (une fonction de Cesia que C appelle) ne fait que prévenir la fiber, qui agit une fois C revenu. ngtcp2 est
+atteint par [std/c], comme OpenSSL, sans une ligne de C : `--allow ffi=ssl` l'ouvre avec OpenSSL.
 
 Cesia parlait auparavant le QUIC propre à OpenSSL, et l'a quitté : le congestion control
 d'OpenSSL, NewReno seul, grandit sa fenêtre trop lentement quand les accusés de réception arrivent ensemble, et il n'a

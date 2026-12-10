@@ -83,7 +83,7 @@ sources est lu avec les autres fichiers de son package, comme `use` les lit, et 
 fichier tient seul, comme un programme. Il ne demande que la permission de lire, donc vérifier un projet venu d'ailleurs
 est sans danger. Finit avec le code 1 quand il y a une erreur ; des warnings (des avertissements) seuls donnent 0.
 
-Il trouve aussi ce qui tourne mais est sûrement une erreur, comme les linters des autres langages : une variable, un
+Il trouve aussi ce qui tourne mais est sûrement une erreur, le travail d'un *linter* : une variable, un
 paramètre, un import ou un nom privé jamais lu, du code qui ne s'exécute jamais, une condition toujours vraie, les deux côtés
 de `==` identiques, une clé deux fois dans un littéral, une valeur calculée puis jetée, une boucle qui ne boucle jamais.
 Chaque marque a un code, comme `W0102`, et une page qui l'explique : [les codes d'erreur](../errors/index.md), ou

@@ -5,7 +5,7 @@ names its fields, gives some of them defaults, and catches a field written wrong
 
 ## Declaring a struct
 
-[struct] names a shape and its fields, what other languages call a [record](glossary.md#struct). A field can have a
+[struct] names a shape and its fields, also called a [record](glossary.md#struct). A field can have a
 default, used when the value leaves it out:
 
 ```cesia
@@ -59,7 +59,7 @@ Point(1, 2, 3)
 ## Methods
 
 A method is a function attached to a struct. An instance method names its receiver, the value it is called on, in
-parentheses before the name: `(r Rect) Area()`, as in Go ([method and receiver](glossary.md#method-and-receiver)). A static
+parentheses before the name: `(r Rect) Area()` ([method and receiver](glossary.md#method-and-receiver)). A static
 method has the name of the struct before its own, `Rect.Square`, and makes values. A dot calls both:
 
 ```cesia

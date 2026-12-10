@@ -37,7 +37,7 @@ end
 
 Un `if` est aussi une valeur : celle de la partie qui s'est exécutée. Dans les mots du métier, le `if` de Cesia est une
 *expression*, un morceau de code qui donne une valeur, et pas seulement un *statement*, un morceau qui ne fait qu'agir.
-Il tient sur une ligne, ce qui remplace l'*opérateur ternaire* `c ? a : b` du C, de Java et de JavaScript :
+Il tient sur une ligne :
 
 ```cesia
 use std/math
@@ -63,7 +63,7 @@ direction(-5) -->
 
 ### La forme courte : a if c else b
 
-La valeur d'abord, puis la condition, comme en Python : `a if c else b` est une façon courte d'écrire
+La valeur d'abord, puis la condition : `a if c else b` est une façon courte d'écrire
 `if c a else b end`. Les deux donnent le même arbre dans le parser (la partie qui lit le texte du programme et en fait un
 arbre) : l'interpréteur et le JIT (la partie qui change en code machine ce qui tourne souvent) ne voient donc aucune
 différence, et la forme courte ne coûte rien quand elle s'exécute, aussi souvent qu'un programme l'utilise. Elle demande
@@ -81,7 +81,7 @@ size -->
 
 Les deux mêmes, dans la forme ordinaire : `if math.Mod(n, 2) == 0 "even" else "odd" end` et
 `if n > 10 "big" else if n > 3 "mid" else "small" end`. Dans une liste construite avec `for`, la forme courte choisit
-chaque valeur, et un `if` placé après la source de la liste n'en garde que certaines, comme en Python :
+chaque valeur, et un `if` placé après la source de la liste n'en garde que certaines :
 
 ```cesia
 [x * 2 if x > 0 else 0 for x in [1, -2, 3, 4] if x != 4] -->
@@ -173,8 +173,8 @@ end
 
 ### Sortir plus tôt : break if c et return x if c
 
-`break if c` est une façon courte d'écrire `if c break end`, et `return x if c` en est une pour `if c return x end`,
-comme en Ruby. Ce sont les mêmes arbres : ces formes ne coûtent donc rien de plus. Ici, la boucle additionne des nombres
+`break if c` est une façon courte d'écrire `if c break end`, et `return x if c` en est une pour `if c return x end`.
+Ce sont les mêmes arbres : ces formes ne coûtent donc rien de plus. Ici, la boucle additionne des nombres
 tant que le total reste inférieur ou égal à 9 :
 
 ```cesia
@@ -277,9 +277,8 @@ comparer à une variable, utilisez un `if`.
 
 Quand aucun pattern ne va et qu'il n'y a pas de `else`, le programme s'arrête, et nomme la valeur que rien n'a prise. Un
 cas oublié se voit tout de suite, au lieu de donner une mauvaise réponse plus tard. Cette vérification a lieu quand le
-`match` s'exécute : un langage qui a des sum types (des types dont chaque valeur est l'un de quelques cas) vérifiés à la
-compilation, comme Rust ou OCaml, dit avant que le programme tourne qu'un cas manque, ce que Cesia, dont les valeurs
-n'ont pas de type déclaré, ne peut pas toujours savoir :
+`match` s'exécute : les valeurs de Cesia n'ont pas de type déclaré, donc il ne peut pas toujours savoir avant que le
+programme tourne qu'un cas manque :
 
 ```cesia fails
 match 7

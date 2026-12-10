@@ -8,8 +8,8 @@ là.
 
 ## Un type après un nom
 
-Un type vient après le nom d'un champ ou d'un paramètre. Le type du résultat d'une fonction vient après ses paramètres,
-comme en Go :
+Un type vient après le nom d'un champ ou d'un paramètre. Le type du résultat d'une fonction vient après ses
+paramètres :
 
 ```cesia
 struct Car
@@ -33,12 +33,8 @@ structs, et les interfaces plus bas.
 ## Vérifié quand une valeur arrive
 
 Cesia vérifie un type écrit *pendant que le programme tourne*, à l'endroit où une valeur arrive, et `cesia check` ajoute
-ce qu'il peut dire avant : une valeur qui ne peut sûrement pas convenir. Ce n'est aucune des deux façons courantes. Les
-type hints de Python (des types écrits à titre d'indication) ne sont jamais vérifiés quand le programme tourne, seulement
-par un outil à part comme mypy, et TypeScript efface ses types avant que le code tourne ; Java, Go et OCaml vérifient
-chaque type avant que le programme tourne, le *static typing*, et refusent un programme dont ils ne peuvent pas prouver
-les types. Les types de Cesia sont plus proches des *contracts* de Racket : une promesse vérifiée à la frontière où elle
-est écrite.
+ce qu'il peut dire avant : une valeur qui ne peut sûrement pas convenir. Un type est une promesse vérifiée à la frontière où
+elle est écrite, pas une preuve demandée au programme entier avant qu'il tourne.
 
 Un champ est vérifié quand la struct est construite et chaque fois que le champ est écrit. Un paramètre est vérifié à
 chaque appel, et un résultat chaque fois que la fonction en donne un. Une valeur du mauvais type est un bug : le
@@ -166,7 +162,7 @@ Car.From({Mass: "heavy"}) -->
 ## Interfaces
 
 Une interface liste des méthodes, sans code. Une valeur la satisfait quand elle a chacune de ces méthodes : rien ne le
-déclare, comme en Go. C'est le [structural typing](glossary.md#structural-typing). Une interface est un type comme les
+déclare. C'est le [structural typing](glossary.md#structural-typing). Une interface est un type comme les
 autres :
 
 ```cesia

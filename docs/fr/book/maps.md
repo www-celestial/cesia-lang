@@ -186,7 +186,7 @@ partir de chaque clé pour la retrouver vite), et ses valeurs ; tant qu'elles so
 virgule), comme dans `{X: 1.0, Y: 2.5}`, les valeurs sont gardées comme de simples doubles, sans rien autour, une
 [storage strategy](glossary.md#storage-strategy) que le programme ne voit jamais : 11 mots machine pour quatre floats au
 lieu de 25, et du code machine qui les lit et les écrit sur place. Au-delà de 32, tant qu'un seul nom le garde, c'est une
-[hash table](glossary.md#hash-table) dans l'ordre d'insertion, comme le `dict` de Python : une lecture ou une écriture
+[hash table](glossary.md#hash-table) dans l'ordre d'insertion : une lecture ou une écriture
 prend en moyenne un temps constant, et la table est changée sur place. Dès qu'il est partagé puis écrit, comme par
 [dict.Put], il devient, une fois pour toutes, un [hash array mapped trie](glossary.md#hash-array-mapped-trie) de la
 sorte appelée [CHAMP](glossary.md#champ) : un arbre dont les niveaux se choisissent par 5 bits du hash de chaque clé à

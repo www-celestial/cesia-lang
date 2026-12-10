@@ -27,7 +27,7 @@ tax(150) -->
 L'étiquette se place sur la ligne au-dessus de la définition. Elle n'y change rien : `Rate` vaut toujours `0.2`, et
 `NewTax` reste une fonction qu'on peut appeler. Ce que l'étiquette ajoute, c'est une note que le programme peut
 consulter. Ici `inject.Of` la consulte, voit que `NewTax` fabrique `tax` (un fabricant, ou *maker*, s'appelle `New` suivi
-du nom de ce qu'il fabrique, comme Go nomme ses constructeurs) et que son paramètre `rate` demande le service `rate`, et
+du nom de ce qu'il fabrique) et que son paramètre `rate` demande le service `rate`, et
 l'appelle une fois.
 
 Une annotation est un nom public comme un autre : `use std/inject {Service}` l'importe, comme une fonction, puis
@@ -205,8 +205,7 @@ défaut :
 ## Envelopper une fonction
 
 `Wrap` donne la fonction qui prend la place de celle qui est sous l'étiquette, au chargement, avant que quoi que ce soit
-l'appelle : un appel direct passe aussi par elle. C'est le décorateur de Python. Ici `Clamped` garde un résultat entre
-deux bornes :
+l'appelle : un appel direct passe aussi par elle. Ici `Clamped` garde un résultat entre deux bornes :
 
 ```cesia
 annotation Clamped on [defn]
@@ -238,13 +237,13 @@ score([1, 2]) -->
 score([1, 2, 3, 4, 5]) -->
 ```
 
-Les étiquettes enveloppent de la plus proche de la définition vers le haut : `score` est bornée, puis doublée, comme
-Python applique ses décorateurs. Un `Collect` au-dessus d'un `Wrap` reçoit la fonction enveloppée. Une enveloppe coûte
-à chaque appel un appel de plus, et à tout programme qui la charge l'appel de `Wrap`, au chargement : quand seuls
-certains appelants veulent ce comportement, `Collect` peut donner la fonction enveloppée dans sa liste
-(`Run: clamped(f)`) et laisser les appels directs tels quels. Un `Wrap` remplace une fonction : une étiquette de lui
-ailleurs arrête le programme à l'étiquette (voir [Erreurs au chargement](#erreurs-au-chargement)), car une enveloppe
-oubliée, une vérification de droits ou d'entrée, changerait sans un mot ce que fait le programme.
+Les étiquettes enveloppent de la plus proche de la définition vers le haut : `score` est bornée, puis doublée. Un
+`Collect` au-dessus d'un `Wrap` reçoit la fonction enveloppée. Une enveloppe coûte à chaque appel un appel de plus, et à
+tout programme qui la charge l'appel de `Wrap`, au chargement : quand seuls certains appelants veulent ce comportement,
+`Collect` peut donner la fonction enveloppée dans sa liste (`Run: clamped(f)`) et laisser les appels directs tels quels.
+Un `Wrap` remplace une fonction : une étiquette de lui ailleurs arrête le programme à l'étiquette (voir
+[Erreurs au chargement](#erreurs-au-chargement)), car une enveloppe oubliée, une vérification de droits ou d'entrée,
+changerait sans un mot ce que fait le programme.
 
 ## Les services
 
@@ -382,57 +381,6 @@ f() = 1
 
 program.Collected(Reads)
 ```
-
-## À côté de Java et de Python
-
-Le même outil en Java, avec Spring : l'annotation se déclare par `@interface`, et le framework trouve les méthodes
-étiquetées en parcourant les classes du programme à son démarrage, par réflexion.
-
-```java
-@Target(ElementType.METHOD)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface Command {
-    String value();
-    String help() default "";
-}
-
-@Component
-public class Commands {
-    @Command(value = "greet", help = "Says hello.")
-    public String greet(List<String> args) { return "hello " + args.get(0); }
-}
-// The framework: for each bean, for each method, if method.isAnnotationPresent(Command.class) ...
-```
-
-En Python, un décorateur est une fonction qui s'exécute quand le module est importé, et range la commande dans une
-liste qui appartient au module de l'outil, que tout fichier qui a une commande doit importer :
-
-```python
-commands = {}
-
-def command(name, help=""):
-    def register(f):
-        commands[name] = (help, f)
-        return f
-    return register
-
-@command("greet", help="Says hello.")
-def greet(args):
-    return "hello " + args[0]
-```
-
-| | Java, Spring | Python | Cesia |
-|---|---|---|---|
-| Déclarée par | `@interface`, `@Target` pour les places | n'importe quelle fonction | `annotation ... on [...]` : un struct, ses places |
-| Ce qu'elle fait | la boucle du framework, ailleurs | le corps du décorateur, à l'import | `Collect`, dans l'annotation |
-| S'exécute | au démarrage, en parcourant les classes | quand le fichier est importé | au premier `program.Collected`, hors ligne |
-| Trouve les étiquettes par | le parcours du class path, la réflexion | la liste que remplit le décorateur | les packages du programme lui-même, notés au chargement |
-| Une mauvaise place | une erreur de compilation (`@Target`) | rien | une erreur au chargement, à l'étiquette |
-
-Les attributs de Rust sont les plus proches : `#[derive(Debug)]` au-dessus d'un struct est vérifié par le compilateur et
-inerte sauf si une macro le lit. Go n'a pas d'annotations : un outil comme google/wire écrit les appels que ferait un
-conteneur. Les routes de FastAPI sont des décorateurs, `@app.get("/hello")`, et son `Depends` donne leurs valeurs aux
-paramètres d'une fonction, comme [std/inject] le fait par nom.
 
 ## La suite
 

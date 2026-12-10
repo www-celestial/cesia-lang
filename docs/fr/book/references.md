@@ -1,6 +1,6 @@
 # Références
 
-Les articles, les normes et les livres que suit la conception de Cesia, ou face auxquels il a été mesuré. Chaque entrée
+Les articles, les normes et les livres que suit la conception de Cesia. Chaque entrée
 donne ses auteurs, son titre, où et quand elle a paru, un lien, et en une ligne ce que Cesia en a pris. Chaque entrée a
 été vérifiée auprès de son éditeur, de son DOI ou de la page de ses auteurs ; une œuvre qui n'a pas pu être vérifiée
 n'est pas ici. Un *DOI*, un digital object identifier, est un lien permanent vers une œuvre publiée : `https://doi.org/`
@@ -50,9 +50,8 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   une écriture de changer une valeur sur place quand rien d'autre ne la tient.
 - Sebastian Ullrich, Leonardo de Moura. "Counting Immutable Beans: Reference Counting Optimized for Purely Functional
   Programming". *IFL 2019*, ACM, 2019. <https://doi.org/10.1145/3412932.3412935>. Des valeurs immutable (qu'aucune
-  fonction ne change) mises à jour sur place quand elles sont uniques, comme le fait Lean 4 avec des comptes complets :
-  la même idée que le copy-on-write de Cesia (partager une valeur et ne la copier qu'à la première écriture), avec un
-  seul bit.
+  fonction ne change) mises à jour sur place quand elles sont uniques : l'idée du copy-on-write de Cesia (partager
+  une valeur et ne la copier qu'à la première écriture).
 - Xavier Leroy. "Unboxed Objects and Polymorphic Typing". *POPL 1992*, ACM, 177–188.
   <https://doi.org/10.1145/143165.143205>. Pourquoi OCaml garde un float (un nombre à virgule) dans un bloc à lui, sauf
   dans un array ou un record (l'équivalent OCaml d'une struct) faits seulement de floats : une valeur float de Cesia fait
@@ -68,10 +67,6 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
 - Marc Feeley, Guy Lapalme. "Using Closures for Code Generation". *Computer Languages* 12(1):47–66, 1987.
   <https://doi.org/10.1016/0096-0551(87)90012-9>. Un syntax tree (le programme sous forme d'arbre) compilé en closures qui
   l'exécutent, plus vite que de parcourir l'arbre : l'interpréteur de Cesia, `src/lib/compile.ml`.
-- Mark Shannon. "PEP 659 – Specializing Adaptive Interpreter". 2021. <https://peps.python.org/pep-0659/> ; et "What's
-  New In Python 3.11", <https://docs.python.org/3/whatsnew/3.11.html>. Une instruction de CPython réécrite, une fois
-  qu'elle a tourné, pour les sortes de valeurs qu'elle y a vues : un appel d'une fonction intégrée écrite en C, comme
-  `len()`, l'appelle alors directement, jusqu'à 20 % plus vite.
 - K. C. Sivaramakrishnan, Stephen Dolan, Leo White, Tom Kelly, Sadiq Jaffer, Anil Madhavapeddy. "Retrofitting Effect
   Handlers onto OCaml". *PLDI 2021*, ACM. <https://doi.org/10.1145/3453483.3454039>. Comment OCaml 5 dispose ses piles :
   un *handler* d'exceptions (le code qui rattrape une exception) s'installe en poussant sur la pile l'adresse de son
@@ -92,8 +87,8 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   Object-Oriented Programming Language". *PLDI 1989*, 146–160. <https://doi.org/10.1145/73141.74831>. Une fonction
   compilée une fois pour chaque sorte de ses arguments : les versions de Cesia, une par tuple de types d'arguments.
 - Craig Chambers, David Ungar, Elgin Lee. "An Efficient Implementation of SELF, a Dynamically-Typed Object-Oriented
-  Language Based on Prototypes". *OOPSLA 1989*, 49–70. <https://doi.org/10.1145/74877.74884>. Les *maps* au sens de Self,
-  que V8 a plus tard appelées hidden classes : la disposition d'un objet, partagée par tous les objets de sa forme. Les
+  Language Based on Prototypes". *OOPSLA 1989*, 49–70. <https://doi.org/10.1145/74877.74884>. Les *maps* au sens de Self :
+  la disposition d'un objet, partagée par tous les objets de sa forme. Les
   formes des structs de Cesia et les clés partagées de ses petites maps.
 - Urs Hölzle, Craig Chambers, David Ungar. "Optimizing Dynamically-Typed Object-Oriented Languages With Polymorphic Inline
   Caches". *ECOOP 1991*, LNCS 512, 21–38. <https://doi.org/10.1007/BFb0057013>. Des inline caches à chaque endroit du
@@ -115,14 +110,10 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   Elimination of Loads and Stores". *PLDI 1998*, ACM, 26–37. <https://doi.org/10.1145/277650.277659>. Les chargements et
   les rangements d'une variable promue placés seulement là où un chemin en a besoin : le moteur de Cesia charge une
   telle variable quand une exécution du code machine commence et la range quand elle en sort, jamais à un tour.
-- Andreas Gal et d'autres. "Trace-based Just-in-Time Type Specialization for Dynamic Languages". *PLDI 2009*, 465–478.
-  <https://doi.org/10.1145/1542476.1542528>. Le tracing JIT, qui compile un seul chemin hot à travers le programme. Cesia
-  compile plutôt des fonctions et des boucles entières, avec des guards (les tests que le code machine fait avant de se
-  servir d'un pari), ce qui garde sa vitesse régulière sur du code plein de branches.
 - Victor Gomes. "Faster JavaScript calls". Le blog de V8, 15 février 2021. <https://v8.dev/blog/adaptor-frame>. Un appel
   de JavaScript avec moins ou plus d'arguments que de paramètres passait par un *arguments adaptor frame* (un frame
   d'adaptation des arguments), qui remplissait ceux qui manquent avec `undefined` ; V8 l'a retiré, la fonction appelée
-  les complétant elle-même, jusqu'à 40 % plus vite sur de tels appels. Le code machine de Cesia appelle de la même façon
+  les complétant elle-même. Le code machine de Cesia appelle de la même façon
   une fonction qui a des defaults : l'entrée de la fonction appelée fait elle-même les defaults omis.
 - Stephen J. Fink, Feng Qian. "Design, Implementation and Evaluation of Adaptive Recompilation with On-Stack
   Replacement". *CGO 2003*, IEEE, 241–252. <https://researchr.org/publication/FinkQ03>. Entrer dans du code optimisé au
@@ -211,11 +202,6 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   <https://webassembly.github.io/spec/js-api/> et <https://webassembly.github.io/spec/web-api/>. `WebAssembly.compile`,
   `instantiate`, et `compileStreaming`, qui compile un module pendant que ses octets arrivent et ne prend qu'une réponse
   de type `application/wasm` : comment le loader d'une page lance son module.
-- Binaryen. <https://github.com/WebAssembly/binaryen>. L'optimiseur `wasm-opt`, et sa passe GUFA, qui suit chaque valeur
-  à travers un module pris comme fermé : mesuré sur la page de Ceres, pas lancé par `cesia build`.
-- Stefan Krause. js-framework-benchmark. <https://github.com/krausest/js-framework-benchmark>. La même table construite
-  par chaque framework de JavaScript, et par ceux de Rust compilés vers WebAssembly : les tailles à côté de la page de
-  Ceres.
 
 ## Fibers et channels
 
@@ -225,7 +211,7 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   taille 0.
 - The Go Programming Language Specification. <https://go.dev/ref/spec>, sections "Channel types", "Close" et "Select
   statements". Les buffered channels (qui gardent des valeurs en attente), close et select : le modèle de [std/fiber],
-  avec une différence : `Select` essaie ses channels dans l'ordre, là où Go en choisit un au hasard.
+  dont le `Select` essaie ses channels dans l'ordre.
 - KC Sivaramakrishnan, Stephen Dolan, Leo White, Tom Kelly, Sadiq Jaffer, Anil Madhavapeddy. "Retrofitting Effect
   Handlers onto OCaml". *PLDI 2021*, 206–221. <https://doi.org/10.1145/3453483.3454039>. Les effect handlers (la partie
   d'un programme qui attrape un effect et peut reprendre le code qui l'a lancé) et les petites stacks (la pile des
@@ -234,9 +220,9 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   Intelligence and Programming Languages*, ACM, 55–59, 1977. <https://doi.org/10.1145/800228.806932>. Le *future*, une
   valeur qu'un calcul donne plus tard : une tâche de [fiber.Spawn], que [fiber.Wait] lit.
 - The Go Authors. Go 1.3 and Go 1.4 Release Notes, 2014. <https://go.dev/doc/go1.3>, <https://go.dev/doc/go1.4>, et le
-  document de conception "Contiguous stacks", 2013. <https://go.dev/s/contigstacks>. La stack d'une goroutine commence à
-  2 048 octets et est recopiée dans une plus grande quand elle est pleine : ce à quoi les fibers de Cesia sont comparées
-  dans leurs mesures, et pourquoi leurs stacks commencent à 8 slots et doublent.
+  document de conception "Contiguous stacks", 2013. <https://go.dev/s/contigstacks>. La stack d'une goroutine commence
+  petite et est recopiée dans une plus grande quand elle est pleine : pourquoi les stacks des fibers de Cesia commencent
+  à 8 slots et doublent.
 - Joe Armstrong. "A History of Erlang". *HOPL III*, ACM, 2007. <https://doi.org/10.1145/1238844.1238850>. Des processus
   relayés après un compte de réductions (de pas d'exécution), des supervisors qui redémarrent un processus tombé, et du
   code remplacé pendant qu'il tourne : les checkpoints de Cesia tous les millions de pas, le supervisor de `--workers`,
@@ -279,8 +265,7 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   <https://www.rfc-editor.org/rfc/rfc9111> ; P. McManus. "The Immutable Cache-Control Extension", RFC 8246, 2017.
   <https://www.rfc-editor.org/rfc/rfc8246> ; M. Nottingham. "HTTP Cache-Control Extensions for Stale Content", RFC 5861,
   2010. <https://www.rfc-editor.org/rfc/rfc5861>. [http.CacheControl], et avec les sections 8.8 et 13 de la RFC 9110 les
-  entity tags, l'ordre des conditions et le `304` de [http.Cached], comme les vérifient `http.ServeContent` de Go et
-  `ConditionalGetMiddleware` de Django.
+  entity tags, l'ordre des conditions et le `304` de [http.Cached].
 - P. Deutsch, J-L. Gailly. "ZLIB Compressed Data Format Specification version 3.3", RFC 1950, 1996 ; P. Deutsch.
   "DEFLATE Compressed Data Format Specification version 1.3", RFC 1951, et "GZIP file format specification version
   4.3", RFC 1952, 1996 ; J. Alakuijala, Z. Szabadka. "Brotli Compressed Data Format", RFC 7932, 2016 ; Y. Collet, M.
@@ -370,9 +355,8 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
 - Prometheus. "Exposition formats". <https://prometheus.io/docs/instrumenting/exposition_formats/>. Le texte que donne
   [metrics.Text].
 - Deno. "Security and permissions". <https://docs.deno.com/runtime/fundamentals/security/>. Un runtime sans aucun accès
-  par défaut, et des flags `--allow` limités à un chemin, un hôte ou un nom : les [permissions](permissions.md) de Cesia
-  marchent de la même façon, et, comme là-bas, une bibliothèque C est hors de la sandbox (l'endroit où un programme
-  tourne avec les seuls droits qu'on lui a donnés).
+  par défaut, et des flags `--allow` limités à un chemin, un hôte ou un nom : le modèle des
+  [permissions](permissions.md) de Cesia.
 
 ## Textes et formats
 
@@ -401,11 +385,11 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
   critique »), un endroit trouvé d'après ses deux plus grands suffixes, et chaque fenêtre est comparée au morceau de
   droite d'abord, puis à celui de gauche, en avançant de la période de la partie, le plus petit décalage où elle
   se recouvre elle-même. [text.ByteFind] et les autres
-  recherches de [std/text] pour une partie de 32 octets ou plus, comme `memmem` de la glibc et `str::find` de Rust.
+  recherches de [std/text] pour une partie de 32 octets ou plus.
 - Ulf Adams. "Ryū: fast float-to-string conversion". *PLDI 2018*, ACM, 270–282.
   <https://doi.org/10.1145/3192366.3192369>. Un float et les bornes des décimaux qui se relisent en lui, mis d'un coup à
   l'échelle d'une puissance de 10 par des produits avec des puissances de 5 de 126 bits tirées d'une table : le texte de
-  chaque float qu'écrit Cesia, avec les octets que lui donnait avant le `printf` du C, de 15 à 35 fois plus vite.
+  chaque float qu'écrit Cesia, avec les octets que lui donnait avant le `printf` du C.
 - William D. Clinger. "How to Read Floating Point Numbers Accurately". *PLDI 1990*, ACM, 92–101.
   <https://doi.org/10.1145/93542.93557>. Un décimal d'au plus 15 chiffres multiplié ou divisé par une puissance de dix
   qu'un double tient exactement, $10^{22}$ au plus, est une seule opération d'IEEE 754 arrondie correctement, et donc le
@@ -461,8 +445,8 @@ suivi du DOI mène à l'œuvre, où que son éditeur la déplace.
 
 ## Résoudre un problème
 
-Les méthodes de [Résoudre un vrai problème](duplicates.md), étape par étape, et les documents des outils auxquels il est
-comparé. BLAKE2 est sous [Cryptographie](#cryptographie), QuickCheck et le shrinking d'Hypothesis sous [Tests](#tests).
+Les méthodes de [Résoudre un vrai problème](duplicates.md), étape par étape, et les documents des outils que lit son
+étape 4. BLAKE2 est sous [Cryptographie](#cryptographie), QuickCheck et le shrinking d'Hypothesis sous [Tests](#tests).
 
 - George Pólya. *How to Solve It: A New Aspect of Mathematical Method*. Princeton University Press, 1945. Les questions
   qui commencent un problème : l'inconnue, les données, la condition ; et le regard en arrière, à la fin.
@@ -496,18 +480,13 @@ comparé. BLAKE2 est sous [Cryptographie](#cryptographie), QuickCheck et le shri
 - Xiaoyun Wang, Hongbo Yu. "How to Break MD5 and Other Hash Functions". *EUROCRYPT 2005*, LNCS 3494, Springer, 19–35.
   <https://doi.org/10.1007/11426639_2>. Des collisions de MD5 en moins d'une heure : pourquoi un outil qui hashe avec MD5
   doit comparer les octets ensuite.
-- Jean-Karim Zinzindohoué, Karthikeyan Bhargavan, Jonathan Protzenko, Benjamin Beurdouche. "HACL*: A Verified Modern
-  Cryptographic Library". *CCS 2017*, ACM, 1789–1806. <https://doi.org/10.1145/3133956.3134043>. La bibliothèque dont
-  Python utilise le BLAKE2b depuis le changement gh-119316 de CPython, 2024, <https://github.com/python/cpython/pull/119316>,
-  avec une version pour les instructions AVX2 : pourquoi Python hashe plus vite que Cesia sur la machine du chapitre.
 - Todd Mytkowicz, Amer Diwan, Matthias Hauswirth, Peter F. Sweeney. "Producing Wrong Data Without Doing Anything Obviously
   Wrong!". *ASPLOS 2009*, ACM, 265–276. <https://doi.org/10.1145/1508244.1508275>. Le biais de mesure qui vient du
   dispositif, comme la taille de l'environnement ou l'ordre de l'édition de liens : les threats to validity du chapitre.
 - Adrian Lopez. fdupes, sa page de manuel `fdupes.1`. <https://github.com/adrianlopezroche/fdupes>. Les tailles, MD5,
-  puis les octets comparés ; les fichiers vides gardés sauf avec `-n`, les hard links non doublons sauf avec `-H`.
+  puis les octets comparés.
 - Jody Bruchon. jdupes, son README et `filehash.c`. <https://codeberg.org/jbruchon/jdupes>. Les tailles, les 4 premiers
-  KiB, le fichier entier avec XXH64, puis les octets comparés sauf avec `-Q` ; les fichiers vides seulement avec `-z`,
-  les hard links non doublons sauf avec `-H`.
+  KiB, le fichier entier avec XXH64, puis les octets comparés sauf avec `-Q`.
 
 ## Données et nombres
 

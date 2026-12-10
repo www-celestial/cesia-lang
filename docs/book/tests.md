@@ -93,10 +93,10 @@ It belongs to std/math, so a program can use it too, as a loop that stops when a
 
 ## Properties
 
-A test function checks the cases you thought of. A property checks a rule on many cases that Cesia makes, which is called
-*property-based testing*: QuickCheck began it in Haskell in 2000, and Hypothesis brought it to Python. [test.ForAll]
-takes the rule, a function that gives `true`, and a generator of std/gen, which makes the cases. A fast solution against a
-slow sure one is the most useful rule of all:
+A test function checks the cases you thought of. A property checks a rule on many cases that Cesia makes, which is
+called *property-based testing*, the method of QuickCheck, by Claessen and Hughes (2000). [test.ForAll] takes the rule,
+a function that gives `true`, and a generator of std/gen, which makes the cases. A fast solution against a slow sure one
+is the most useful rule of all:
 
 ```cesia norun
 use std/test
@@ -108,10 +108,10 @@ isSortAgrees() = test.ForAll(xs -> value.Equal(radixSort(xs), list.Sort(xs)), ge
 ```
 
 It tries 100 cases, small ones first. When one fails, Cesia makes it smaller as long as it still fails, and shows the
-smallest: this is *shrinking*. A case is made from the numbers its generator drew, its *tape*, and Cesia shrinks the tape,
-fewer draws and smaller ones, then makes the case again from it, as Hypothesis does: the smaller case always comes from
-the same generator, so it is always a case the generator could have made, and a struct whose fields have rules stays
-valid as it shrinks.
+smallest: this is *shrinking*. A case is made from the numbers its generator drew, its *tape*, and Cesia shrinks the
+tape, fewer draws and smaller ones, then makes the case again from it, the method of MacIver and Donaldson (2020): the
+smaller case always comes from the same generator, so it is always a case the generator could have made, and a struct
+whose fields have rules stays valid as it shrinks.
 
 ```text
 src/shop/sort.test.ce:6: isSortAgrees failed at case 41 of 100, shrunk from 33 draws to 9:
@@ -154,9 +154,9 @@ page(name) = "<h1>$name</h1>\n<p>Total: 3</p>\n"
 isPage() = test.Snapshot(page("Ana"))
 ```
 
-This is *snapshot testing*, as Jest does it for JavaScript, or a *golden test* when the text is a whole output. A new
-snapshot fails and shows its text: read it, then `cesia test --update` accepts it. A changed one shows the lines that
-changed. The `.snap` file goes into git, where a review sees each change.
+This is *snapshot testing*, or a *golden test* when the text is a whole output. A new snapshot fails and shows its text:
+read it, then `cesia test --update` accepts it. A changed one shows the lines that changed. The `.snap` file goes into
+git, where a review sees each change.
 
 ## What a test may do
 
@@ -333,54 +333,13 @@ docs/
 ### Tabs in other languages
 
 A block of `python`, `r` or `matlab` right after a `cesia` block, with nothing between them, is the same example in that
-language: the site shows it as a tab beside the Cesia one, Cesia | Python | R | MATLAB, which a click or the arrow keys
-switch, with no script. The tabs follow their block in that order, each once, with no word after the language, and a
-block marked `fails` has none. This source:
+language: the site shows it as a tab beside the Cesia one, which a click or the arrow keys switch, with no script. The
+tabs follow their block in the order `python`, `r`, `matlab`, each once, with no word after the language, and a block
+marked `fails` has none.
 
-````markdown
-```cesia
-use std/math
-math.Sqrt(2.0) -->
-```
-
-```python
-import math
-print(math.sqrt(2.0))
-```
-````
-
-with an `r` and a `matlab` block after it, shows:
-
-```cesia
-use std/math
-math.Sqrt(2.0) -->
-```
-
-```python
-import math
-print(math.sqrt(2.0))
-```
-
-```r
-print(sqrt(2))
-```
-
-```matlab
-disp(sqrt(2))
-```
-
-Each tab of Cesia's own book runs, and must print what its cesia block shows: the value of each `-->` and what the block
-prints, in their order. `tools/check.sh` and the CI of the site run `tools/tabs.ce`, which compares the two one value at a
-time: texts exactly, `True` and `true` alike, R's marks of position such as `[1]` left out, `Ok(missing)`, what an action
-that went well gives, as nothing, and numbers to the digits the tab shows. A number Cesia shows is exact: its float
-with 15 significant digits, else 16, else 17, the first that reads back as the same float, which is also the shortest
-text of the float but for a few powers of 2 and the smallest subnormals (`4.94065645841247e-324`, where `5e-324` would
-do). A number the tab prints stands for those it rounds, and Cesia's must be one of them, give or take 1e-14 of its
-size. So R's `1.414214` and Octave's `1.4142` are `1.4142135623730951`, `0.54` is not `0.5`, and `3.0` is
-`3`. Python runs with numpy, scipy, pandas and matplotlib, R with its base packages, and the MATLAB tab in GNU Octave,
-which runs MATLAB code with no licence. Each tab runs alone, with the files of its book, so it holds its imports and its
-data; with no network, no variable of the environment but `PATH`, at most 1 GiB of memory and 30 seconds, in a folder
-only its owner can open, deleted after it.
+`tools/check.sh` and the CI of the site run each tab of a book with `tools/tabs.ce`, and check that it prints what its
+cesia block shows: the value of each `-->` and what the block prints, in their order. Each tab runs alone, with the files
+of its book, so it holds its imports and its data.
 
 ### Colors of other languages
 
@@ -388,8 +347,8 @@ A block of any language takes the colors of Cesia's code, a tab or not: keywords
 and fields, which are the names after a dot, as in Cesia, the keys of JSON, YAML, TOML and INI, the variables of a shell
 and the properties of CSS. The site colors it when it builds, with no script, by one small reader that a table sets for
 each language. It reads what a book shows, not every corner of each language, and what it can't tell stays plain; every
-character of the block stays, in its order. It reads a block once, from left to right: 1 MB of Python takes 2.5 s, four
-times 250 KB.
+character of the block stays, in its order. It reads a block once, from left to right, so its time grows with its size
+and no more.
 
 ![Four blocks of a page of the site, colored as Cesia's code: Java, SQL, JSON and a diff. Keywords are dark blue, texts green, numbers blue, comments gray and in italics, fields purple, as the names after a dot, the keys of JSON and the parameter $1 of SQL; the diff shows its added line green, its removed line purple and its hunk @@ teal.](images/colors-languages.png)
 

@@ -20,8 +20,8 @@ TLS; any other host gets TLS checked by default. `docker rm -f shop-db` removes 
 ## The URL
 
 `postgres://USER:PASSWORD@HOST:PORT/DATABASE`, or `postgresql://`; the port is 5432 when it is left out. The options of
-[SQL servers](sql.md#opening-a-server) apply, and `host=/run/postgresql` goes through the Unix socket of that folder, as
-`psql` does: the login is then the server's `local` line of `pg_hba.conf`, often `peer` or `trust`, and needs no TLS.
+[SQL servers](sql.md#opening-a-server) apply, and `host=/run/postgresql` goes through the Unix socket of that folder:
+the login is then the server's `local` line of `pg_hba.conf`, often `peer` or `trust`, and needs no TLS.
 
 | `sslmode` | What it checks | When |
 |---|---|---|
@@ -30,7 +30,7 @@ TLS; any other host gets TLS checked by default. `docker rm -f shop-db` removes 
 | `verify-ca` | TLS, a certificate signed by a known authority | a server whose name isn't in its certificate |
 | `verify-full` | TLS, signed, and for the name of the host | any other host, by default |
 
-`prefer` and `allow`, which libpq knows, are refused: they would fall back to no TLS when a man in the middle says the
+`prefer` and `allow`, two other modes of PostgreSQL's URLs, are refused: they would fall back to no TLS when a man in the middle says the
 server doesn't do it.
 
 ## Logins

@@ -136,8 +136,7 @@ adder(100)(1) -->
 ```
 
 A closure keeps the *values* of those names, as they were when it was made, which is called *capture by value*. A name
-given another value later doesn't change the closure. In JavaScript and Python, a closure captures the *variable* itself,
-and sees its later values: there, the last line below would give 2.
+given another value later doesn't change the closure: below, `show` still gives 1 after `count = 2`.
 
 ```cesia
 count = 1
@@ -187,7 +186,7 @@ fn.Identity(5) -->
 
 ## it
 
-For a short function of one parameter, [it] saves writing it, as `it` does in Kotlin: an argument that holds `it` is a function of `it`.
+For a short function of one parameter, [it] saves writing it: an argument that holds `it` is a function of `it`.
 `list.Map(it * 2, numbers)` is short for `list.Map(x -> x * 2, numbers)`:
 
 ```cesia
@@ -198,8 +197,7 @@ list.Filter(it > 3, numbers) --> list.Filter(x -> x > 3, numbers)
 
 ## then
 
-[then] passes the value on its left to the call on its right: a *pipeline operator*, as `|>` in F#, Elixir and
-OCaml. The value takes the place of an argument that is `it` alone;
+[then] passes the value on its left to the call on its right: a *pipeline operator*. The value takes the place of an argument that is `it` alone;
 when there is none, it becomes the last argument. As the list comes last in these functions, a step only names what to do,
 so `it` alone is needed only where the value doesn't go last:
 

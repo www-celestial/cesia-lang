@@ -117,9 +117,9 @@ nombre : voir [Le prompt et le debugger](debug.md#le-debugger) et [Fonctions](fu
 
 ## Capture by value
 
-Une closure qui garde les valeurs des noms qu'elle utilise telles qu'elles étaient quand elle a été créée : un nom qui
-reçoit une autre valeur plus tard ne la change pas. Les closures de Cesia capturent par valeur ; celles de JavaScript et
-de Python capturent la variable elle-même, et voient ses valeurs suivantes : voir [Fonctions](functions.md#closures).
+Une closure qui garde les valeurs des noms qu'elle utilise telles qu'elles étaient quand elle a été créée, et non les
+variables elles-mêmes : un nom qui reçoit une autre valeur plus tard ne la change pas. Les closures de Cesia capturent
+par valeur : voir [Fonctions](functions.md#closures).
 
 ## CHAMP
 
@@ -159,20 +159,19 @@ sécurité de BLAKE2b-256 contre les collisions est donc de $2^{128}$. MD5 l'a p
 ## Column-major order
 
 L'ordre des éléments d'une matrice en mémoire, colonne après colonne, de sorte que la première position varie le plus
-vite, comme en Fortran, MATLAB, R et Julia ; le C et numpy par défaut sont row-major (ligne après ligne). Les arrays de
-Cesia sont column-major, et une position seule compte dans cet ordre : voir
-[Listes et arrays](lists.md#des-arrays-de-plus-de-dimensions).
+vite ; dans l'ordre row-major, ligne après ligne, c'est la dernière. Les arrays de Cesia sont column-major, et une
+position seule compte dans cet ordre : voir [Listes et arrays](lists.md#des-arrays-de-plus-de-dimensions).
 
 ## Columnar data
 
-Une table gardée comme un array par colonne plutôt qu'un enregistrement par ligne, pour qu'une somme ou un filtre parcoure
-toute une colonne. Une data frame, comme dans pandas, est une telle table ; celle de Cesia est [std/frame] : voir
+Une table gardée comme un array par colonne plutôt qu'un enregistrement par ligne, pour qu'une somme ou un filtre
+parcoure toute une colonne. Une data frame est une telle table ; celle de Cesia est [std/frame] : voir
 [Données](data.md#une-table-à-partir-dun-fichier-csv).
 
 ## Comprehension
 
-Une liste construite à partir d'une autre entre crochets : une valeur, un `for`, et une condition s'il le faut, comme en
-Python. En Cesia, `[x * x for x in xs if x > 0]` est la forme courte de [list.Map] et [list.Filter] : voir
+Une liste construite à partir d'une autre entre crochets : une valeur, un `for`, et une condition s'il le faut. En
+Cesia, `[x * x for x in xs if x > 0]` est la forme courte de [list.Map] et [list.Filter] : voir
 [Données](data.md#comprehensions).
 
 ## Concurrency and parallelism
@@ -202,16 +201,14 @@ où une copie est nécessaire : voir [Sous le capot](internals.md#value-semantic
 
 ## CSP
 
-Communicating sequential processes : le modèle de C. A. R. Hoare, de 1978, où des processus ne partagent aucune mémoire et
-ne font qu'échanger des messages sur des channels, un envoi et une réception qui se rencontrent. Les channels de Go le
-suivent, et ceux de Cesia aussi : voir [Fibers](fibers.md#channels) et
-[Sous le capot](internals.md#les-fibers-et-le-scheduler).
+Communicating sequential processes : le modèle de C. A. R. Hoare, de 1978, où des processus ne partagent aucune mémoire
+et ne font qu'échanger des messages sur des channels, un envoi et une réception qui se rencontrent. Les channels de
+Cesia le suivent : voir [Fibers](fibers.md#channels) et [Sous le capot](internals.md#les-fibers-et-le-scheduler).
 
 ## Data frame
 
-Une table de colonnes nommées, toutes de la même longueur, comme pandas en a en Python et comme R en a d'origine, sur
-laquelle un filtre, un groupe ou une somme traite une colonne entière à la fois. Celle de Cesia est [std/frame] : voir
-[Données](data.md#une-table-à-partir-dun-fichier-csv).
+Une table de colonnes nommées, toutes de la même longueur, sur laquelle un filtre, un groupe ou une somme traite une
+colonne entière à la fois. Celle de Cesia est [std/frame] : voir [Données](data.md#une-table-à-partir-dun-fichier-csv).
 
 ## Data race
 
@@ -255,10 +252,9 @@ deux éléments, `{Name: n}` pour un dictionnaire, `Point(x, y)` pour une struct
 
 ## Do block
 
-Une fonction de plusieurs lignes écrite après l'appel qui la prend, plutôt que dans ses parenthèses. Julia a la même
-forme, où le bloc devient toujours le premier argument. En Cesia, `list.Reduce(0, xs) do total, x` jusqu'à `end` donne
-la fonction `defn (total, x) ... end` comme premier argument, sauf si un argument qui est `_` seul dit où elle va : voir
-[Fonctions](functions.md#do-blocks).
+Une fonction de plusieurs lignes écrite après l'appel qui la prend, plutôt que dans ses parenthèses. En Cesia,
+`list.Reduce(0, xs) do total, x` jusqu'à `end` donne la fonction `defn (total, x) ... end` comme premier argument, sauf
+si un argument qui est `_` seul dit où elle va : voir [Fonctions](functions.md#do-blocks).
 
 ## Doctest
 
@@ -344,9 +340,9 @@ sa fin : voir [Fibers](fibers.md) et [Sous le capot](internals.md#les-fibers-et-
 
 ## Fix and continue
 
-Changer le code d'un programme arrêté dans un debugger, puis continuer sans le redémarrer : l'appel suivant d'une fonction
-modifiée exécute son nouveau code. Smalltalk et Lisp l'ont eu les premiers. Le debugger de Cesia recharge les fichiers
-modifiés quand il reprend : voir [Le prompt et le debugger](debug.md#fix-and-continue).
+Changer le code d'un programme arrêté dans un debugger, puis continuer sans le redémarrer : l'appel suivant d'une
+fonction modifiée exécute son nouveau code. Le debugger de Cesia recharge les fichiers modifiés quand il reprend : voir
+[Le prompt et le debugger](debug.md#fix-and-continue).
 
 ## Flat closure
 
@@ -356,8 +352,8 @@ où elle a été créée. Les closures de Cesia sont flat, et c'est pourquoi ell
 ## Floored division
 
 Une division d'entiers qui arrondit vers moins l'infini, pour que le reste ait le signe du diviseur : `math.Div(-7, 3)`
-vaut `-3` et `math.Mod(-7, 3)` vaut `2`, comme en Python. Le C et Java tronquent plutôt vers zéro, ce qui donne `-2` et
-`-1` : voir [Nombres et algorithmes](numbers.md#un-nombre--stdmath).
+vaut `-3` et `math.Mod(-7, 3)` vaut `2`. Une division qui tronque vers zéro donnerait `-2` et `-1` : voir
+[Nombres et algorithmes](numbers.md#un-nombre--stdmath).
 
 ## Foreign function interface
 
@@ -417,10 +413,10 @@ deux noms sont des hard links vers un même fichier : voir [Résoudre un vrai pr
 ## Hash array mapped trie
 
 Un HAMT : un arbre où chaque niveau est choisi par 5 bits du hash d'une clé, de sorte qu'un nœud a jusqu'à 32 enfants,
-gardé compact par un bitmap de ceux qui existent. Phil Bagwell l'a décrit en 2001, et Clojure en a fait ses maps
-persistantes. Une map de Cesia de plus de 32 clés en devient un, de la sorte appelée [CHAMP](#champ), à sa première
-écriture qui doit garder l'ancienne map : une lecture suit environ $\log_{32} n$ niveaux, et une écriture ne copie que son
-chemin. Voir [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
+gardé compact par un bitmap de ceux qui existent. Phil Bagwell l'a décrit en 2001. Une map de Cesia de plus de 32 clés
+en devient un, de la sorte appelée [CHAMP](#champ), à sa première écriture qui doit garder l'ancienne map : une lecture
+suit environ $\log_{32} n$ niveaux, et une écriture ne copie que son chemin. Voir
+[Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Hash flooding
 
@@ -431,13 +427,13 @@ de départ) tiré à chaque lancement, et les clés d'un même hash vont dans un
 
 ## Hash table
 
-Un array de *slots* où le hash d'une clé désigne le slot où chercher d'abord, de sorte qu'une lecture ou une écriture prend
-un temps constant en moyenne, quel que soit le nombre de clés. Avec l'*open addressing* et le *linear probing*, une clé
-dont le slot est pris va au slot libre suivant, et une lecture parcourt les slots depuis le premier jusqu'à la clé ou à
-un slot libre ; quand la table est remplie au plus à moitié, cela fait 1,5 slot pour une clé présente et 2,5 pour une
-clé absente. Le `dict` de Python, depuis la 3.6, garde ses entrées dans un second array dans l'ordre où elles sont
-arrivées, et ses slots tiennent leurs numéros : une table *insertion-ordered*. Une map de Cesia de plus de 32 clés qu'un
-seul nom tient en est une : voir [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
+Un array de *slots* où le hash d'une clé désigne le slot où chercher d'abord, de sorte qu'une lecture ou une écriture
+prend un temps constant en moyenne, quel que soit le nombre de clés. Avec l'*open addressing* et le *linear probing*,
+une clé dont le slot est pris va au slot libre suivant, et une lecture parcourt les slots depuis le premier jusqu'à la
+clé ou à un slot libre ; quand la table est remplie au plus à moitié, cela fait 1,5 slot pour une clé présente et 2,5
+pour une clé absente. Une table *insertion-ordered* garde ses entrées dans un second array dans l'ordre où elles sont
+arrivées, et ses slots tiennent leurs numéros. Une map de Cesia de plus de 32 clés qu'un seul nom tient en est une :
+voir [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Hash function
 
@@ -462,9 +458,9 @@ prend-il ; quels sont les examens qui vérifient la réussite. Voir
 
 ## Hidden class
 
-La disposition d'un objet, les noms de ses champs et leurs places, partagée par tous les objets de même forme, pour que la
-lecture d'un champ puisse être une comparaison et une lecture en mémoire. Self les appelait maps, V8 hidden classes. Une
-struct de Cesia a sa forme, et les maps créées à un même endroit du code partagent leurs clés : voir
+La disposition d'un objet, les noms de ses champs et leurs places, partagée par tous les objets de même forme, pour que
+la lecture d'un champ puisse être une comparaison et une lecture en mémoire. Une struct de Cesia a sa forme, et les maps
+créées à un même endroit du code partagent leurs clés : voir
 [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Higher-order function
@@ -583,10 +579,9 @@ Une méthode est une fonction attachée à un type, et son receiver est la valeu
 
 ## Method JIT and tracing JIT
 
-Un method JIT compile des fonctions entières, ou des boucles entières ; un tracing JIT, comme celui de LuaJIT, enregistre
-le chemin que prend une boucle hot et ne compile que ce chemin, avec des sorties pour les autres. Le JIT de Cesia est un
-method JIT avec des loop regions, ce qui garde sa vitesse stable sur du code plein de branches : voir
-[Sous le capot](internals.md#le-jit).
+Un method JIT compile des fonctions entières, ou des boucles entières ; un tracing JIT enregistre le chemin que prend
+une boucle hot et ne compile que ce chemin, avec des sorties pour les autres. Le JIT de Cesia est un method JIT avec des
+loop regions, ce qui garde sa vitesse stable sur du code plein de branches : voir [Sous le capot](internals.md#le-jit).
 
 ## Middleware
 
@@ -602,9 +597,9 @@ défaut ; Cesia tourne avec 2M mots (16 MB).
 
 ## Native package
 
-Un package dont le cœur est du code compilé que le langage charge pendant qu'un programme tourne : un extension module en
-Python, un addon en Node, un NIF en Erlang. Celui de Cesia est un package dont le moteur est en OCaml, compilé une fois
-contre `Cesia_v1`, et qu'un programme lance avec la permission `native` : voir [Packages natifs](native.md).
+Un package dont le cœur est du code compilé que le langage charge pendant qu'un programme tourne. Celui de Cesia est un
+package dont le moteur est en OCaml, compilé une fois contre `Cesia_v1`, et qu'un programme lance avec la permission
+`native` : voir [Packages natifs](native.md).
 
 ## Nominal typing
 
@@ -627,9 +622,8 @@ ne doit jamais servir deux fois avec cette clé. [crypto.Seal] en tire un au has
 
 ## Null
 
-Une valeur qui veut dire « pas de valeur » : `null`, `nil` ou `None` dans d'autres langages. Celle de Cesia est
-`missing`, et un type ne l'accepte qu'avec un `?`, comme `Text?` : voir [Valeurs et noms](values.md#missing) et
-[Types](types.md#peut-être-missing).
+Une valeur qui veut dire « pas de valeur ». Celle de Cesia est `missing`, et un type ne l'accepte qu'avec un `?`, comme
+`Text?` : voir [Valeurs et noms](values.md#missing) et [Types](types.md#peut-être-missing).
 
 ## On-stack replacement
 
@@ -704,9 +698,9 @@ est `%20`. [encode.UrlEncode] et [encode.UrlDecode] le font : voir
 ## Persistent data structure
 
 Une structure qui garde son ancienne version quand elle change, et partage la plus grande partie de sa mémoire avec la
-nouvelle, par [structural sharing](#structural-sharing). Un grand dictionnaire de Cesia qui est partagé est un hash trie,
-comme en Clojure : [dict.Put] en donne un nouveau qui partage le reste avec l'ancien ; tant qu'un seul nom le tient, c'est
-une hash table changée sur place, que personne d'autre ne peut voir. Voir [Maps](maps.md) et
+nouvelle, par [structural sharing](#structural-sharing). Un grand dictionnaire de Cesia qui est partagé est un hash
+trie : [dict.Put] en donne un nouveau qui partage le reste avec l'ancien ; tant qu'un seul nom le tient, c'est une hash
+table changée sur place, que personne d'autre ne peut voir. Voir [Maps](maps.md) et
 [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## Pike machine
@@ -718,8 +712,8 @@ est une : voir [Textes](texts.md#pourquoi-aucun-pattern-ne-peut-bloquer-un-progr
 
 ## Pipeline operator
 
-Un opérateur qui passe une valeur à la fonction suivante, pour que les étapes se lisent de gauche à droite : `|>` en F#,
-Elixir et OCaml. Celui de Cesia est [then] : voir [Fonctions](functions.md#then).
+Un opérateur qui passe une valeur à la fonction suivante, pour que les étapes se lisent de gauche à droite. Celui de
+Cesia est [then] : voir [Fonctions](functions.md#then).
 
 ## Position-independent executable
 
@@ -731,14 +725,14 @@ les adresses de ses données à chaque démarrage, une partie de son temps de d�
 ## Pre-fork server
 
 Un serveur dont le premier processus ouvre la socket d'écoute, puis démarre plusieurs processus, les workers, qui y
-prennent tous leurs connexions, comme le fait nginx. `cesia run --workers` sert de cette façon, sous un supervisor : voir
+prennent tous leurs connexions. `cesia run --workers` sert de cette façon, sous un supervisor : voir
 [HTTP](http.md#tous-les-cœurs) et [Sous le capot](internals.md#sur-chaque-cœur).
 
 ## Preemptive scheduling
 
-Le scheduler passe d'une tâche à une autre de lui-même, sans attendre que la tâche lui cède la place. Les fibers de Cesia
-cèdent la place quand elles attendent, et une fiber qui calcule la cède tous les millions de pas, comme Erlang compte ses
-réductions ; aucun timer n'interrompt une fiber, et une fonction de `std/` écrite en OCaml va jusqu'à sa fin. Voir
+Le scheduler passe d'une tâche à une autre de lui-même, sans attendre que la tâche lui cède la place. Les fibers de
+Cesia cèdent la place quand elles attendent, et une fiber qui calcule la cède tous les millions de pas ; aucun timer
+n'interrompt une fiber, et une fonction de `std/` écrite en OCaml va jusqu'à sa fin. Voir
 [Fibers](fibers.md#un-long-calcul) et [Sous le capot](internals.md#comment-une-fiber-sarrête-et-repart).
 
 ## Principle of least privilege
@@ -754,8 +748,8 @@ chaque retrait en $O(\log n)$ : voir [Nombres et algorithmes](numbers.md#sets-qu
 ## Property-based testing
 
 Tester une règle sur beaucoup de cas qu'un générateur fabrique, plutôt que sur quelques cas écrits à la main, puis
-réduire un cas qui échoue au plus petit. QuickCheck l'a commencé en Haskell ; [test.ForAll] le fait : voir
-[Tests](tests.md#les-propriétés).
+réduire un cas qui échoue au plus petit. Claessen et Hughes l'ont commencé avec QuickCheck, en 2000 ; [test.ForAll] le
+fait : voir [Tests](tests.md#les-propriétés).
 
 ## Public-key cryptography
 
@@ -806,8 +800,7 @@ un texte : une expression régulière. [std/regex] les exécute en un temps lin�
 ## Rendezvous
 
 Un envoi qui attend qu'un destinataire prenne sa valeur, de sorte que les deux tâches se rencontrent : le channel
-synchrone de CSP, et l'unbuffered channel de Go. Un [fiber.Channel] de taille 0 en est un : voir
-[Fibers](fibers.md#un-channel-dune-taille-donnée).
+synchrone de CSP. Un [fiber.Channel] de taille 0 en est un : voir [Fibers](fibers.md#un-channel-dune-taille-donnée).
 
 ## REPL
 
@@ -838,18 +831,16 @@ formulaire ni à une WebSocket : c'est donc au serveur de la vérifier (RFC 6455
 ## Sandbox
 
 Un endroit où un programme tourne avec les seuls droits qu'on lui a donnés. Un programme Cesia démarre dans une sandbox,
-et chaque `--allow` lui donne le droit à une sorte de chose, dans une portée donnée, comme Deno le fait pour JavaScript.
-Voir [Permissions](permissions.md).
+et chaque `--allow` lui donne le droit à une sorte de chose, dans une portée donnée. Voir [Permissions](permissions.md).
 
 ## Scalar replacement and allocation sinking
 
 Deux façons pour un compilateur d'éviter de fabriquer une valeur qu'il voit en entier. Le *scalar replacement* garde un
-objet qui ne quitte jamais un morceau de code sous la forme de ses seuls champs, dans des registres, comme Graal le fait
-pour Java (Stadler, Würthinger et Mössenböck, 2014) ; l'*allocation sinking* ne fabrique l'objet que sur le chemin rare
-qui en a besoin en entier, comme LuaJIT le fait aux sorties de ses traces (Pall, 2012). Dans le JIT de Cesia, `p = ps[i]`
-lu seulement pour `p.X` et ses semblables, ce sont quatre doubles (des floats de 64 bits) dans des registres, et la map
-n'est fabriquée que quand l'exécution rend la main à l'interpréteur : voir
-[Sous le capot](internals.md#ce-quil-produit).
+objet qui ne quitte jamais un morceau de code sous la forme de ses seuls champs, dans des registres (Stadler, Würthinger
+et Mössenböck, 2014) ; l'*allocation sinking* ne fabrique l'objet que sur le chemin rare qui en a besoin en entier
+(Pall, 2012). Dans le JIT de Cesia, `p = ps[i]` lu seulement pour `p.X` et ses semblables, ce sont quatre doubles (des
+floats de 64 bits) dans des registres, et la map n'est fabriquée que quand l'exécution rend la main à l'interpréteur :
+voir [Sous le capot](internals.md#ce-quil-produit).
 
 ## Scheduler
 
@@ -890,8 +881,8 @@ shell : cela ne peut donc pas arriver. Voir [Fichiers](files.md#les-autres-progr
 
 ## Shrinking
 
-Rendre un cas qui échoue plus petit tant qu'il échoue encore, pour que l'échec montré soit le plus simple.
-[test.ForAll] réduit les tirages qui ont produit un cas, sa tape (la bande des tirages), comme le fait Hypothesis : voir
+Rendre un cas qui échoue plus petit tant qu'il échoue encore, pour que l'échec montré soit le plus simple. [test.ForAll]
+réduit les tirages qui ont produit un cas, sa tape (la bande des tirages ; MacIver et Donaldson, 2020) : voir
 [Tests](tests.md#les-propriétés).
 
 ## Side effect
@@ -915,8 +906,8 @@ exécution, pour qu'une longue sortie n'ait pas à être écrite à la main. [te
 ## Specialization
 
 Fabriquer une version à part d'une fonction pour chaque combinaison des types de ses arguments, pour que chaque version
-connaisse ses types : on l'appelle customization dans le langage Self, où elle est née. Une fonction de Cesia a jusqu'à
-8 versions, puis une version générique : voir [Sous le capot](internals.md#le-chemin-dun-programme).
+connaisse ses types. Une fonction de Cesia a jusqu'à 8 versions, puis une version générique : voir
+[Sous le capot](internals.md#le-chemin-dun-programme).
 
 ## SSA form
 
@@ -936,18 +927,17 @@ input : voir [Fichiers](files.md#la-standard-input-et-lexit-code).
 
 ## Static typing
 
-Des types vérifiés avant que le programme tourne, pour chaque variable et chaque expression, comme en Java, Go et OCaml :
-un programme dont on ne peut pas prouver qu'il est juste est refusé. Les types de Cesia sont vérifiés quand le programme
-tourne, et `cesia check` signale avant ce qu'il peut prouver faux : voir
-[Types](types.md#vérifié-quand-une-valeur-arrive).
+Des types vérifiés avant que le programme tourne, pour chaque variable et chaque expression : un programme dont on ne
+peut pas prouver qu'il est juste est refusé. Les types de Cesia sont vérifiés quand le programme tourne, et
+`cesia check` signale avant ce qu'il peut prouver faux : voir [Types](types.md#vérifié-quand-une-valeur-arrive).
 
 ## Storage strategy
 
 Une collection qui range ses éléments selon leur sorte, comme des nombres machine nus tant qu'ils sont tous des nombres
 d'une même sorte, et qui passe une fois, pour de bon, à un rangement général quand une autre sorte arrive (Bolz,
-Diekmann et Tratt, 2013, venu de PyPy). Les listes de Cesia gardent ainsi des entiers, des floats ou des valeurs, la hash
-table d'une grande map garde nues ses valeurs entières, et une petite map ou une struct garde ses valeurs en doubles
-tant que toutes sont des floats : le programme voit les mêmes valeurs dans tous les cas. Voir
+Diekmann et Tratt, 2013). Les listes de Cesia gardent ainsi des entiers, des floats ou des valeurs, la hash table d'une
+grande map garde nues ses valeurs entières, et une petite map ou une struct garde ses valeurs en doubles tant que toutes
+sont des floats : le programme voit les mêmes valeurs dans tous les cas. Voir
 [Sous le capot](internals.md#maps--une-hash-table-puis-un-hash-trie).
 
 ## String interpolation
@@ -969,7 +959,7 @@ arrays, et partage le reste : voir [Sous le capot](internals.md#maps--une-hash-t
 ## Structural typing
 
 Une valeur satisfait un type par ce qu'elle a, pas par une déclaration qui nomme le type. Une [interface] de Cesia est
-satisfaite par toute valeur qui a ses méthodes, comme en Go : voir [Types](types.md#interfaces).
+satisfaite par toute valeur qui a ses méthodes : voir [Types](types.md#interfaces).
 
 ## Sum type
 
@@ -979,9 +969,9 @@ Un type dont les valeurs sont l'un de quelques cas, chacun avec ses propres donn
 
 ## Supervisor
 
-Un processus qui en démarre d'autres et redémarre celui qui s'arrête, comme le font les supervisors d'Erlang. Sous
-`cesia run --workers`, le premier processus est le supervisor des workers, et attend un peu plus longtemps chaque fois que
-l'un d'eux s'arrête trop tôt : voir [Sous le capot](internals.md#sur-chaque-cœur).
+Un processus qui en démarre d'autres et redémarre celui qui s'arrête. Sous `cesia run --workers`, le premier processus
+est le supervisor des workers, et attend un peu plus longtemps chaque fois que l'un d'eux s'arrête trop tôt : voir
+[Sous le capot](internals.md#sur-chaque-cœur).
 
 ## Surrogate
 
@@ -1058,9 +1048,9 @@ donne si simplement la birthday bound : voir [Résoudre un vrai problème](dupli
 
 ## Unwrap
 
-« Déballer » : sortir la valeur d'un résultat là où une erreur ne peut être qu'un bug, et le programme s'arrête plutôt que
-de continuer avec une erreur qu'il n'attend pas. Cesia l'écrit `x!`, forme courte de [result.Unwrap]`(x)` ; Rust écrit
-`x.unwrap()`, et Swift `x!` pour une valeur qui peut être `nil` : voir [Erreurs](errors.md#quand-un-err-est-un-bug).
+« Déballer » : sortir la valeur d'un résultat là où une erreur ne peut être qu'un bug, et le programme s'arrête plutôt
+que de continuer avec une erreur qu'il n'attend pas. Cesia l'écrit `x!`, forme courte de [result.Unwrap]`(x)` : voir
+[Erreurs](errors.md#quand-un-err-est-un-bug).
 
 ## UTF-8
 

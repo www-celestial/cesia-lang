@@ -91,7 +91,7 @@ parameters, and read the answer in binary, so a number is never written out in t
 
 A parameter is `missing`, a Bool, a number, a `Text`, a `date.Date` (sent as its UTC time), a list or a dictionary (sent
 as JSON, or as an array to a PostgreSQL column of an array type). PostgreSQL gives each parameter the type of where it
-goes: `select ? as n` alone in a select is a text, as in every driver of PostgreSQL; write `select ?::int as n`.
+goes: `select ? as n` alone in a select is a text; write `select ?::int as n`.
 
 ## Errors, the same on every server
 
@@ -178,7 +178,7 @@ second, and a pipeline a few milliseconds.
 
 ![On the left, each insert waits for its answer: 1,000 round trips. On the right, the pipeline sends the 1,000 inserts, then reads the 1,000 answers: one round trip.](images/sql-pipeline.svg)
 
-The statements may differ, as pgx's `Batch` does in Go: an order and its lines in one round trip, then what they made:
+The statements may differ: an order and its lines in one round trip, then what they made:
 
 ```cesia norun
 order = ["insert into orders (id, customer) values (?, ?)", "insert into order_lines (order_id, item, price) values (?, ?, ?)", "insert into order_lines (order_id, item, price) values (?, ?, ?)"]

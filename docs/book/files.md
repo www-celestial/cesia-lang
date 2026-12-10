@@ -338,7 +338,7 @@ port = if value.IsMissing(given) 8080 else text.Number(given) end
 
 [sys.Run] runs a program to its end and gives its exit code, what it wrote, and its errors. It needs `--allow exec`, or
 `exec=git` for one program. The arguments are a list: no shell reads them, so a name with a space or a `;` stays one
-argument. This rules out *shell injection*: with a shell, as Python's `os.system`, a file named `x; touch owned` given as
+argument. This rules out *shell injection*: with a shell, a file named `x; touch owned` given as
 an argument would run the `touch`, a second command that nobody wrote.
 
 ```cesia norun
@@ -446,7 +446,7 @@ date.ZoneAbbreviation(date.ToUnix(noon), paris)   (* "CEST" *)
 
 Twice a year a clock skips an hour or shows one twice. 02:30 doesn't exist in Paris on 29 March 2026: [date.AtZone]
 moves it later by the hour skipped, to 03:30. 02:30 on 25 October comes twice, in summer time then in winter time: it
-gives the first, as Java's `ZonedDateTime` and Python's `zoneinfo` do. [date.NextChange] gives the instant of the next
+gives the first. [date.NextChange] gives the instant of the next
 change, and [date.IsSummerTime] tells whether summer time is on:
 
 ```cesia norun
@@ -460,7 +460,7 @@ same examples run in the reference of each function, under `cesia test`.
 
 A file of the database (the format TZif, [RFC 9636](references.md#texts-and-formats)) lists the changes of a place
 up to a few decades ahead, then ends with a rule in the form of the variable `TZ` of POSIX, `CET-1CEST,M3.5.0,M10.5.0/3`,
-which [date.Zone] applies to every year after, as Go's `time` package does: the clocks of 2150 are those of the law of
+which [date.Zone] applies to every year after: the clocks of 2150 are those of the law of
 today. [date.PosixZone] makes a zone of such a rule, [date.FixedZone] one of a fixed offset, [date.UtcZone] is UTC,
 and [date.ZoneNames] lists the names the system knows. A name is letters, digits and `/ _ - +`, and never leaves the
 folder, so a name that a user gave is safe to read.

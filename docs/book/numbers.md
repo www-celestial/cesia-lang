@@ -5,11 +5,6 @@ statistics, [std/lapack] for the large matrices, [std/algo] for the classic algo
 and dictionaries: sets, queues and heaps. Each function is in the reference, with its examples; this chapter shows what
 each library is for, and what it costs.
 
-> [!NOTE]
-> The examples of std/math and std/num have tabs: the same computation in Python with numpy, in R and in MATLAB. Each
-> tab runs when the book is checked, and prints what the Cesia version shows; the MATLAB tabs run in GNU Octave. See
-> [Tabs in other languages](tests.md#tabs-in-other-languages).
-
 ## One number: std/math
 
 [std/math] holds the operators as functions, [math.Add], [math.Sub], [math.Mul], [math.Div] and [math.Mod], and
@@ -31,62 +26,19 @@ math.Sqrt([4, 9]) -->
 math.IsEven(10) -->
 ```
 
-```python
-import numpy as np
-print(np.ceil(2.1))
-print(np.sign(-3))
-print(np.arctan2(1.0, 1.0) * 4)
-print(np.log(np.exp(2.0)))
-print(np.sqrt([4, 9]))
-print(10 % 2 == 0)
-```
-
-```r
-print(ceiling(2.1))
-print(sign(-3))
-print(atan2(1, 1) * 4)
-print(log(exp(2)))
-print(sqrt(c(4, 9)))
-print(10 %% 2 == 0)
-```
-
-```matlab
-disp(ceil(2.1))
-disp(sign(-3))
-disp(atan2(1, 1) * 4)
-disp(log(exp(2)))
-disp(sqrt([4 9]))
-disp(mat2str(mod(10, 2) == 0))
-```
-
 [math.Div] rounds down, toward minus infinity, and [math.Mod] has the sign of the divisor, so `math.Mod(-7, 3)` is `2`
-and `math.Div(-7, 3) * 3 + math.Mod(-7, 3)` is `-7` again: the *floored division* of Python, not the *truncated* one of
-C and Java, where `-7 % 3` is `-1`.
+and `math.Div(-7, 3) * 3 + math.Mod(-7, 3)` is `-7` again. This is the *floored division*, not the *truncated* one,
+which rounds toward zero and would leave `-1`.
 
 ```cesia
 math.Div(-7, 3) -->
 math.Mod(-7, 3) -->
 ```
 
-```python
-print(-7 // 3)
-print(-7 % 3)
-```
-
-```r
-print(-7 %/% 3)
-print(-7 %% 3)
-```
-
-```matlab
-disp(floor(-7 / 3))
-disp(mod(-7, 3))
-```
-
 ### Bits
 
 [math.BitAnd], [math.BitOr], [math.BitXor] and [math.BitNot] work on the bits of integers, and [math.BitShift] moves them
-left for a positive count, right for a negative one. A right shift keeps the sign, as in Python and Go; a left shift works
+left for a positive count, right for a negative one. A right shift keeps the sign; a left shift works
 on the 63 bits of an integer, and the bits shifted past them are lost:
 
 ```cesia
@@ -96,33 +48,6 @@ math.BitXor(12, 10) -->
 math.BitShift(1, 4) -->
 math.BitShift(16, -2) -->
 math.BitShift(-8, -1) -->
-```
-
-```python
-print(12 & 10)
-print(12 | 10)
-print(12 ^ 10)
-print(1 << 4)
-print(16 >> 2)
-print(-8 >> 1)
-```
-
-```r
-print(bitwAnd(12L, 10L))
-print(bitwOr(12L, 10L))
-print(bitwXor(12L, 10L))
-print(bitwShiftL(1L, 4L))
-print(bitwShiftR(16L, 2L))
-print(-8L %/% 2L)
-```
-
-```matlab
-disp(bitand(12, 10))
-disp(bitor(12, 10))
-disp(bitxor(12, 10))
-disp(bitshift(1, 4))
-disp(bitshift(16, -2))
-disp(floor(-8 / 2))
 ```
 
 ### Logarithms, roots and the hyperbolic functions
@@ -147,51 +72,9 @@ math.Tanh(0.5) -->
 math.Atanh(0.6) -->
 ```
 
-```python
-import numpy as np
-print(np.log10(1000))
-print(np.log2(1024))
-print(np.log1p(1e-12))
-print(np.log(1 + 1e-12))
-print(np.expm1(1e-12))
-print(np.round(np.cbrt([27, -8, 1000]), 12))
-print(np.hypot(3, 4))
-print(np.hypot(1e200, 1e200))
-print(np.tanh(0.5))
-print(np.arctanh(0.6))
-```
-
-```r
-print(log10(1000))
-print(log2(1024))
-print(sprintf("%.16g", log1p(1e-12)))
-print(sprintf("%.16g", log(1 + 1e-12)))
-print(sprintf("%.16g", expm1(1e-12)))
-x <- c(27, -8, 1000)
-print(sign(x) * round(abs(x)^(1/3), 12))
-print(Mod(complex(real = 3, imaginary = 4)))
-print(Mod(complex(real = 1e200, imaginary = 1e200)))
-print(tanh(0.5))
-print(atanh(0.6))
-```
-
-```matlab
-disp(log10(1000))
-disp(log2(1024))
-disp(sprintf('%.16g', log1p(1e-12)))
-disp(sprintf('%.16g', log(1 + 1e-12)))
-disp(sprintf('%.16g', expm1(1e-12)))
-disp(nthroot([27 -8 1000], 3))
-disp(hypot(3, 4))
-disp(hypot(1e200, 1e200))
-disp(tanh(0.5))
-disp(atanh(0.6))
-```
-
 `math.Log(1 + 1e-12)` is wrong from its fifth digit: `1 + 1e-12` is rounded to the float nearest to it before the
-logarithm sees it. [math.Cbrt] is correctly rounded, the float nearest to the real root, so that `math.Cbrt(27)` is `3.0`:
-numpy's `np.cbrt(27.0)` is `3.0000000000000004`, from the C library, and the Python tab rounds it to show the same
-numbers.
+logarithm sees it. [math.Cbrt] is correctly rounded, the float nearest to the real root, so that `math.Cbrt(27)` is
+`3.0`.
 
 ### Angles in degrees
 
@@ -207,32 +90,7 @@ math.TanDegrees(45) -->
 math.Degrees(math.Atan(1.0)) -->
 ```
 
-```python
-import numpy as np
-print(np.round(np.sin(np.radians([30, 90, 180])), 15))
-print(np.sin(np.radians([30, 90, 180])))
-print(round(np.cos(np.radians(90)), 15))
-print(round(np.tan(np.radians(45)), 15))
-print(np.degrees(np.arctan(1.0)))
-```
-
-```r
-print(sinpi(c(30, 90, 180) / 180))
-print(sprintf("%.17g", sin(c(30, 90, 180) * pi / 180)))
-print(cospi(90 / 180))
-print(tanpi(45 / 180))
-print(atan(1) * 180 / pi)
-```
-
-```matlab
-disp(sind([30 90 180]))
-disp(sprintf('%.17g ', sin(deg2rad([30 90 180]))))
-disp(cosd(90))
-disp(tand(45))
-disp(rad2deg(atan(1)))
-```
-
-The arc functions in degrees are [math.Degrees] of the arc functions: MATLAB's `asind(x)` is
+The arc functions in degrees are [math.Degrees] of the arc functions: the arc sine of `x` in degrees is
 `math.Degrees(math.Asin(x))`.
 
 ### A sensor log, cleaned
@@ -253,11 +111,9 @@ speed = [3.1, 2.8, 4.0, 3.5, 2.2, 3.9, 4.4, 3.0]
 rain = [0.0, 0.0, 0.2, 1.5, 12.0, 0.4, 0.0, 30.0]
 ```
 
-**1. Find the holes.** [math.IsNan] finds the NaN, and `value.IsMissing` the missing value: they are not the same
-thing, a number that went wrong and no number at all, but both are holes. numpy and MATLAB have NaN alone for both, and
-R has both, `NaN` and `NA`, which `is.na` finds together; the MATLAB tab of step 2 fills by index, as `fillmissing` is
-in a package of Octave. [math.IsFinite] keeps the numbers that are neither, and an infinity of a broken sensor would go
-with them:
+**1. Find the holes.** [math.IsNan] finds the NaN, and `value.IsMissing` the missing value: they are not the same thing,
+a number that went wrong and no number at all, but both are holes. [math.IsFinite] keeps the numbers that are neither,
+and an infinity of a broken sensor would go with them:
 
 ```cesia
 holes = [value.IsMissing(x) or math.IsNan(x) for x in temp]
@@ -265,34 +121,6 @@ holes -->
 list.Sum(holes) -->
 good = [x for x in temp if math.IsFinite(x)]
 list.Mean(good) -->
-```
-
-```python
-import numpy as np
-temp = np.array([12.4, 12.9, np.nan, 13.8, np.nan, 14.6, 15.1, 15.3])
-holes = np.isnan(temp)
-print(holes)
-print(holes.sum())
-good = temp[np.isfinite(temp)]
-print(good.mean())
-```
-
-```r
-temp <- c(12.4, 12.9, NA, 13.8, NaN, 14.6, 15.1, 15.3)
-holes <- is.na(temp)
-print(holes)
-print(sum(holes))
-good <- temp[is.finite(temp)]
-print(mean(good))
-```
-
-```matlab
-temp = [12.4 12.9 NaN 13.8 NaN 14.6 15.1 15.3];
-holes = isnan(temp);
-disp(mat2str(holes))
-disp(sum(holes))
-good = temp(isfinite(temp));
-disp(mean(good))
 ```
 
 **2. Fill them.** [num.ReplaceNan] puts a value in place of each NaN and each missing value: here the mean of the good
@@ -303,50 +131,11 @@ filled = num.ReplaceNan(list.Mean(good), temp)
 filled -->
 ```
 
-```python
-import numpy as np
-temp = np.array([12.4, 12.9, np.nan, 13.8, np.nan, 14.6, 15.1, 15.3])
-good = temp[np.isfinite(temp)]
-filled = np.nan_to_num(temp, nan=good.mean())
-print(filled)
-```
-
-```r
-temp <- c(12.4, 12.9, NA, 13.8, NaN, 14.6, 15.1, 15.3)
-good <- temp[is.finite(temp)]
-filled <- replace(temp, is.na(temp), mean(good))
-print(filled)
-```
-
-```matlab
-temp = [12.4 12.9 NaN 13.8 NaN 14.6 15.1 15.3];
-good = temp(isfinite(temp));
-filled = temp;
-filled(isnan(filled)) = mean(good);
-disp(filled)
-```
-
 **3. Clip what can't be.** A humidity is from 0 to 100 %: [math.Clamp] keeps each reading in that range, and a bound
 it passes is the bound itself.
 
 ```cesia
 math.Clamp(0, 100, humidity) -->
-```
-
-```python
-import numpy as np
-humidity = np.array([81.0, 79.5, 78.2, 104.3, 76.0, -2.0, 74.1, 73.0])
-print(np.clip(humidity, 0, 100))
-```
-
-```r
-humidity <- c(81.0, 79.5, 78.2, 104.3, 76.0, -2.0, 74.1, 73.0)
-print(pmin(pmax(humidity, 0), 100))
-```
-
-```matlab
-humidity = [81.0 79.5 78.2 104.3 76.0 -2.0 74.1 73.0];
-disp(mat2str(min(max(humidity, 0), 100)))
 ```
 
 **4. Average the wind.** The mean of the directions is 137.5 degrees, south-east, for a wind that blows from the north
@@ -362,37 +151,6 @@ math.Degrees(math.Atan2(-list.Mean(east), -list.Mean(north))) -->
 math.Hypot(list.Mean(east), list.Mean(north)) -->
 ```
 
-```python
-import numpy as np
-direction = np.array([350.0, 10.0, 20.0, 355.0, 5.0, 15.0, 0.0, 345.0])
-speed = np.array([3.1, 2.8, 4.0, 3.5, 2.2, 3.9, 4.4, 3.0])
-print(direction.mean())
-east = -speed * np.sin(np.radians(direction))
-north = -speed * np.cos(np.radians(direction))
-print(np.degrees(np.arctan2(-east.mean(), -north.mean())))
-print(np.hypot(east.mean(), north.mean()))
-```
-
-```r
-direction <- c(350, 10, 20, 355, 5, 15, 0, 345)
-speed <- c(3.1, 2.8, 4.0, 3.5, 2.2, 3.9, 4.4, 3.0)
-print(mean(direction))
-east <- -speed * sinpi(direction / 180)
-north <- -speed * cospi(direction / 180)
-print(atan2(-mean(east), -mean(north)) * 180 / pi)
-print(Mod(complex(real = mean(east), imaginary = mean(north))))
-```
-
-```matlab
-direction = [350 10 20 355 5 15 0 345];
-speed = [3.1 2.8 4.0 3.5 2.2 3.9 4.4 3.0];
-disp(mean(direction))
-east = -speed .* sind(direction);
-north = -speed .* cosd(direction);
-disp(rad2deg(atan2(-mean(east), -mean(north))))
-disp(hypot(mean(east), mean(north)))
-```
-
 The mean wind comes from 3.1 degrees, a little east of north, at 3.3 m/s: a little less than the mean of the speeds,
 as the wind didn't blow from one direction all along.
 
@@ -405,26 +163,6 @@ math.Log10(rain) -->
 math.Log1p(rain) -->
 ```
 
-```python
-import numpy as np
-rain = np.array([0.0, 0.0, 0.2, 1.5, 12.0, 0.4, 0.0, 30.0])
-with np.errstate(divide="ignore"):
-    print(np.log10(rain))
-print(np.log1p(rain))
-```
-
-```r
-rain <- c(0.0, 0.0, 0.2, 1.5, 12.0, 0.4, 0.0, 30.0)
-print(log10(rain))
-print(log1p(rain))
-```
-
-```matlab
-rain = [0.0 0.0 0.2 1.5 12.0 0.4 0.0 30.0];
-disp(log10(rain))
-disp(log1p(rain))
-```
-
 ```cesia allow=read,write
 use std/plot
 times = list.Range(0, 70, step = 10)
@@ -433,31 +171,11 @@ rainPlot = plot.Of([plot.Line(times, math.Log1p(rain), label = "log1p(rain)"), p
 plot.Save(rainPlot, "numbers-rain.svg") -->
 ```
 
-**6. A switch.** The heating of the station's box turns on below 14 °C: [math.Step] is 0 below 0 and 1 above, Heaviside's
-step, and `zero` its value at 0 itself, 0.5 when not given, as MATLAB's `heaviside`.
+**6. A switch.** The heating of the station's box turns on below 14 °C: [math.Step] is 0 below 0 and 1 above,
+Heaviside's step, and `zero` its value at 0 itself, 0.5 when not given.
 
 ```cesia
 math.Step(14 - filled, zero = 0) -->
-```
-
-```python
-import numpy as np
-temp = np.array([12.4, 12.9, np.nan, 13.8, np.nan, 14.6, 15.1, 15.3])
-filled = np.nan_to_num(temp, nan=temp[np.isfinite(temp)].mean())
-print(np.heaviside(14 - filled, 0))
-```
-
-```r
-temp <- c(12.4, 12.9, NA, 13.8, NaN, 14.6, 15.1, 15.3)
-filled <- replace(temp, is.na(temp), mean(temp[is.finite(temp)]))
-print(as.numeric(14 - filled > 0))
-```
-
-```matlab
-temp = [12.4 12.9 NaN 13.8 NaN 14.6 15.1 15.3];
-filled = temp;
-filled(isnan(filled)) = mean(temp(isfinite(temp)));
-disp(double(14 - filled > 0))
 ```
 
 ### The edges of floats
@@ -479,44 +197,6 @@ math.IsInf(math.Exp([700.0, 710.0])) -->
 math.LogSumExp([1000.0, 1001.0, 1002.0]) -->
 ```
 
-```python
-import numpy as np
-import scipy.special
-print(np.finfo(float).eps)
-print(np.spacing(1e9))
-print(np.nextafter(1.0, 2.0))
-print(np.finfo(float).max)
-print(np.finfo(float).tiny)
-print(np.e)
-with np.errstate(over="ignore"):
-    print(np.isinf(np.exp([700.0, 710.0])))
-print(scipy.special.logsumexp([1000.0, 1001.0, 1002.0]))
-```
-
-```r
-print(sprintf("%.16g", .Machine$double.eps))
-print(sprintf("%.16g", 2^(floor(log2(1e9)) - 52)))
-print(sprintf("%.17g", 1 + .Machine$double.eps))
-print(sprintf("%.17g", .Machine$double.xmax))
-print(sprintf("%.17g", .Machine$double.xmin))
-print(sprintf("%.16g", exp(1)))
-print(is.infinite(exp(c(700, 710))))
-x <- c(1000, 1001, 1002)
-print(sprintf("%.16g", max(x) + log(sum(exp(x - max(x))))))
-```
-
-```matlab
-disp(sprintf('%.16g', eps))
-disp(sprintf('%.16g', eps(1e9)))
-disp(sprintf('%.17g', 1 + eps))
-disp(sprintf('%.17g', realmax))
-disp(sprintf('%.17g', realmin))
-disp(sprintf('%.16g', exp(1)))
-disp(mat2str(isinf(exp([700 710]))))
-x = [1000 1001 1002];
-disp(sprintf('%.16g', max(x) + log(sum(exp(x - max(x))))))
-```
-
 ### Physical constants: std/constants
 
 [std/constants] holds the 355 constants of CODATA 2022, the values that NIST publishes, by their names in its table:
@@ -535,45 +215,31 @@ constants.Unit("Newtonian constant of gravitation") -->
 constants.Uncertainty("Newtonian constant of gravitation") -->
 ```
 
-```python
-import scipy.constants as sc
-print(sc.find("Planck"))
-h = sc.value("Planck constant")
-c = sc.value("speed of light in vacuum")
-print(h * c / 532e-9)
-print(h * c / 532e-9 / sc.value("elementary charge"))
-print(sc.unit("Newtonian constant of gravitation"))
-print(sc.physical_constants["Newtonian constant of gravitation"][2])
-```
-
 ### What they promise
 
-Each function was run on 100,000 inputs each, its edges among them, beside numpy 2.5, R 4.6 and GNU Octave 11 (for
-MATLAB), and compared with mpmath at 300 bits on 20,000 of them: the count of results that are not the float nearest
-to the exact value, and the largest error, in units of the last place (ulps).
+Each function was run on 100,000 inputs, its edges among them, and compared on 20,000 of them with the exact value,
+computed with 300 bits: the count of results that are not the float nearest to the exact value, and the largest error,
+in units of the last place (ulps).
 
-| Function | Cesia | numpy | R | MATLAB (Octave) |
-|---|---|---|---|---|
-| [math.Cbrt] | 0 | 10,055, 3 ulps | 15,888, 120 ulps | 10,055, 3 ulps |
-| [math.Sinh], [math.Cosh], [math.Asinh], [math.Acosh], [math.Atanh] | 0 | 0 | 0 | 0 |
-| [math.Tanh] | 0 | 2,578, 1 ulp | 0 | 0 |
-| [math.Log2] | 34, 1 ulp | the same | the same | the same |
-| [math.Log1p] | 41, 1 ulp | the same | 130, 1 ulp | the same |
-| [math.Expm1] | 541, 1 ulp | the same | 606, 1 ulp | the same |
-| [math.Log10] | 2,868, 2 ulps | the same | the same | the same |
-| [math.Hypot] | 16, 1 ulp | the same | the same | the same |
-| [math.SinDegrees] | 3,128, 1 ulp | 14,669 | 14,982 | 10,980 |
-| [math.CosDegrees] | 2,851, 1 ulp | 14,356 | 14,383 | 9,146 |
-| [math.TanDegrees] | 6,816, 2 ulps | 17,083 | 17,411 | 17,661 |
+| Function | Results not the nearest float, largest error |
+|---|---|
+| [math.Cbrt], [math.Sinh], [math.Cosh], [math.Tanh], [math.Asinh], [math.Acosh], [math.Atanh] | 0 |
+| [math.Log2] | 34, 1 ulp |
+| [math.Log1p] | 41, 1 ulp |
+| [math.Expm1] | 541, 1 ulp |
+| [math.Log10] | 2,868, 2 ulps |
+| [math.Hypot] | 16, 1 ulp |
+| [math.SinDegrees] | 3,128, 1 ulp |
+| [math.CosDegrees] | 2,851, 1 ulp |
+| [math.TanDegrees] | 6,816, 2 ulps |
 
-Cesia calls the C library, glibc 2.44 here, as numpy, R and Octave do, for all but [math.Cbrt], its own, and gives the
-same bits as numpy where numpy calls it too. The C library's cube root is up to 3 ulps away; Cesia's takes the float
-nearest to the real root from a polynomial, its cube made exact, and decides the rare cases near the middle of two floats
-by the exact sign of a sum (Shewchuk's expansions), so that it is never wrong, and as fast. numpy's `tanh` is its own,
-faster and 1 ulp off one time in eight. The degrees of numpy, R and Octave are wrong at the multiples of 180 and 90: the
-sine of 180 degrees is 1.2e-16 there, in place of 0, an error of an infinity of ulps; Cesia's reduction makes them exact,
-and errs by 1 ulp at most elsewhere, where the radians are rounded once. [math.Log10] is the weak one of the C library,
-2 ulps near 1, as everywhere.
+Cesia calls the C library, glibc 2.44 here, for all but [math.Cbrt], its own. The C library's cube root is up to 3 ulps
+away; Cesia's takes the float nearest to the real root from a polynomial, its cube made exact, and decides the rare
+cases near the middle of two floats by the exact sign of a sum (Shewchuk's expansions), so that it is never wrong, and
+as fast. The functions in degrees reduce the angle exactly: they are exact at the multiples of 90 and 180, where the
+sine of 180 degrees from its rounded radians would be 1.2e-16 in place of 0, an error of an infinity of ulps; elsewhere
+they err by 1 ulp at most, where the radians are rounded once. [math.Log10] is the weak one of the C library, 2 ulps
+near 1.
 
 
 ### The same bits on every system
@@ -589,8 +255,8 @@ it comes from these alone:
 | [math.Pi] and [math.E] | written in full |
 | the text of a float, as `io.Print` writes it | Cesia's own, the shortest digits that read back (Ryu) |
 
-The others are those of the system's C library, as in numpy, R and MATLAB, and in WebAssembly those of the JavaScript
-engine, its `Math.exp` and the others: [math.Exp], [math.Log], [math.Log10], [math.Log2], [math.Log1p], [math.Expm1],
+The others are those of the system's C library, and in WebAssembly those of the JavaScript engine, its `Math.exp` and
+the others: [math.Exp], [math.Log], [math.Log10], [math.Log2], [math.Log1p], [math.Expm1],
 [math.Sin], [math.Cos], [math.Tan], [math.Asin], [math.Acos], [math.Atan], [math.Atan2], [math.Sinh], [math.Cosh],
 [math.Tanh], [math.Asinh], [math.Acosh], [math.Atanh], [math.Hypot], [math.LogSumExp], `x ^ y` of a float, the degrees
 away from their exact points, and what computes with them: [std/special], the laws of [std/stats], [std/quad] and
@@ -626,8 +292,8 @@ fewer, in another order at most.
 
 ## Arrays and statistics: std/num
 
-[std/num] is numerical computing in the spirit of numpy: an array is a list or a matrix of floats, and the operators of
-the language already work on it element by element. It adds the rest.
+[std/num] is numerical computing on arrays: an array is a list or a matrix of floats, and the operators of the language
+already work on it element by element. It adds the rest.
 
 | To | Use |
 |---|---|
@@ -648,42 +314,6 @@ num.Cumsum([1, 2, 3]) -->
 num.Trapezoid([0.0, 1.0, 2.0], [0.0, 1.0, 4.0]) -->
 num.Solve([2.0, 1.0; 1.0, 3.0], [3.0; 5.0]) -->
 num.Det([1.0, 2.0; 3.0, 4.0]) -->
-```
-
-```python
-import numpy as np
-print(np.linspace(0.0, 1.0, 5))
-print(np.percentile(np.arange(1, 11), 90))
-print(np.corrcoef([1.0, 2.0, 3.0], [2.0, 4.0, 6.5])[0, 1])
-print(np.cumsum([1, 2, 3]))
-print(np.trapezoid([0.0, 1.0, 4.0], [0.0, 1.0, 2.0]))
-print(np.linalg.solve([[2.0, 1.0], [1.0, 3.0]], [3.0, 5.0]))
-print(np.linalg.det([[1.0, 2.0], [3.0, 4.0]]))
-```
-
-```r
-print(seq(0, 1, length.out = 5))
-print(quantile(1:10, 0.9, names = FALSE))
-print(cor(c(1, 2, 3), c(2, 4, 6.5)))
-print(cumsum(c(1, 2, 3)))
-x <- c(0, 1, 2)
-y <- c(0, 1, 4)
-print(sum(diff(x) * (head(y, -1) + tail(y, -1)) / 2))
-print(solve(matrix(c(2, 1, 1, 3), 2), c(3, 5)))
-print(det(matrix(c(1, 3, 2, 4), 2)))
-```
-
-```matlab
-disp(linspace(0, 1, 5))
-x = 1:10;                      % the 90th percentile, linear between ranks, as numpy and R
-h = (numel(x) - 1) * 0.9 + 1;
-disp(x(floor(h)) + (h - floor(h)) * (x(ceil(h)) - x(floor(h))))
-r = corrcoef([1 2 3], [2 4 6.5]);
-disp(r(1, 2))
-disp(cumsum([1 2 3]))
-disp(trapz([0 1 2], [0 1 4]))
-disp([2 1; 1 3] \ [3; 5])
-disp(det([1 2; 3 4]))
 ```
 
 [num.Trapezoid] joins the points by straight lines and adds the areas of the trapezoids under them:

@@ -50,8 +50,7 @@ clés, valeurs, ordre, `==` et erreurs dans chacune.
 
 - Jusqu'à 32 clés, un seul bloc : les clés à côté de leurs hashes, et les valeurs. Les maps faites à une même place du
   code partagent leur tableau de clés, comme les structs d'une même sorte partagent leur forme.
-- Au-delà de 32 clés, tant qu'un seul nom tient la map, une hash table dans l'ordre d'insertion, comme le `dict` de
-  Python.
+- Au-delà de 32 clés, tant qu'un seul nom tient la map, une hash table dans l'ordre d'insertion.
 - Une fois la map partagée puis écrite, par exemple par [dict.Put], un *hash array mapped trie* : la nouvelle map et
   l'ancienne partagent l'essentiel de leur mémoire, et une écriture ne copie qu'un chemin du trie.
 
@@ -136,7 +135,7 @@ donc un client lent ne met en attente que la sienne.
 
 ### Sur chaque cœur
 
-Un processus se sert d'un cœur. `cesia run --workers N` sert sur `N` processus, comme nginx : le premier processus ouvre le
+Un processus se sert d'un cœur. `cesia run --workers N` sert sur `N` processus : le premier processus ouvre le
 listener et devient le superviseur, qui lance les workers et relance celui qui s'arrête ; chaque worker accepte ses
 connexions sur ce listener, avec sa propre mémoire. Les tables, les rings et les métriques qu'un programme partage par
 leur nom sont vus par chaque worker. `--workers cores` lance un worker par cœur logique.

@@ -315,7 +315,7 @@ fois comme le fait [text.Count] ([SWAR](glossary.md#swar)), puis elle compare la
 trouve cet octet. Avec `fold`, quand cet octet est une lettre, les huit octets passent d'abord par un or bit à bit avec
 32, `0x20` : une majuscule et sa minuscule ne diffèrent que par ce seul bit, les deux deviennent donc la minuscule, et
 aucun autre octet ne devient cette minuscule. Une partie de 32 octets ou plus est cherchée par la méthode *two-way*
-(« à deux sens ») de Crochemore et Perrin, comme le font `memmem` de la glibc et `str::find` de Rust : la partie est
+(« à deux sens ») de Crochemore et Perrin : la partie est
 coupée en deux à un endroit trouvé une seule fois d'après ses propres octets, chaque fenêtre du texte est comparée au
 morceau de droite de gauche à droite, puis au morceau de gauche de droite à gauche, et une différence avance la fenêtre
 d'autant que les répétitions de la partie le permettent. Son temps est linéaire en la longueur du texte, quelle que soit
@@ -332,8 +332,7 @@ entier à chaque fois.
 
 [text.ByteFindAny] donne la position en octets du premier octet, à partir d'un octet donné, qui est l'un des octets d'un
 texte, ou missing ; avec `not = true`, le premier qui n'en est aucun. Un lexer (le programme qui découpe du code en mots)
-s'en sert pour sauter un mot, une suite d'espaces ou l'intérieur d'un texte, comme le font `strings.IndexAny` en Go et
-`strcspn` et `strspn` en C :
+s'en sert pour sauter un mot, une suite d'espaces ou l'intérieur d'un texte :
 
 ```cesia
 text.ByteFindAny("*)\"\\$", 1, "ab*c") -->

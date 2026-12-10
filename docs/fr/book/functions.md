@@ -142,9 +142,8 @@ adder(100)(1) -->
 ```
 
 Une closure garde les *valeurs* de ces noms, telles qu'elles étaient quand elle a été créée, ce qui s'appelle la
-*capture by value* (la capture par valeur). Un nom qui reçoit plus tard une autre valeur ne change pas la closure. En
-JavaScript et en Python, une closure capture la *variable* elle-même, et voit ses valeurs suivantes : là-bas, la dernière
-ligne ci-dessous donnerait 2.
+*capture by value* (la capture par valeur). Un nom qui reçoit plus tard une autre valeur ne change pas la closure : ci-dessous,
+`show` donne encore 1 après `count = 2`.
 
 ```cesia
 count = 1
@@ -197,7 +196,7 @@ fn.Identity(5) -->
 
 ## it
 
-Pour une fonction courte d'un seul paramètre, [it] évite de l'écrire, comme le fait `it` en Kotlin : un argument qui
+Pour une fonction courte d'un seul paramètre, [it] évite de l'écrire : un argument qui
 contient `it` est une fonction de `it`. `list.Map(it * 2, numbers)` est la forme courte de
 `list.Map(x -> x * 2, numbers)` :
 
@@ -209,8 +208,7 @@ list.Filter(it > 3, numbers) --> list.Filter(x -> x > 3, numbers)
 
 ## then
 
-[then] passe la valeur à sa gauche à l'appel à sa droite : c'est un *pipeline operator*, comme `|>` en F#, Elixir et
-OCaml. La valeur prend la place d'un argument qui est `it` seul ; quand il n'y en a pas, elle devient le dernier
+[then] passe la valeur à sa gauche à l'appel à sa droite : c'est un *pipeline operator*. La valeur prend la place d'un argument qui est `it` seul ; quand il n'y en a pas, elle devient le dernier
 argument. Comme la liste vient en dernier dans ces fonctions, une étape ne nomme que ce qu'il faut faire : `it` seul
 n'est donc nécessaire que là où la valeur ne va pas en dernier :
 

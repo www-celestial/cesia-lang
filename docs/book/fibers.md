@@ -2,11 +2,10 @@
 
 In this chapter you do several things at once: fetch pages while others load, serve many clients, keep a slow task from
 holding up a fast one. A [fiber](glossary.md#fiber) is a function that runs beside the rest of the program, with its own
-stack: what Go calls a goroutine, Java 21 a virtual thread, and others a *green thread*, a thread that the language runs
-rather than the system. Fibers are light, about 2.1 KB each: a program can run a hundred thousand of them. They take turns
-on one core: they run [concurrently](glossary.md#concurrency-and-parallelism), not in parallel, and the wait of one is
-time for the others. Unlike `async` in Python or JavaScript, nothing is marked: any function can wait, and the code
-that calls it doesn't change.
+stack: a thread that Cesia runs, rather than the system. Fibers are light, about 2.1 KB each: a program can run a
+hundred thousand of them. They take turns on one core: they run [concurrently](glossary.md#concurrency-and-parallelism),
+not in parallel, and the wait of one is time for the others. Nothing is marked: any function can wait, and the code that
+calls it doesn't change.
 
 ## Spawn and Wait
 
@@ -41,12 +40,12 @@ A fiber that waits lets the others run: [sys.Sleep], a read from the network, a 
 ### A long computation
 
 A long computation doesn't hold the others up either: every million steps, a call or a turn of a loop each, a fiber that
-computes gives way to the others that are ready, which is called [preemptive scheduling](glossary.md#preemptive-scheduling):
-nobody writes a yield, as Erlang counts its reductions. So a server keeps answering its other clients while one of them
-asks for a large report. It is not the preemption of a system thread, which a timer can stop anywhere: a function of
-`std/` written in OCaml, as a [list.Sort] of a million elements, runs to its end before another fiber gets its turn. The fiber here is a function without a name on several lines,
-written as a [do block](functions.md#do-blocks) after [fiber.Spawn]: `do` alone, as it takes no parameter, its lines,
-and `end`:
+computes gives way to the others that are ready, which is called
+[preemptive scheduling](glossary.md#preemptive-scheduling): nobody writes a yield. So a server keeps answering its other
+clients while one of them asks for a large report. It is not the preemption of a system thread, which a timer can stop
+anywhere: a function of `std/` written in OCaml, as a [list.Sort] of a million elements, runs to its end before another
+fiber gets its turn. The fiber here is a function without a name on several lines, written as a
+[do block](functions.md#do-blocks) after [fiber.Spawn]: `do` alone, as it takes no parameter, its lines, and `end`:
 
 ```cesia
 busy = fiber.Spawn() do
@@ -168,9 +167,9 @@ fiber.Receive(fiber.Channel(), timeout = 0.05) -->
 
 ### Several channels at once
 
-[fiber.Select] waits on a list of channels and receives from the first one that has a value, as Go's `select`. It gives
-an `Ok` of the `Channel` and the `Value`, an `Err` of kind `"closed"` for a channel closed and empty, or of kind
-`"timeout"`. The channels are tried in the order of the list, so a worker can let a stop go before its work:
+[fiber.Select] waits on a list of channels and receives from the first one that has a value. It gives an `Ok` of the
+`Channel` and the `Value`, an `Err` of kind `"closed"` for a channel closed and empty, or of kind `"timeout"`. The
+channels are tried in the order of the list, so a worker can let a stop go before its work:
 
 ```cesia
 jobs = fiber.Channel()
@@ -310,27 +309,6 @@ a hash of random seed, so that no one can choose keys that all fall in one place
 *algorithmic complexity attack* (Crosby and Wallach, 2003). Each process of `cesia run --workers` has its own tables,
 unless the table is shared: see below.
 
-In Go, the same is a map behind a lock, its times checked by hand, and a limiter of `golang.org/x/time/rate`, a token
-bucket, for each key, in another map that nothing prunes unless you do:
-
-```go
-var mu sync.Mutex
-var limiters = map[string]*rate.Limiter{}
-func allow(ip string) bool {
-	mu.Lock()
-	l, ok := limiters[ip]
-	if !ok {
-		l = rate.NewLimiter(rate.Every(time.Minute/600), 150)
-		limiters[ip] = l
-	}
-	mu.Unlock()
-	return l.Allow()
-}
-```
-
-There each goroutine may run on its own core, so the lock is needed, and forgetting it is a data race that the race
-detector finds only when it happens. Python's `cachetools.TTLCache` needs one too as soon as threads share it.
-
 ### A table for every worker of a server
 
 `cesia run --workers 4` serves one port with four processes, each its own memory: four tables of limits would let an
@@ -355,11 +333,11 @@ fiber.Admit(["ip:203.0.113.7"], [{Per: 600, Period: 60, Burst: 150}], 1000, limi
 
 Each worker writes the keys it forgets in a column of its own, which the others read; what every worker writes, a lock
 or a count, changes by the atomic operations of the processor. A lock names the process that holds it: a worker that
-waits for a lock whose process died takes it over, as nginx frees the locks of a dead worker. Only the tables that name
-themselves are shared: those of `std/http3` and `std/live`, which hold a process's own connections, never are. That
-memory is the work of a plugin, `cesia_shared.cmxs`, beside the binary as the JIT's: a worker loads it at its first
-shared table, ring or metric, once: 0.41 ms (the median of 42 workers, 0.29 to 1.76 ms; a second shared table then takes 4 µs), and a program that shares nothing, or runs without `--workers`, never
-loads it.
+waits for a lock whose process died takes it over. Only the tables that name themselves are shared: those of `std/http3`
+and `std/live`, which hold a process's own connections, never are. That memory is the work of a plugin,
+`cesia_shared.cmxs`, beside the binary as the JIT's: a worker loads it at its first shared table, ring or metric, once:
+0.41 ms (the median of 42 workers, 0.29 to 1.76 ms; a second shared table then takes 4 µs), and a program that shares
+nothing, or runs without `--workers`, never loads it.
 
 ### A ring of the last values
 
@@ -387,8 +365,7 @@ function or a handle can't go there (a panic).
 
 - C. A. R. Hoare, *Communicating Sequential Processes*, 1978: the channels, and the meeting of a send and a receive that a
   channel of size 0 is.
-- The Go Programming Language Specification: buffered channels, `close` and `select`, which Cesia follows, but for
-  [fiber.Select], which tries its channels in the order of its list where Go picks at random among the ready ones.
+- The Go Programming Language Specification: buffered channels, `close` and `select`, which Cesia follows.
 - KC Sivaramakrishnan and others, *Retrofitting Effect Handlers onto OCaml*, 2021: what each fiber is inside.
 - Joe Armstrong, *A History of Erlang*, 2007: processes switched by counted steps.
 - ITU-T Recommendation I.371, *Traffic control and congestion control in B-ISDN*: GCRA, the rate limits of [fiber.Admit].

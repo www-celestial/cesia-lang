@@ -297,7 +297,7 @@ code (`z` before `e`, a capital or a digit before any small letter), eight bytes
 ([SWAR](glossary.md#swar)), and compares the part whole at each place where that byte is. With `fold`, when that byte is
 a letter, the eight bytes are first or'ed with 32, `0x20`: a capital and its small letter differ by that one bit only,
 so both become the small one, and no other byte becomes it. A part of 32 bytes or more is searched by the *two-way*
-method of Crochemore and Perrin, as glibc's `memmem` and Rust's `str::find` do: the part is cut in two at a place found
+method of Crochemore and Perrin: the part is cut in two at a place found
 once from its own bytes, each window of the text is compared with the right piece from left to right, then with the left
 piece from right to left, and a mismatch moves the window on by as much as the part's repeats allow. Its time is linear
 in the text whatever the part, and it keeps no table: a part of 10 MB costs no memory of its size, under
@@ -311,7 +311,7 @@ the next line end of a large text, line after line, costs each line once, not th
 
 [text.ByteFindAny] gives the byte position of the first byte, from a byte on, that is one of the bytes of a text, or
 missing; with `not = true`, the first that is none of them. A lexer skips a word, a run of spaces or the inside of a text
-with it, as Go's `strings.IndexAny` and C's `strcspn` and `strspn` do:
+with it:
 
 ```cesia
 text.ByteFindAny("*)\"\\$", 1, "ab*c") -->

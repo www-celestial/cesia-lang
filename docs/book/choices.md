@@ -35,8 +35,7 @@ end
 ## if gives a value
 
 An `if` is also a value: that of the part that ran. In the words of the field, Cesia's `if` is an *expression*, a piece of
-code that gives a value, and not only a *statement*, one that only does something. It fits on one line, which replaces the
-*ternary operator* `c ? a : b` of C, Java and JavaScript:
+code that gives a value, and not only a *statement*, one that only does something. It fits on one line:
 
 ```cesia
 use std/math
@@ -62,7 +61,7 @@ direction(-5) -->
 
 ### The short form: a if c else b
 
-The value first, then the condition, as in Python: `a if c else b` is a short way to write `if c a else b end`. Both make
+The value first, then the condition: `a if c else b` is a short way to write `if c a else b end`. Both make
 the same tree in the parser, so the interpreter and the JIT see no difference: the short form costs nothing when it runs,
 however often a program uses it. It needs its `else`: without one, the `if` after a value starts a statement of its own,
 as it always has, so code written before the short form keeps its meaning.
@@ -78,7 +77,7 @@ size -->
 
 The same two, in the plain form: `if math.Mod(n, 2) == 0 "even" else "odd" end` and
 `if n > 10 "big" else if n > 3 "mid" else "small" end`. In a list built with `for`, the short form chooses each value, and an
-`if` after the list's source keeps only some of them, as in Python:
+`if` after the list's source keeps only some of them:
 
 ```cesia
 [x * 2 if x > 0 else 0 for x in [1, -2, 3, 4] if x != 4] -->
@@ -165,7 +164,7 @@ end
 
 ### Leaving early: break if c and return x if c
 
-`break if c` is a short way to write `if c break end`, and `return x if c` one for `if c return x end`, as in Ruby. They are
+`break if c` is a short way to write `if c break end`, and `return x if c` one for `if c return x end`. They are
 the same tree, so they cost nothing more. Here the loop adds numbers as long as the total stays at most 9:
 
 ```cesia
@@ -267,9 +266,8 @@ use an `if`.
 ### When nothing fits
 
 When no pattern fits and there is no `else`, the program stops, and names the value that nothing took. A forgotten case shows at
-once, instead of giving a wrong answer later. This check happens when the `match` runs: a language with sum types checked
-at compile time, as Rust or OCaml, says before the program runs that a case is missing, which Cesia, whose values have no
-declared type, can't always know:
+once, instead of giving a wrong answer later. This check happens when the `match` runs: Cesia's values have no declared
+type, so it can't always know before the program runs that a case is missing:
 
 ```cesia fails
 match 7

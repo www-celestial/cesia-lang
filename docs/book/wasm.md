@@ -409,7 +409,7 @@ draws bars holds the code of bars, and none of a surface in three dimensions, wh
 - L. Peter Deutsch and Allan M. Schiffman, *Efficient Implementation of the Smalltalk-80 System*, 1984: the inline
   cache, which each read of a field keeps.
 - Craig Chambers, David Ungar and Elgin Lee, *An Efficient Implementation of SELF*, 1989: maps, the layout shared by
-  the objects of one shape, which V8 calls hidden classes; Cesia's typed maps in a page.
+  the objects of one shape; Cesia's typed maps in a page.
 - Python 3.6's compact dict, after Raymond Hettinger, and Donald E. Knuth, *The Art of Computer Programming*, volume 3,
   section 6.4: the table of a map past 8 keys, and what its probes cost.
 - Guy L. Steele Jr., Doug Lea and Christine H. Flood, *Fast Splittable Pseudorandom Number Generators*, 2014:

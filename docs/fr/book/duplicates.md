@@ -423,7 +423,7 @@ La solution répond à la question pour les dossiers sur lesquels elle a été p
 - **Les hard links.** Un [hard link](glossary.md#hard-and-symbolic-links) est un deuxième nom du même fichier, pas une
   copie : effacer un nom ne libère aucune place. [sys.Stat] ne dit pas à quel fichier mène un nom, donc deux noms d'un
   même fichier sont donnés comme des doublons. Ils contiennent bien les mêmes octets, donc la réponse reste correcte,
-  mais elle peut tromper qui efface. fdupes et jdupes traitent par défaut ces noms comme des non-doublons.
+  mais elle peut tromper qui efface.
 - **Les symbolic links** (de petits fichiers qui tiennent un chemin, que le système suit) sont laissés de côté : un lien
   n'est pas une copie, et en suivre un pourrait sortir du dossier ou tourner en boucle.
 - **Les fichiers qui changent pendant qu'on les lit.** La taille vient de [sys.Stat], les octets de [sys.Read] plus
@@ -434,13 +434,12 @@ La solution répond à la question pour les dossiers sur lesquels elle a été p
   un `Err` qui le nomme : `?` le transmet. Une version qui saute ces fichiers et les liste à la fin ne coûte que quelques
   lignes de plus.
 - **La mémoire.** [sys.Read] tient un fichier entier en mémoire, donc un film de 4 GB demande 4 GB d'un coup.
-  `file_digest` de Python lit par morceaux. Cesia n'a pas encore de lecture d'un fichier par morceaux ; avec elle, le
-  hash lirait un morceau à la fois, et les 4 premiers KiB de jdupes s'appliqueraient aussi.
-- **Les fichiers vides** sont des doublons les uns des autres, d'après la définition, et sont groupés. jdupes les laisse
-  de côté sauf si on le demande, avec `-z` ; fdupes les garde sauf si on le demande, avec `-n`.
+  Cesia n'a pas encore de lecture d'un fichier par morceaux ; avec elle, le hash lirait un morceau à la fois, et hasher
+  les 4 premiers KiB avant le fichier entier, mis de côté à l'étape 4, s'appliquerait aussi.
+- **Les fichiers vides** sont des doublons les uns des autres, d'après la définition, et sont groupés.
 - **Les fichiers d'un attaquant.** Face à des fichiers fabriqués pour entrer en collision, la preuve n'est plus la borne
-  mais la sécurité de BLAKE2b contre les collisions ; comparer les octets de chaque groupe à la fin, comme le fait
-  fdupes, la rendrait inconditionnelle, pour une lecture de plus de chaque copie.
+  mais la sécurité de BLAKE2b contre les collisions ; comparer les octets de chaque groupe à la fin la rendrait
+  inconditionnelle, pour une lecture de plus de chaque copie.
 - **Les quasi-doublons**, une photo et sa version réduite, sont un autre problème, mis en dehors dès l'étape 1.
 
 ## Pour aller plus loin

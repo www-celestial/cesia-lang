@@ -36,7 +36,7 @@ json.Parse("{\"id\": ") -->
 
 Un nombre sans point ni exposant qui tient sur 63 bits devient un entier, et tout autre nombre un float (un nombre à
 virgule) : `12345678901234567890` est donc lu comme un float, proche de lui. Une clé donnée deux fois garde sa dernière
-valeur, comme le font la plupart des lecteurs de JSON. Un texte peut contenir n'importe quelle séquence d'échappement de
+valeur. Un texte peut contenir n'importe quelle séquence d'échappement de
 JSON, `\u00e9` compris. Un JSON imbriqué plus profond que la moitié de la limite `nesting`, 300 niveaux par défaut, est une
 `Err`, `Too deep` (trop profond), si bien qu'une entrée hostile de dix mille `[` ne peut pas faire déborder le lecteur.
 

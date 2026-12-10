@@ -1,11 +1,11 @@
 # The prompt and the debugger
 
 Two ways to look inside a program while it runs, built on one engine: run this code here, where here is the running
-program, or the place where it stopped. The prompt is a *REPL*, a read, eval, print loop, as Python's or Node's, with one
-difference: it runs inside a program that is running, as the REPL of a Lisp or a Smalltalk image does, and can replace
-its functions while it runs. The debugger is a *source-level debugger*, as pdb for Python or gdb for C: it stops the
-program at a *breakpoint*, a line where you asked it to stop, and lets you read every variable, *step* through the code
-one statement at a time, and look at the *call stack*, the calls in progress, each in its *frame*.
+program, or the place where it stopped. The prompt is a *REPL*, a read, eval, print loop, that runs inside a program
+that is running and can replace its functions while it runs. The debugger is a *source-level debugger*, one that works
+on the lines of your code: it stops the program at a *breakpoint*, a line where you asked it to stop, and lets you read
+every variable, *step* through the code one statement at a time, and look at the *call stack*, the calls in progress,
+each in its *frame*.
 
 ## The prompt
 
@@ -45,8 +45,7 @@ packages it uses, here `io`. What you define at the prompt stays for the next li
 3.0
 ```
 
-A name that you gave a value at the prompt takes its next one in place, as in a terminal of Python, R or Julia: `rate =
-rate * 2` reads the rate before, a function you defined at the prompt reads the new one, and a line that fails leaves
+A name that you gave a value at the prompt takes its next one in place: `rate = rate * 2` reads the rate before, a function you defined at the prompt reads the new one, and a line that fails leaves
 the name with the value it had when the error came:
 
 ```text
@@ -198,7 +197,7 @@ While the program is stopped, change the code in its file and save it. When the 
 reloaded total.ce
 ```
 
-This is *fix and continue*, which Smalltalk, Lisp and the Java debuggers call hot swapping: the program never restarts,
+This is *fix and continue*, also called hot swapping: the program never restarts,
 so a bug found after an hour of running is fixed without losing that hour. The function that is running goes on with the
 code it started with; its next call runs the new code. A file with an error
 doesn't reload: the debugger shows the error and stays stopped, so that you can fix it and type `continue` again.

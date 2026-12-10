@@ -5,11 +5,6 @@ and rules, graphs in a circle, surfaces and lines in 3D, and animations of them.
 an SVG file, or Cemacs draws it on its screen. Each step from the data to the pixels follows a published method, named here with its paper, and the
 tests of Cesia check what each step promises.
 
-> [!NOTE]
-> The first graphs have tabs: the same graph in Python with matplotlib and in R with its own graphics. Each tab runs when
-> the book is checked and must end well, printing what the Cesia version shows: here nothing, as `Ok(missing)` says. They
-> have no MATLAB tab yet. See [Tabs in other languages](tests.md#tabs-in-other-languages).
-
 ## A first graph
 
 [plot.Line] makes a line through points, [plot.Of] puts several layers on shared axes with a title and the names of the
@@ -26,27 +21,6 @@ waves = plot.Of([plot.Line(t, math.Sin(t), label = "sin"), plot.Line(t, math.Cos
 plot.Save(waves, "waves.svg") -->
 ```
 
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-t = np.linspace(0.0, 10.0, 200)
-fig, ax = plt.subplots(figsize=(6.4, 4.0))
-ax.plot(t, np.sin(t), label="sin")
-ax.plot(t, np.cos(t), label="cos", linestyle="dashed")
-ax.set(title="Two waves", xlabel="time (s)", ylabel="value")
-ax.legend()
-fig.savefig("waves.svg")
-```
-
-```r
-t <- seq(0, 10, length.out = 200)
-svg("waves.svg", width = 6.4, height = 4)
-plot(t, sin(t), type = "l", main = "Two waves", xlab = "time (s)", ylab = "value")
-lines(t, cos(t), lty = "dashed")
-legend("topright", legend = c("sin", "cos"), lty = c("solid", "dashed"))
-invisible(dev.off())
-```
-
 `waves.svg` is an image of 640 by 400 pixels in *SVG*, Scalable Vector Graphics, the format of drawings that every web
 browser opens and that stays sharp at any zoom. It is black on white: the two lines are black, the first solid and the
 second dashed, and the texts are in JetBrains Mono, the font of the code in Cemacs, which draws the graph the same. The
@@ -56,9 +30,9 @@ legend shows because the layers have a label.
 
 Nothing is drawn when a graph is made. [plot.Line] gives a [plot.Graph] of one layer, and a layer alone is a graph: it
 shows with axes of its own. [plot.Of] joins the layers of the graphs it is given, the later on top; [plot.Grid] sets
-graphs side by side, each with its own axes, as `subplot` does in MATLAB. Three functions draw a graph: [plot.Svg] gives
-its SVG text, [plot.Save] writes that text to a file, and [plot.Scene] gives the shapes it is made of, in pixels, which
-Cemacs draws, as [Scenes](#scenes-for-a-back-end) shows. Here are the labels of the ticks of the time axis above:
+graphs side by side, each with its own axes. Three functions draw a graph: [plot.Svg] gives its SVG text, [plot.Save]
+writes that text to a file, and [plot.Scene] gives the shapes it is made of, in pixels, which Cemacs draws, as
+[Scenes](#scenes-for-a-back-end) shows. Here are the labels of the ticks of the time axis above:
 
 ```cesia
 scene = plot.Scene(waves, 640, 400)!
@@ -91,9 +65,9 @@ forward.
 ### Lines and points
 
 [plot.Line] joins the points in the order given. A NaN, *not a number*, or an infinity in `x` or `y` cuts the line: it
-leaves a gap there, as matplotlib does, so a missing measure doesn't draw a false segment. A line is 1 pixel wide unless
-`width` says otherwise. `dash` is `"dashed"`, `"dotted"` or `"dashdot"`, with the patterns of matplotlib's default style
-scaled by the width: 3.7 on and 1.6 off, 1 and 1.65, and 6.4, 1.6, 1, 1.6 widths.
+leaves a gap there, so a missing measure doesn't draw a false segment. A line is 1 pixel wide unless `width` says
+otherwise. `dash` is `"dashed"`, `"dotted"` or `"dashdot"`, with patterns scaled by the width: 3.7 on and 1.6 off, 1 and
+1.65, and 6.4, 1.6, 1, 1.6 widths.
 
 [plot.Points] draws a marker at each point, `"circle"`, `"square"`, `"triangle"`, `"diamond"`, `"cross"` or `"plus"`, of
 `size` pixels across; without `shape`, the next of the turn of [Colors](#colors). A point with a NaN or an infinity is left out, and the scene counts it in `Dropped`. At most 200,000
@@ -115,44 +89,23 @@ bars = plot.Of([plot.Bars(["north", "south", "west"], [[12, 9, 4], [14, 7, 6]], 
 plot.Save(bars, "bars.svg") -->
 ```
 
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-names = ["north", "south", "west"]
-x = np.arange(len(names))
-fig, ax = plt.subplots()
-ax.bar(x - 0.2, [12, 9, 4], width=0.4, label="2025")
-ax.bar(x + 0.2, [14, 7, 6], width=0.4, label="2026")
-ax.set_xticks(x, names)
-ax.set_title("Two years in three regions")
-ax.legend()
-fig.savefig("bars.svg")
-```
-
-```r
-svg("bars.svg")
-barplot(rbind(c(12, 9, 4), c(14, 7, 6)), beside = TRUE, names.arg = c("north", "south", "west"),
-  legend.text = c("2025", "2026"), main = "Two years in three regions")
-invisible(dev.off())
-```
-
 A graph holds one [plot.Bars]. Other layers can share its axes: the first name is at `x = 1`, the second at `x = 2`, and
 on, so a line through `[1, 2, 3]` crosses the bars at their middles. A name too wide for its bar turns its label upright.
 
-[plot.Histogram] counts values in *bins*, intervals side by side, and draws a bar for each. `bins` is missing for the rule
-of Freedman and Diaconis, a count for that many bins of equal width from the least value to the greatest, or a list of
-edges, increasing. A bin holds the values from its left edge, included, to its right edge, left out, and the last bin holds
-its right edge too, as numpy does. NaNs, infinities and values outside the edges are left out.
+[plot.Histogram] counts values in *bins*, intervals side by side, and draws a bar for each. `bins` is missing for the
+rule of Freedman and Diaconis, a count for that many bins of equal width from the least value to the greatest, or a list
+of edges, increasing. A bin holds the values from its left edge, included, to its right edge, left out, and the last bin
+holds its right edge too. NaNs, infinities and values outside the edges are left out.
 
-The rule of Freedman and Diaconis (1981) makes bins of width $h = 2 \cdot IQR \cdot n^{-1/3}$, where $n$ is the
-number of values and the IQR, the *interquartile range*, is the distance between the first quartile, the value below which
-a quarter of the values lie, and the third, below which three quarters lie. Their paper shows that the error of a
+The rule of Freedman and Diaconis (1981) makes bins of width $h = 2 \cdot IQR \cdot n^{-1/3}$, where $n$ is the number
+of values and the IQR, the *interquartile range*, is the distance between the first quartile, the value below which a
+quarter of the values lie, and the third, below which three quarters lie. Their paper shows that the error of a
 histogram as an estimate of the density of the values, measured in $L^2$, is least for bins of a width that shrinks as
-$n^{-1/3}$, and proposes $2 \cdot IQR$ for the factor: the IQR keeps the width from following a few far
-values. The count of bins is $\lceil (\max - \min) / h \rceil$, at most 10,000. When the IQR is 0, as when most values are
-equal, the width would be 0, and the rule of Sturges (1926), $\lceil \log_2 n \rceil + 1$ bins, takes its place. The
-quartiles interpolate between the two nearest sorted values, the *type 7* of Hyndman and Fan, which numpy and R use by
-default. The counts come from the sorted values, by a binary search for each edge.
+$n^{-1/3}$, and proposes $2 \cdot IQR$ for the factor: the IQR keeps the width from following a few far values. The
+count of bins is $\lceil (\max - \min) / h \rceil$, at most 10,000. When the IQR is 0, as when most values are equal,
+the width would be 0, and the rule of Sturges (1926), $\lceil \log_2 n \rceil + 1$ bins, takes its place. The quartiles
+interpolate between the two nearest sorted values, the *type 7* of Hyndman and Fan. The counts come from the sorted
+values, by a binary search for each edge.
 
 ### Heatmaps and densities
 
@@ -163,25 +116,6 @@ Without `y`, row 1 is at the top, as the matrix is written, and the rows are num
 ```cesia allow=read,write
 m = [-2.0, 0.5, 1.0; 1.5, -0.5, 3.0]
 plot.Save(plot.Of([plot.Heatmap(m, colors = "diverging")], title = "A matrix of two rows, diverging colors"), "heatmap.svg") -->
-```
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-m = np.array([[-2.0, 0.5, 1.0], [1.5, -0.5, 3.0]])
-fig, ax = plt.subplots()
-cells = ax.imshow(m, cmap="RdBu_r", vmin=-3.0, vmax=3.0)
-fig.colorbar(cells)
-ax.set_title("A matrix of two rows, diverging colors")
-fig.savefig("heatmap.svg")
-```
-
-```r
-m <- matrix(c(-2, 0.5, 1, 1.5, -0.5, 3), nrow = 2, byrow = TRUE)
-svg("heatmap.svg")
-image(t(m[nrow(m):1, ]), col = hcl.colors(21, "Blue-Red"), zlim = c(-3, 3), axes = FALSE,
-  main = "A matrix of two rows, diverging colors")
-invisible(dev.off())
 ```
 
 [plot.Density] is a *2D histogram*: it splits the range of the points into `bins` by `bins` cells, 100 by 100 by
@@ -202,34 +136,6 @@ mean = math.Sin(t)
 spread = 0.2 + 0.1 * math.Cos(t)
 band = plot.Of([plot.Area(t, mean - spread, mean + spread, label = "±1 σ"), plot.Line(t, mean, label = "mean")], title = "A mean and its band of ±1 σ")
 plot.Save(band, "band.svg") -->
-```
-
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-t = np.linspace(0.0, 10.0, 200)
-mean = np.sin(t)
-spread = 0.2 + 0.1 * np.cos(t)
-fig, ax = plt.subplots()
-ax.fill_between(t, mean - spread, mean + spread, alpha=0.3, label="±1 σ")
-ax.plot(t, mean, label="mean")
-ax.set_title("A mean and its band of ±1 σ")
-ax.legend()
-fig.savefig("band.svg")
-```
-
-```r
-t <- seq(0, 10, length.out = 200)
-middle <- sin(t)
-spread <- 0.2 + 0.1 * cos(t)
-band <- adjustcolor("steelblue", alpha.f = 0.3)
-svg("band.svg")
-plot(t, middle, type = "n", ylim = range(middle - spread, middle + spread), xlab = "", ylab = "",
-  main = "A mean and its band of ±1 σ")
-polygon(c(t, rev(t)), c(middle - spread, rev(middle + spread)), col = band, border = NA)
-lines(t, middle)
-legend("topright", legend = c("±1 σ", "mean"), fill = c(band, NA), border = NA, lty = c(NA, 1))
-invisible(dev.off())
 ```
 
 ### Options of a graph
@@ -317,10 +223,10 @@ integer.
 
 `polar = true` draws the graph in a circle, as a compass or the path of the sun: `x` is an angle in degrees, 0 at the
 top, turning clockwise, so that 90 is on the right, as the east on a map; `y` is the distance from the center. `ylim` is
-`[center, rim]`, in either order: `[90, 0]` puts 90 at the center and 0 on the rim, as the height of the sun, straight up
-at 90 and on the horizon at 0. Without it, 0, or the least `y` below it, is at the center, and the greatest `y` and 5 %
-more on the rim. Rings stand at the ticks of `y`, written along the ray of 0, and rays at the ticks of `x`, every 30
-degrees unless `xticks` gives them, written outside the rim with a degree sign, as matplotlib's polar axes write them.
+`[center, rim]`, in either order: `[90, 0]` puts 90 at the center and 0 on the rim, as the height of the sun, straight
+up at 90 and on the horizon at 0. Without it, 0, or the least `y` below it, is at the center, and the greatest `y` and
+5 % more on the rim. Rings stand at the ticks of `y`, written along the ray of 0, and rays at the ticks of `x`, every 30
+degrees unless `xticks` gives them, written outside the rim with a degree sign.
 
 ```cesia allow=read,write
 dome = plot.Of([plot.Line([60, 120, 180, 240, 300], [0, 40, 60, 40, 0])], polar = true, ylim = [90, 0], title = "A path in a circle, 90 at the center")
@@ -330,9 +236,9 @@ plot.Save(dome, "dome.svg") -->
 
 A polar graph is square, its disc in the middle of the room that the texts leave. It draws [plot.Line], [plot.Points],
 [plot.Text] and [plot.Rule], a rule at `x` as a ray and at `y` as a ring. A line joins its points by straight segments,
-as matplotlib's polar axes join them, and is cut where it crosses the rim, the crossing computed so that the line ends on
-it; points and texts outside the disc are left out. A line that ends on the right of the rim is named, with `"ends"`,
-past the labels of the angles. With a 3D graph, a log axis or `xlim`, `polar` is an `Err`.
+and is cut where it crosses the rim, the crossing computed so that the line ends on it; points and texts outside the
+disc are left out. A line that ends on the right of the rim is named, with `"ends"`, past the labels of the angles. With
+a 3D graph, a log axis or `xlim`, `polar` is an `Err`.
 
 ### The size of a graph
 
@@ -348,12 +254,11 @@ missing:
 
 ## A sun path from simple formulas
 
-The page *position of the sun* of SunEarthTools draws the path of the sun across the sky of a place, a curve for the 21st
-of each month, the day of today among them in orange with its hours, its name, its place and its date in a corner, and
-each curve named at its end: on a flat grid and in a circle. This section draws a chart in its spirit, from invented
-smooth days rather than from astronomy. A day here is three numbers: the azimuth where the sun rises, east of north, its
-height at noon, due south, and its hours of light. The sun turns at an even pace from its rise to its setting at
-`360 - rise`, its height half a sine:
+A *sun path* chart draws the path of the sun across the sky of a place: a curve for the 21st of each month, the day of
+today among them in orange with its hours, its name, its place and its date in a corner, and each curve named at its
+end, on a flat grid and in a circle. This section draws one from invented smooth days rather than from astronomy. A day
+here is three numbers: the azimuth where the sun rises, east of north, its height at noon, due south, and its hours of
+light. The sun turns at an even pace from its rise to its setting at `360 - rise`, its height half a sine:
 
 ```cesia allow=read,write
 defn sun(rise, noon, light, t)
@@ -378,10 +283,10 @@ flat = plot.Of(list.Concat([plot.Line(days[k].Az, days[k].El, label = names[k]) 
 plot.Save(flat, "sunpath.svg") -->
 ```
 
-The seven days are black, told apart by their dash; today alone has a color, as on the page. Its hours are a
-[plot.Text] beside a [plot.Points]: `clock` is `8..16`, the short form of [list.Range]`(8, 16)`, and the texts
-`["$h" for h in clock]` that of [list.Map]`(h -> "$h", clock)`. The legend is the box: the days all end on the horizon,
-where names at their ends would stand in a heap.
+The seven days are black, told apart by their dash; today alone has a color. Its hours are a [plot.Text] beside a
+[plot.Points]: `clock` is `8..16`, the short form of [list.Range]`(8, 16)`, and the texts `["$h" for h in clock]` that
+of [list.Map]`(h -> "$h", clock)`. The legend is the box: the days all end on the horizon, where names at their ends
+would stand in a heap.
 
 In a circle, the azimuth is the angle and the height the distance from the rim, `ylim = [90, 0]`. Each day is read from
 its setting back to its rise, so that it ends in the east, on the right of the disc, where `legend = "ends"` writes its
@@ -398,8 +303,8 @@ plot.Save(dial, "sundial.svg") -->
 [x.Text for x in plot.Scene(dial, 760, 560)!.Items if x.Role == "legend"] -->
 ```
 
-The page draws a picture made on its server; here the chart is a value, drawn the same by [plot.Save] and by Cemacs, in
-the font of the code, black on white with the one color that says something.
+The chart is a value, drawn the same by [plot.Save] and by Cemacs, in the font of the code, black on white with the one
+color that says something.
 
 ## Animations
 
@@ -476,26 +381,12 @@ that fits, at $fps / k$ a second so that it lasts as long, and a note under the 
 300 frames of a wave of 500 points take 2.1 MB; 300 frames of the Lorenz curve of 5,000 points would take 20 MB, so its
 SVG keeps 100. Cemacs never thins: it asks for each frame when it shows it.
 
-### Compared with matplotlib, plotly and MATLAB
-
-| | Cesia | matplotlib `FuncAnimation` | plotly | MATLAB, Octave |
-|---|---|---|---|---|
-| frames | values, made once, at most 300 | made by a function at each frame, as many as wanted, without end for `frames=None` | a list of frames in the figure | images captured by `getframe` |
-| axes | the union of all frames, computed | those the function and the figure set | Plotly Express "will not automatically compute the union of all x/y/color ranges": they are given by hand | those of the figure at each capture |
-| playing | Cemacs, and a page with no script | a window, or `to_jshtml`, a page with a script | in the browser, with plotly.js and the buttons and slider it draws | `movie(M, n, fps)`, 12 a second by default |
-| files | SVG, 8 MB at most | movies and GIFs: `save` with FFmpeg or Pillow | HTML with its script | `VideoWriter`: Motion JPEG AVI, MPEG-4 and others |
-
-Where they win: all three write video or GIF files, which Cesia doesn't; matplotlib computes frames as they play, so an
-animation has no length and no cap; plotly moves from one frame to the next by a smooth transition, for its scatter and
-bar charts, and its page can go to any frame with a slider, with a script. Where Cesia wins: the axes are shared by
-itself, a frame that changes more than its data is an error that names it, and the page plays with no script.
-
 ## 3D
 
 [plot.Surface] draws a *surface*, a height over a grid: `z[i, j]` is the height over the point `(x[j], y[i])`, so the
-rows of the matrix go along y and its columns along x, as MATLAB's `surf` takes them. [plot.Line3] draws a line through
-points in space, as [plot.Line] does in the plane. Here a ripple, $\sin(2r) / (1 + r)$ at the distance $r$ from the
-middle, on a grid of 61 by 61 points:
+rows of the matrix go along y and its columns along x. [plot.Line3] draws a line through points in space, as [plot.Line]
+does in the plane. Here a ripple, $\sin(2r) / (1 + r)$ at the distance $r$ from the middle, on a grid of 61 by 61
+points:
 
 ```cesia allow=read,write
 use std/matrix
@@ -506,18 +397,18 @@ ripple = plot.Of([plot.Surface(math.Sin(2.0 * r) / (1.0 + r), x = x, y = x)], x 
 plot.Save(ripple, "ripple.svg") -->
 ```
 
-`across` holds `x[j]` in each column $j$, and its transpose `y[i]` in each row $i$: the grid of both, as `meshgrid` gives
-it in MATLAB and numpy. [plot.Of] gives a 3D graph three options more: `z`, the name of its third axis, `zlim`, its range,
-and `view`, where it is seen from. A 3D graph holds one [plot.Surface], or [plot.Line3] and [plot.Mesh] layers, never a
-surface with them and never a layer of 2D; its axes are linear. Solid parts made of triangles, lit and shaded, with
-their edges and a camera, are the chapter [3D objects](3d.md).
+`across` holds `x[j]` in each column $j$, and its transpose `y[i]` in each row $i$: the grid of both. [plot.Of] gives a
+3D graph three options more: `z`, the name of its third axis, `zlim`, its range, and `view`, where it is seen from. A 3D
+graph holds one [plot.Surface], or [plot.Line3] and [plot.Mesh] layers, never a surface with them and never a layer of
+2D; its axes are linear. Solid parts made of triangles, lit and shaded, with their edges and a camera, are the chapter
+[3D objects](3d.md).
 
 ### The view
 
-A *view* is two angles in degrees, `view = [az, el]`, as MATLAB's `view` takes them. The *azimuth* `az` turns around the
-vertical axis: 0 looks from the side of $-y$, toward $+y$, and the azimuth grows counterclockwise seen from above. The
-*elevation* `el`, from $-90$ to $90$, is the angle of the eye above the plane of x and y: 90 looks from straight above,
-$-30$ from below. Without one a graph takes MATLAB's own, `[-37.5, 30]`:
+A *view* is two angles in degrees, `view = [az, el]`. The *azimuth* `az` turns around the vertical axis: 0 looks from
+the side of $-y$, toward $+y$, and the azimuth grows counterclockwise seen from above. The *elevation* `el`, from $-90$
+to $90$, is the angle of the eye above the plane of x and y: 90 looks from straight above, $-30$ from below. Without one
+a graph takes `[-37.5, 30]`:
 
 ```cesia
 plot.Scene(ripple, 640, 400)!.View -->
@@ -525,33 +416,31 @@ plot.Scene(ripple, 640, 400, view = [0, 90])!.View -->
 ```
 
 [plot.Scene] takes a `view` too, which turns the graph without changing it: Cemacs turns a graph so, and the code keeps
-its own view. The data go into a box of 1 by 1 by 0.75, as matplotlib's: each axis covers the data exactly, or its
-`xlim`, `ylim` or `zlim`, and its range takes the whole side of the box. The box is seen from far away, without
-perspective, an *orthographic* projection, MATLAB's default: lines that are parallel in space stay parallel on the
-screen. With $p$ a point of the box, measured from its center, the eye looks along $v$, and the screen's right and up are
-$e_1$ and $e_2$:
+its own view. The data go into a box of 1 by 1 by 0.75: each axis covers the data exactly, or its `xlim`, `ylim` or
+`zlim`, and its range takes the whole side of the box. The box is seen from far away, without perspective, an
+*orthographic* projection: lines that are parallel in space stay parallel on the screen. With $p$ a point of the box,
+measured from its center, the eye looks along $v$, and the screen's right and up are $e_1$ and $e_2$:
 
 $$v = (\cos el \sin az, -\cos el \cos az, \sin el),\quad e_1 = (\cos az, \sin az, 0),\quad e_2 = (-\sin el \sin az, \sin el \cos az, \cos el)$$
 
 The point is drawn at $c + s\,(p \cdot e_1, -p \cdot e_2)$, from the center $c$ of the plot, $s$ pixels a unit, and its
 depth, how near it is, is $p \cdot v$. The box turns inside the sphere around it, of radius
-$\sqrt{0.5^2 + 0.5^2 + 0.375^2} \approx 0.8004$, and $s$ makes that sphere fit the plot, with room for the labels: so the
-box keeps its size at every view, as `axis vis3d` keeps it in MATLAB, and a graph doesn't swell and shrink as it turns.
-A test puts the 8 corners of the box where these formulas put them, at 6 views.
+$\sqrt{0.5^2 + 0.5^2 + 0.375^2} \approx 0.8004$, and $s$ makes that sphere fit the plot, with room for the labels: so
+the box keeps its size at every view, and a graph doesn't swell and shrink as it turns. A test puts the 8 corners of the
+box where these formulas put them, at 6 views.
 
 The axes are three edges of the box, on its outline, with their ticks and labels, found as in 2D by the search of
 Talbot, Lin and Hanrahan for the length each edge shows: x and y on the lowest edges, z on the edge most to the left. An
 axis that points at the eye shows no labels, as z seen from straight above. The three far sides of the box are shaded
-light, with the grid of the ticks, as matplotlib draws them; a test checks at 72 views and 3 sizes that no two texts
-meet and that all stay inside the graph.
+light, with the grid of the ticks; a test checks at 72 views and 3 sizes that no two texts meet and that all stay inside
+the graph.
 
 ### The order of the quads
 
-A surface is drawn as *quads*, the four-sided pieces between four neighbor points of the grid, each filled with one color.
-Painted one over the other, the nearest must come last: this is the *painter's algorithm*, by Newell, Newell and Sancha
-(1972), which draws polygons from far to near. matplotlib sorts the polygons by their mean depth, and its own FAQ says why
-it fails: the "reduction of 3D data down to 2D + z-order scalar", one depth for a whole polygon, so that "from some
-viewing angles" an object "would appear in front of another object, even though it is physically behind it".
+A surface is drawn as *quads*, the four-sided pieces between four neighbor points of the grid, each filled with one
+color. Painted one over the other, the nearest must come last: this is the *painter's algorithm*, by Newell, Newell and
+Sancha (1972), which draws polygons from far to near. Sorting the polygons by one depth each, the mean of their corners,
+fails at some views: a polygon can then be painted over one that is in front of it.
 
 A surface needs no sort. Its quads stand on a grid whose x and y each increase or each decrease, and seen without
 perspective, the trace of a ray of the eye on the plane of x and y is a straight line, along which the depth grows one
@@ -562,28 +451,26 @@ it:
 1. the rows by increasing y when $v_y (y_{last} - y_{first}) \ge 0$, else by decreasing y;
 2. the columns the same, with $v_x$ and x.
 
-It is the case of one sheet of the order of McMillan (1995), who computes visibility without depth; Anderson (1982) walks
-a grid the same way for hidden lines. The order costs nothing: the sort it replaces takes 3.3 ms for 100 by 100 quads and
-14 ms for 200 by 200. A test draws random surfaces, uneven in x and y, increasing or decreasing, at random views and at
-the views on the axes, and checks at points of the screen that two quads or more cover that the quad painted last is the
-nearest one: 10 grids in the change loop, 1,500 in the slow tests, and 10,500 once, with no failure. The same check of
-matplotlib's sort found 0.6 % to 29 % of such points wrong, from a flat surface to a rough one.
+It is the case of one sheet of the order of McMillan (1995), who computes visibility without depth; Anderson (1982)
+walks a grid the same way for hidden lines. The order costs nothing: the sort it replaces takes 3.3 ms for 100 by 100
+quads and 14 ms for 200 by 200. A test draws random surfaces, uneven in x and y, increasing or decreasing, at random
+views and at the views on the axes, and checks at points of the screen that two quads or more cover that the quad
+painted last is the nearest one: 10 grids in the change loop, 1,500 in the slow tests, and 10,500 once, with no failure.
 
 ### Colors, holes and large surfaces
 
-A quad takes the color of the mean of its four heights, as matplotlib's `plot_surface` colors them, among the 256 of
-viridis, or of `colors = "diverging"` as for [plot.Heatmap], and a color bar beside says which height each color is.
-There is no light and no edge by default: the color alone says the height, as in MATLAB's `surf`, whose colors "vary
-according to the heights"; `light` and `perspective` shade it and show it through a camera, as
-[3D objects](3d.md#a-lit-surface) shows. A NaN leaves out the four quads around it, a *hole*, and [plot.Scene] counts it in `Dropped`; an infinity is
-an error that names its place:
+A quad takes the color of the mean of its four heights, among the 256 of viridis, or of `colors = "diverging"` as for
+[plot.Heatmap], and a color bar beside says which height each color is. There is no light and no edge by default: the
+color alone says the height; `light` and `perspective` shade it and show it through a camera, as
+[3D objects](3d.md#a-lit-surface) shows. A NaN leaves out the four quads around it, a *hole*, and [plot.Scene] counts it
+in `Dropped`; an infinity is an error that names its place:
 
 ```cesia
 plot.Svg(plot.Surface([1, 2; 3, 1.0 / 0.0])) -->
 ```
 
-A quad with a corner past `xlim`, `ylim` or `zlim` is left out too, as matplotlib's `axlim_clip` hides "patches with a
-vertex outside the axes view limits"; a [plot.Line3] is cut at a point past them, as at a NaN.
+A quad with a corner past `xlim`, `ylim` or `zlim` is left out too; a [plot.Line3] is cut at a point past them, as at a
+NaN.
 
 A surface draws up to 200 by 200 quads exactly. Past 200 in a direction, its points become the means of blocks of $k$ by
 $k$ points, $k$ the least that fits, x, y and z each the mean of its block, NaNs left out; a note under the graph says so:
@@ -593,9 +480,8 @@ big = matrix.Ones(1000, 300)
 [item.Text for item in plot.Scene(plot.Surface(big), 640, 400)!.Items if item.Role == "note"] -->
 ```
 
-matplotlib keeps 50 points a direction by default, "downsampled (by slicing)": one row in $k$, which can step over a
-narrow peak; a mean keeps a trace of it, smoothed. [plot.Surface] checks its matrix and takes these means once, when it
-is made, so that a graph turned again and again pays for them once.
+Keeping one row in $k$ could step over a narrow peak; a mean keeps a trace of it, smoothed. [plot.Surface] checks its
+matrix and takes these means once, when it is made, so that a graph turned again and again pays for them once.
 
 ### 3D lines
 
@@ -617,31 +503,16 @@ drawn by the session, by [cells.Scene] with `view`, and only the places of the p
 keeps its view. The page of [cells.Html] shows each graph at the view of its code, and its SVG has a `<title>` that a
 screen reader says, as `Surface, 61 × 61 points, z from −0.301 to 0.584`.
 
-### Compared with matplotlib, plotly and MATLAB
-
-| | Cesia | matplotlib `mplot3d` | plotly `go.Surface` | MATLAB, Octave `surf` |
-|---|---|---|---|---|
-| drawing | quads from far to near, an order exact for one surface, no sort | polygons sorted by one depth each, wrong at some views by its own FAQ | WebGL in the browser, a depth buffer | the graphics card's depth buffer |
-| several surfaces, a line on a surface | no: one surface, or 3D lines | yes, with the faults of its sort | yes | yes |
-| colors | the mean height of a quad, viridis; a light on request, no edge | a single color shaded by a light by default, or a colormap | a colorscale, and a light: ambient 0.8, diffuse 0.8 | the height, `FaceColor` flat, dark edges by default |
-| large surfaces | means of blocks past 200 by 200 quads, said under the graph | 50 points a direction by default, by slicing | all the points | all the points |
-| turning | Cemacs, by the session; the page shows the view of the code | a window | the page, with plotly.js | a window, `rotate3d` |
-
-Where they win: plotly turns its graph in the page itself, with a script, shows the value under the mouse and draws
-contours on the surface; MATLAB, Octave and plotly draw several surfaces that cross, with light and transparency, as a
-depth buffer does. Where Cesia wins: its picture is exact at every view without a graphics
-card, the same in Cemacs and in the SVG, and a large surface is smoothed by means, said under the graph, not sliced.
-
 ## From data to pixels
 
 ### The range of an axis
 
-An axis covers the data of its layers, and 5 % of that range more on each side, as matplotlib and ggplot2 do, so that no
-point sits on the frame; on a log axis, the 5 % are taken of the range of the logarithms. Bars and histograms start at
-0, so their axis doesn't pass below 0 when no value does. The cells of a heatmap or a density cover their axis exactly.
-`xlim` and `ylim` give the range exactly, and the data past it is cut at the frame. When all the values are one value, the
-axis covers 10 % of it on each side, or 1 around 0, or half a power of ten on a log axis. A log axis with a value at 0
-or below is an `Err` that names the layer and the first such value.
+An axis covers the data of its layers, and 5 % of that range more on each side, so that no point sits on the frame; on a
+log axis, the 5 % are taken of the range of the logarithms. Bars and histograms start at 0, so their axis doesn't pass
+below 0 when no value does. The cells of a heatmap or a density cover their axis exactly. `xlim` and `ylim` give the
+range exactly, and the data past it is cut at the frame. When all the values are one value, the axis covers 10 % of it
+on each side, or 1 around 0, or half a power of ten on a log axis. A log axis with a value at 0 or below is an `Err`
+that names the layer and the first such value.
 
 ### Ticks
 
@@ -667,8 +538,7 @@ A label is the shortest decimal that reads back to its tick: `0.5`, `2`, `−1.5
 written from integers, $n \cdot 10^e$ for each tick, never from the binary float, so `0.30000000000000004` can't show.
 Past $10^6$, or below $10^{-4}$, the labels count in a power of ten, shown once at the end of the axis: `1`, `2`, `3`
 and `×10⁷`. When the ticks share 4 leading digits or more, as times in seconds since 1970, they count from an *offset*,
-a round number shown there too: `2`, `4`, `6` and `+1.7314×10⁹`. Both are matplotlib's ways, with thresholds of their
-own.
+a round number shown there too: `2`, `4`, `6` and `+1.7314×10⁹`.
 
 A log axis puts its ticks at the powers of ten, written `10ⁿ`: every one, or every second, third, fifth or more, so that
 3 to 12 fit. With fewer than 3 powers of ten in its range, it adds 2 and 5 times each power; with fewer than 3 ticks
@@ -717,7 +587,7 @@ without a color are black, the ink of the axes, and tell themselves apart by wha
 |---|---|
 | [plot.Line], [plot.Line3], without `dash` | solid, dashed, dotted, dash-dot |
 | [plot.Points], without `shape` | circle, square, triangle, cross |
-| the series of [plot.Bars], [plot.Histogram] | black, then the ink at 60, 40 and 30 %: the greys of matplotlib's `grayscale` style |
+| the series of [plot.Bars], [plot.Histogram] | black, then the ink at 60, 40 and 30 % |
 | [plot.Area] | the ink at 30 %, a grey |
 
 The fifth of a kind starts the turn again. A layer with a `color` keeps a solid line or a circle and takes no turn: a
@@ -726,7 +596,7 @@ others. The same graph prints and photocopies in black and white without losing 
 
 Heatmaps and densities use *viridis*, by van der Walt and Smith (2015): its lightness grows evenly from the least value to
 the greatest, so equal steps of the data look like equal steps of color, a *perceptually uniform* map, and it stays in
-order in grey and for color-blind eyes. A value takes one of its 256 colors, those of matplotlib's table, number
+order in grey and for color-blind eyes. A value takes one of its 256 colors, number
 $\lfloor 256 (v - v_{min}) / (v_{max} - v_{min}) \rfloor$, the last for the greatest. `colors = "diverging"` takes
 ColorBrewer's RdBu, by Harrower and Brewer (2003), for data around 0: dark blue for the most negative, white at 0, dark
 red for the most positive, with its 11 colors joined by straight lines, and the same distance on both sides of 0. The
@@ -854,8 +724,8 @@ plot.Svg(plot.Of([plot.Surface([1, 2; 3, 4]), plot.Line3([1, 2], [1, 2], [1, 2])
   21(153):65–66, 1926. <https://doi.org/10.1080/01621459.1926.10502161>. The count of bins when the IQR is 0.
 - Rob J. Hyndman, Yanan Fan. "Sample Quantiles in Statistical Packages". *The American Statistician* 50(4):361–365,
   1996. <https://doi.org/10.1080/00031305.1996.10473566>. The quartiles, by its type 7.
-- Stéfan van der Walt, Nathaniel Smith. "matplotlib colormaps", the page of the colormaps they designed as matplotlib's
-  default, with their talk at SciPy 2015. <https://bids.github.io/colormap/>. Viridis, from the table of matplotlib 3.11.
+- Stéfan van der Walt, Nathaniel Smith. "matplotlib colormaps", the page of the colormaps they designed, with their talk
+  at SciPy 2015. <https://bids.github.io/colormap/>. Viridis, its 256 colors from the table of matplotlib 3.11.
 - Mark Harrower, Cynthia A. Brewer. "ColorBrewer.org: An Online Tool for Selecting Colour Schemes for Maps". *The
   Cartographic Journal* 40(1):27–37, 2003. <https://doi.org/10.1179/000870403235002042>. RdBu.
 - J. E. Bresenham. "Algorithm for computer control of a digital plotter". *IBM Systems Journal* 4(1):25–30, 1965.
@@ -874,9 +744,6 @@ plot.Svg(plot.Of([plot.Surface([1, 2; 3, 4]), plot.Line3([1, 2], [1, 2], [1, 2])
   1982. <https://doi.org/10.1145/357311.357313>. A grid walked in order, for hidden lines.
 - MathWorks. *view*, the documentation of MATLAB's camera line of sight.
   <https://www.mathworks.com/help/matlab/ref/view.html>. The azimuth, the elevation and the view `[-37.5, 30]`.
-- The Matplotlib development team. *mplot3d FAQ*, "My 3D plot doesn't look right at certain viewing angles", and
-  `Axes3D.plot_surface`. <https://matplotlib.org/stable/api/toolkits/mplot3d/faq.html>. The sort of matplotlib, its
-  downsampling and `axlim_clip`.
 - Markus Kuhn. *wcwidth*, the widths of the characters of Unicode in a terminal, 2007.
   <https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c>. The columns of a text: none, one or two.
 - JetBrains. *JetBrains Mono*, version 2.304, SIL Open Font License 1.1. <https://www.jetbrains.com/lp/mono/>. The font

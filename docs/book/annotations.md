@@ -26,8 +26,8 @@ tax(150) -->
 
 The label goes on the line above the definition. It changes nothing in it: `Rate` is still `0.2`, and `NewTax` is still a
 function you can call. What the label adds is a note that the program can ask about. Here `inject.Of` asks, finds that
-`NewTax` makes `tax` (a maker is named `New` and the name of what it makes, as Go names its constructors) and that its
-parameter `rate` asks for the service `rate`, and calls it once.
+`NewTax` makes `tax` (a maker is named `New` and the name of what it makes) and that its parameter `rate` asks for the
+service `rate`, and calls it once.
 
 An annotation is a public name like any other: `use std/inject {Service}` brings it in, as for a function, and then the
 label is written `@Service`. Without the braces it is written with its package, `@inject.Service`.
@@ -198,7 +198,7 @@ its parameters, or a struct's fields, with their types and whether they have a d
 ## Wrap a function
 
 `Wrap` gives the function that takes the place of the one under the label, at load, before anything calls it: a direct
-call goes through it too. This is Python's decorator. Here `Clamped` keeps a result between two bounds:
+call goes through it too. Here `Clamped` keeps a result between two bounds:
 
 ```cesia
 annotation Clamped on [defn]
@@ -230,12 +230,12 @@ score([1, 2]) -->
 score([1, 2, 3, 4, 5]) -->
 ```
 
-Labels wrap from the nearest to the definition up: `score` is clamped, then doubled, as Python applies its decorators. A
-`Collect` above a `Wrap` gets the wrapped function. A wrapper costs every call one more call, and every program that
-loads it the call to `Wrap`, at load: when only some callers want the behaviour, `Collect` can give the wrapped function
-in its list (`Run: clamped(f)`) and leave the direct calls plain. A `Wrap` replaces a function: a label of it anywhere
-else stops the program at the label (see [Errors at load](#errors-at-load)), since a wrapper left out, a check of rights
-or of input, would change what the program does without a word.
+Labels wrap from the nearest to the definition up: `score` is clamped, then doubled. A `Collect` above a `Wrap` gets the
+wrapped function. A wrapper costs every call one more call, and every program that loads it the call to `Wrap`, at load:
+when only some callers want the behaviour, `Collect` can give the wrapped function in its list (`Run: clamped(f)`) and
+leave the direct calls plain. A `Wrap` replaces a function: a label of it anywhere else stops the program at the label
+(see [Errors at load](#errors-at-load)), since a wrapper left out, a check of rights or of input, would change what the
+program does without a word.
 
 ## Services
 
@@ -370,57 +370,6 @@ f() = 1
 
 program.Collected(Reads)
 ```
-
-## Beside Java and Python
-
-The same tool in Java, with Spring: the annotation is declared by `@interface`, and the framework finds the labelled
-methods by scanning the classes of the program at its start, through reflection.
-
-```java
-@Target(ElementType.METHOD)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface Command {
-    String value();
-    String help() default "";
-}
-
-@Component
-public class Commands {
-    @Command(value = "greet", help = "Says hello.")
-    public String greet(List<String> args) { return "hello " + args.get(0); }
-}
-// The framework: for each bean, for each method, if method.isAnnotationPresent(Command.class) ...
-```
-
-In Python, a decorator is a function that runs when the module is imported, and keeps the command in a list that the
-tool's module owns, which every file with a command must import:
-
-```python
-commands = {}
-
-def command(name, help=""):
-    def register(f):
-        commands[name] = (help, f)
-        return f
-    return register
-
-@command("greet", help="Says hello.")
-def greet(args):
-    return "hello " + args[0]
-```
-
-| | Java, Spring | Python | Cesia |
-|---|---|---|---|
-| Declared by | `@interface`, `@Target` for the places | any function | `annotation ... on [...]`: a struct, its places |
-| What it does | the framework's loop, elsewhere | the decorator's body, at import | `Collect`, inside the annotation |
-| Runs | at the start, scanning the classes | when the file is imported | at the first `program.Collected`, offline |
-| Finds the labels by | scanning the class path, reflection | the list the decorator fills | the program's own packages, noted at load |
-| A wrong place | a compile error (`@Target`) | nothing | an error at load, at the label |
-
-Rust's attributes are the closest: `#[derive(Debug)]` above a struct is checked by the compiler and inert unless a macro
-reads it. Go has no annotations: a tool such as google/wire writes the calls a container would make. FastAPI's routes are
-decorators, `@app.get("/hello")`, and its `Depends` gives a function's parameters their values, as [std/inject] does by
-name.
 
 ## Next
 

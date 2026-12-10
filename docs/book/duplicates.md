@@ -396,21 +396,19 @@ The solution answers the question for the folders it was proved on. Its limits, 
 - **Hard links.** A [hard link](glossary.md#hard-and-symbolic-links) is a second name of the same file, not a copy:
   deleting one name frees no space. [sys.Stat] doesn't say which file a name leads to, so two names of one file are
   reported as duplicates. They do hold the same bytes, so the answer is still sound, but it can mislead whoever deletes.
-  fdupes and jdupes treat such names as non-duplicates by default.
 - **Symbolic links** are left out: a link is no copy, and following one could leave the folder or loop.
 - **Files that change while they are read.** The size comes from [sys.Stat], the bytes from [sys.Read] later: a file that
   grows in between is hashed as it is when read. The answer describes the folder at no single moment; for a folder in use,
   run it again, or compare the size read with the size seen.
 - **Permissions.** A file that Cesia may not read, or that the system refuses, ends the program with an `Err` that names
   it: `?` passes it on. A version that skips such files and lists them at the end is a few lines more.
-- **Memory.** [sys.Read] holds a whole file in memory, so a film of 4 GB needs 4 GB at once. Python's `file_digest` reads
-  by pieces. Cesia has no reading of a file by pieces yet; with one, the hash would read a piece at a time, and the first
-  4 KiB of jdupes would apply too.
-- **Empty files** are duplicates of each other, by the definition, and are grouped. jdupes leaves them out unless asked,
-  with `-z`; fdupes keeps them unless asked, with `-n`.
+- **Memory.** [sys.Read] holds a whole file in memory, so a film of 4 GB needs 4 GB at once.
+  Cesia has no reading of a file by pieces yet; with one, the hash would read a piece at a time, and hashing the first
+  4 KiB before the whole file, set aside in step 4, would apply too.
+- **Empty files** are duplicates of each other, by the definition, and are grouped.
 - **An attacker's files.** Against files made to collide, the proof is no longer the bound but BLAKE2b's collision
-  security; comparing the bytes of each group at the end, as fdupes does, would make it unconditional, for one more read
-  of each copy.
+  security; comparing the bytes of each group at the end would make it unconditional, for one more read of each
+  copy.
 - **Near duplicates**, a photo and its smaller version, are another problem, out of scope from step 1.
 
 ## Further reading

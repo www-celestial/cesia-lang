@@ -2,11 +2,11 @@
 
 In this chapter you work with the laws of probability, with [std/stats]: the normal, Student's t, the chi-squared,
 Fisher's F, the uniform, the exponential, the gamma, the beta, the binomial and the Poisson laws, each a value with
-its density, its cumulative distribution, its quantiles and its random draws, what R's `pnorm` and `qt` and scipy's
-`norm` and `t` give, and the mean of random draws with its interval, a Monte Carlo estimate. Under them are the
-special functions of [std/special]: the gamma and beta functions, the error function, and the incomplete gamma and beta
-ratios. Each comes from a published method, named here with what it promises, and the tests check
-how close it comes to values computed to 70 digits.
+its density, its cumulative distribution, its quantiles and its random draws; a line fitted through points by least
+squares; the usual tests, of means, ranks, laws, counts and correlation; and the mean of random draws with its
+interval, a Monte Carlo estimate. Under them are the special functions of [std/special]: the gamma and beta functions,
+the error function, and the incomplete gamma and beta ratios. Each comes from a published method, named here with what
+it promises, and the tests check how close it comes to values computed to 70 digits.
 
 ## Laws of probability
 
@@ -36,33 +36,32 @@ plot.Save(law, "statistics-normal.svg") -->
 
 Every law has the same four methods:
 
-| Cesia | What it gives | R | Python, `scipy.stats` | MATLAB |
-|---|---|---|---|---|
-| `d.Pdf(x)` | the density at `x`, or for a law of counts the probability of `x` | `dnorm(x, 100, 15)` | `d.pdf(x)`, `d.pmf(x)` | `normpdf(x, 100, 15)` |
-| `d.Cdf(x)` | $P(X \le x)$ | `pnorm(x, 100, 15)` | `d.cdf(x)` | `normcdf(x, 100, 15)` |
-| `d.Cdf(x, upper = true)` | $P(X > x)$, computed directly | `pnorm(x, 100, 15, lower.tail = FALSE)` | `d.sf(x)` | `normcdf(x, 100, 15, 'upper')` |
-| `d.Quantile(p)` | the `x` where $P(X \le x) = p$ | `qnorm(p, 100, 15)` | `d.ppf(p)` | `norminv(p, 100, 15)` |
-| `d.Quantile(p, upper = true)` | the `x` where $P(X > x) = p$ | `qnorm(p, 100, 15, lower.tail = FALSE)` | `d.isf(p)` | `norminv(1 - p, 100, 15)` |
-| `d.Sample()`, `d.Sample(n)` | one draw, or an array of `n` | `rnorm(1, 100, 15)`, `rnorm(n, 100, 15)` | `d.rvs()`, `d.rvs(n)` | `normrnd(100, 15, 1, n)` |
+| Method | What it gives |
+|---|---|
+| `d.Pdf(x)` | the density at `x`, or for a law of counts the probability of `x` |
+| `d.Cdf(x)` | $P(X \le x)$ |
+| `d.Cdf(x, upper = true)` | $P(X > x)$, computed directly |
+| `d.Quantile(p)` | the `x` where $P(X \le x) = p$ |
+| `d.Quantile(p, upper = true)` | the `x` where $P(X > x) = p$ |
+| `d.Sample()`, `d.Sample(n)` | one draw, or an array of `n` |
 
 `x` and `p` are a number or an array of any shape, and the answer has that shape. The laws, and their fields:
 
-| Cesia | Its fields | R | scipy.stats | MATLAB |
-|---|---|---|---|---|
-| `stats.Normal(Mean, Sd)` | `Sd > 0` | `norm(mean, sd)` | `norm(loc, scale)` | `norm…(mu, sigma)` |
-| `stats.StudentT(Df)` | `Df > 0`, infinite for the normal law | `t(df)` | `t(df)` | `t…(nu)` |
-| `stats.ChiSquared(Df)` | `Df > 0` | `chisq(df)` | `chi2(df)` | `chi2…(nu)` |
-| `stats.FisherF(Df1, Df2)` | both `> 0` | `f(df1, df2)` | `f(dfn, dfd)` | `f…(v1, v2)` |
-| `stats.Uniform(Low, High)` | `Low < High` | `unif(min, max)` | `uniform(loc = Low, scale = High - Low)` | `unif…(a, b)` |
-| `stats.Exponential(Rate)` | `Rate > 0` | `exp(rate)` | `expon(scale = 1 / Rate)` | `exp…(1 / Rate)`, a mean |
-| `stats.Gamma(Shape, Rate)` | both `> 0` | `gamma(shape, rate)` | `gamma(a, scale = 1 / Rate)` | `gam…(a, 1 / Rate)` |
-| `stats.Beta(A, B)` | both `> 0` | `beta(shape1, shape2)` | `beta(a, b)` | `beta…(a, b)` |
-| `stats.Binomial(N, P)` | `N` a whole number of 0 or more, `P` in `[0, 1]` | `binom(size, prob)` | `binom(n, p)` | `bino…(n, p)` |
-| `stats.Poisson(Lambda)` | `Lambda >= 0` | `pois(lambda)` | `poisson(mu)` | `poiss…(lambda)` |
+| Law | Its fields |
+|---|---|
+| `stats.Normal(Mean, Sd)` | `Sd > 0` |
+| `stats.StudentT(Df)` | `Df > 0`, infinite for the normal law |
+| `stats.ChiSquared(Df)` | `Df > 0` |
+| `stats.FisherF(Df1, Df2)` | both `> 0` |
+| `stats.Uniform(Low, High)` | `Low < High` |
+| `stats.Exponential(Rate)` | `Rate > 0` |
+| `stats.Gamma(Shape, Rate)` | both `> 0` |
+| `stats.Beta(A, B)` | both `> 0` |
+| `stats.Binomial(N, P)` | `N` a whole number of 0 or more, `P` in `[0, 1]` |
+| `stats.Poisson(Lambda)` | `Lambda >= 0` |
 
-In the MATLAB column, `…` is `pdf`, `cdf`, `inv` or `rnd`: `tcdf(x, nu)`, `chi2inv(p, nu)`. MATLAB and scipy take the
-scale of the exponential and gamma laws, the mean time between events, where R and Cesia take the rate: Cesia's
-`Exponential(2)` is MATLAB's `exp…(0.5)`.
+The exponential and gamma laws take the rate, the number of events per unit of time, not the scale, the mean time
+between them: `stats.Exponential(2)` has a mean of 0.5.
 
 A law is a struct, so `d.Mean` reads a field and a law passes to a function as any value. It is made without a check;
 its first method call checks its fields, and a field outside its domain is a bug of the caller, a panic that names the
@@ -97,7 +96,7 @@ stats.ChiSquared(4).Quantile(0.05, upper = true) -->
 ```
 
 For a law of counts, the binomial and the Poisson, the quantile is the smallest whole `k` with $P(X \le k) \ge p$, or
-$P(X > k) \le p$ with `upper`, as in R: `p` first moves by $64 \epsilon$ toward the answer, so that the rounding of
+$P(X > k) \le p$ with `upper`: `p` first moves by $64 \epsilon$ toward the answer, so that the rounding of
 a Cdf that equals `p` exactly doesn't push the answer one too far.
 
 ```cesia
@@ -110,25 +109,6 @@ stats.Poisson(4).Pdf([0, 1, 2]) -->
 Outside the support, where the law has no mass, `Pdf` is 0 and `Cdf` 0 or 1; the `Pdf` of a law of counts is 0 at a
 number that isn't whole. A `p` outside `[0, 1]` gives NaN, as `math.Log(-1.0)` does, and a NaN given is a NaN
 returned.
-
-### The same in Python, R and MATLAB
-
-```python
-from scipy import stats
-d = stats.norm(100, 15)
-d.cdf(130), d.sf(130), d.ppf(0.95), d.pdf([85, 100, 115])
-stats.t(9).ppf(0.975), stats.chi2(4).isf(0.05), stats.binom(20, 0.3).cdf(5), stats.poisson(4).pmf([0, 1, 2])
-```
-
-```r
-pnorm(130, 100, 15); pnorm(130, 100, 15, lower.tail = FALSE); qnorm(0.95, 100, 15); dnorm(c(85, 100, 115), 100, 15)
-qt(0.975, 9); qchisq(0.05, 4, lower.tail = FALSE); pbinom(5, 20, 0.3); dpois(0:2, 4)
-```
-
-```matlab
-normcdf(130, 100, 15), normcdf(130, 100, 15, 'upper'), norminv(0.95, 100, 15), normpdf([85 100 115], 100, 15)
-tinv(0.975, 9), chi2inv(0.95, 4), binocdf(5, 20, 0.3), poisspdf(0:2, 4)
-```
 
 ### What each method promises
 
@@ -181,13 +161,12 @@ stats.Poisson(4).Sample(5) then value.Len() -->
 Each method is exact in law, given exact uniforms. The algorithms are frozen with the seeds: a seed gives the same
 numbers on every version, so a better method later would come under a new name, never as a change. The first ten
 draws of each law for the seed 42 are pinned by Cesia's tests, and 2,000 draws of each pass a
-Kolmogorov–Smirnov or a chi-squared test against the law's own Cdf. R and numpy have other generators, so the same
-seed gives other numbers there: compare their statistics, not their draws.
+Kolmogorov–Smirnov or a chi-squared test against the law's own Cdf.
 
 ## The linear model
 
-[stats.Lm] fits a line, or a plane, through points by least squares: R's `lm`, without a formula. The column to
-explain comes first, then the columns that explain it, then the frame:
+[stats.Lm] fits a line, or a plane, through points by least squares. The column to explain comes first, then the
+columns that explain it, then the frame:
 
 ```cesia
 use std/frame
@@ -211,65 +190,44 @@ seen = plot.Of([plot.Points(fit.Fitted, frame.Column("mpg", cars)),
 plot.Save(seen, "statistics-fit.svg") -->
 ```
 
-`fit.Coefficients` is R's `coef(summary(fit))` as a frame: a row for each term, its estimate, its standard error, its
-t value and the p-value of that t. The other fields of the `Model`:
+`fit.Coefficients` is a frame: a row for each term, its estimate, its standard error, its t value and the p-value of
+that t. The other fields and methods of the `Model`:
 
-| Cesia | R | Python, statsmodels |
-|---|---|---|
-| `stats.Lm("mpg", ["wt", "hp"], cars)` | `lm(mpg ~ wt + hp, data = cars)` | `smf.ols("mpg ~ wt + hp", cars).fit()` |
-| `stats.Lm("y", ["x"], df, intercept = false)` | `lm(y ~ x - 1)` | `smf.ols("y ~ x - 1", df)` |
-| `fit.Coefficients` | `coef(summary(fit))` | `res.params`, `res.bse`, `res.tvalues`, `res.pvalues` |
-| `fit.Sigma`, `fit.Df` | `summary(fit)$sigma`, `fit$df.residual` | `np.sqrt(res.scale)`, `res.df_resid` |
-| `fit.RSquared`, `fit.AdjustedRSquared` | `summary(fit)$r.squared`, `$adj.r.squared` | `res.rsquared`, `res.rsquared_adj` |
-| `fit.F`, a `stats.Test` | `summary(fit)$fstatistic` | `res.fvalue`, `res.f_pvalue` |
-| `fit.Confint(level = 0.95)` | `confint(fit)` | `res.conf_int()` |
-| `fit.Predict(new)` | `predict(fit, new)` | `res.predict(new)` |
-| `fit.Band(new, kind = "prediction")` | `predict(fit, new, interval = "prediction")` | `res.get_prediction(new).summary_frame()` |
-| `fit.Fitted`, `fit.Residuals`, `fit.Rows`, `fit.Rank` | `fitted(fit)`, `resid(fit)`, `nobs(fit)`, `fit$rank` | `res.fittedvalues`, `res.resid`, `res.nobs` |
+| Cesia | What it gives |
+|---|---|
+| `stats.Lm("y", ["x"], df, intercept = false)` | a model without the column of ones, through 0 |
+| `fit.Sigma`, `fit.Df` | the standard deviation of the residuals, and its degrees of freedom |
+| `fit.RSquared`, `fit.AdjustedRSquared` | the share of the variance of `y` that the model explains, and the same adjusted for the number of terms |
+| `fit.F`, a `stats.Test` | the F-test of the model as a whole |
+| `fit.Confint(level = 0.95)` | the intervals of the estimates, a frame of `term`, `low` and `high` |
+| `fit.Predict(new)` | the fitted values for the rows of a frame of the same columns |
+| `fit.Band(new, kind = "prediction")` | `{Low, High}` for those rows: where a new observation falls, or with `"confidence"`, the default, where the line itself lies |
+| `fit.Fitted`, `fit.Residuals`, `fit.Rows`, `fit.Rank` | the fitted values and the residuals of each row, the number of rows, the number of estimates |
 
 A number column is used as it is. A text column becomes one indicator column for each of its levels but the first in
-sorted order, named `name[level]`, the treatment coding of R:
+sorted order, named `name[level]`: each estimate is then the difference from the first level.
 
 ```cesia
 cars = frame.SetColumn("cyl", ["6", "4", "6", "8", "6", "8", "4", "4", "6", "6"], cars)
 frame.Column("term", stats.Lm("mpg", ["wt", "cyl"], cars)!.Coefficients) -->
 ```
 
-A product or a power is a column you make first, `frame.SetColumn("wt2", frame.Column("wt", cars) ^ 2, cars)`, where
-R writes `I(wt^2)` in its formula: one way to make a column, not two. A column with a missing value is an `Err` that
-names the column and the row; `frame.DropMissing(frame.Select([...], df))` drops such rows. `Predict` and `Band` give
-NaN for a row with a missing value, and panic for a level of a text column that the fit didn't see, as R's "factor has
-new levels".
-
-The same model in Python, R and MATLAB:
-
-```python
-import statsmodels.formula.api as smf
-res = smf.ols("mpg ~ wt + hp", cars).fit()
-res.summary()
-```
-
-```r
-fit <- lm(mpg ~ wt + hp, data = cars)
-summary(fit)
-```
-
-```matlab
-mdl = fitlm(cars, 'mpg ~ wt + hp')
-```
+A product or a power is a column you make first, `frame.SetColumn("wt2", frame.Column("wt", cars) ^ 2, cars)`: one way
+to make a column, not two. A column with a missing value is an `Err` that names the column and the row;
+`frame.DropMissing(frame.Select([...], df))` drops such rows. `Predict` and `Band` give NaN for a row with a missing
+value, and panic for a level of a text column that the fit didn't see.
 
 ### How it is computed
 
 Lm factors $[X | y]$, the columns of the model and then $y$, by Householder's reflections (Golub and Van Loan, 2013,
-chapter 5), as R's `lm` does with LINPACK's `dqrdc2` and LAPACK with `dgeqrf`. Its upper triangle $R$ gives the
-estimates by back substitution, its last column holds $Q^T y$ and the norm of the residuals, so $Q$ is never formed;
-the standard errors are $\sigma \sqrt{((R^T R)^{-1})_{jj}}$ from the inverse of $R$, with
-$\sigma^2 = \text{RSS} / (n - \text{rank})$. The normal equations $X^T X b = X^T y$, which `num.LeastSquares` solves,
-square the condition of $X$, the factor by which an error of the data grows in the answer, and lose twice as many
-digits; the QR loses them once.
+chapter 5). Its upper triangle $R$ gives the estimates by back substitution, its last column holds $Q^T y$ and the norm
+of the residuals, so $Q$ is never formed; the standard errors are $\sigma \sqrt{((R^T R)^{-1})_{jj}}$ from the inverse
+of $R$, with $\sigma^2 = \text{RSS} / (n - \text{rank})$. The normal equations $X^T X b = X^T y$, which
+`num.LeastSquares` solves, square the condition of $X$, the factor by which an error of the data grows in the answer,
+and lose twice as many digits; the QR loses them once.
 
-A column whose norm, past the columns before it, is below `tol` times its own norm is a combination of them, as R's
-rule: it is dropped, its estimate is `missing`, R's `NA`, and the model goes on without it. `tol = 1e-7` is R's.
+A column whose norm, past the columns before it, is below `tol` times its own norm is a combination of them: it is
+dropped, its estimate is `missing`, and the model goes on without it. `tol` is `1e-7` by default.
 
 ### What it promises
 
@@ -277,24 +235,24 @@ The Statistical Reference Datasets of NIST, the American institute of standards,
 for regressions of lower, average and higher difficulty. Measured as the number of digits that agree with them
 (McCullough, 1998), the least over the estimates, their standard errors, $\sigma$ and $R^2$:
 
-| Dataset | Difficulty | Cesia | R 4.6.2 |
-|---|---|---:|---:|
-| Norris | lower | 13.3 | 12.5 |
-| Pontius | lower | 12.4 | 12.7 |
-| NoInt1, NoInt2 | average | 14.7, 15.0 | 14.4, 15.0 |
-| Longley | higher | 12.9 | 13.0 |
-| Wampler1, 2, 3 | higher | 9.7, 12.7, 9.3 | 9.8, 13.6, 9.3 |
-| Wampler4, 5 | higher | 7.8, 5.8 | 7.5, 5.5 |
-| Filip, a polynomial of degree 10, `tol = 1e-10` | higher | 7.2 | 7.0 |
+| Dataset | Difficulty | Digits |
+|---|---|---:|
+| Norris | lower | 13.3 |
+| Pontius | lower | 12.4 |
+| NoInt1, NoInt2 | average | 14.7, 15.0 |
+| Longley | higher | 12.9 |
+| Wampler1, 2, 3 | higher | 9.7, 12.7, 9.3 |
+| Wampler4, 5 | higher | 7.8, 5.8 |
+| Filip, a polynomial of degree 10, `tol = 1e-10` | higher | 7.2 |
 
-With R's `tol`, Filip's tenth power is dropped, in R as in Cesia; Cesia's tests check that too. The digits lost on
+With the default `tol`, Filip's tenth power is dropped; Cesia's tests check that too. The digits lost on
 Wampler and Filip come from their data: a polynomial of degree 5 or 10 in $x$ makes columns that are nearly
 dependent, and a stable method loses the logarithm of their condition number in digits, whatever computes it.
 
 ## Tests
 
 A test says whether a difference in data could come from chance alone. Each test of std/stats gives an `Ok` of a
-`stats.Test`, the fields of R's `htest`, or an `Err` for data it can't test: a missing value, too few values, values all
+`stats.Test`, or an `Err` for data it can't test: a missing value, too few values, values all
 equal where the statistic needs them to vary.
 
 ```cesia
@@ -309,40 +267,27 @@ t -->
 `Method` names the test, `Statistic` is its number, `Df` its degrees of freedom, `PValue` the probability of a
 statistic at least as far from the null hypothesis when only chance is at work, `Estimate` the number that `Interval`
 brackets at `Level`, and `Alternative` the side of the test: `"two-sided"`, `"less"` or `"greater"`. In a cell, a
-struct shows as a table of its fields, one a row, so the test reads as R prints it.
+struct shows as a table of its fields, one a row.
 
-| Cesia | R | Python, scipy.stats |
-|---|---|---|
-| `stats.TTest(x, mu = 0.0)` | `t.test(x, mu = 0)` | `ttest_1samp(x, 0)` |
-| `stats.TTest(x - y)`, the paired test | `t.test(x, y, paired = TRUE)` | `ttest_rel(x, y)` |
-| `stats.TTest2(x, y)`, Welch's | `t.test(x, y)` | `ttest_ind(x, y, equal_var = False)` |
-| `stats.TTest2(x, y, equal = true)`, Student's | `t.test(x, y, var.equal = TRUE)` | `ttest_ind(x, y)` |
-| `stats.WilcoxonTest(x - y)`, signed rank | `wilcox.test(x, y, paired = TRUE)` | `wilcoxon(x, y)` |
-| `stats.WilcoxonTest2(x, y)`, rank sum | `wilcox.test(x, y)` | `mannwhitneyu(x, y)` |
-| `stats.KsTest(x, stats.Normal(0, 1))`, any law of std/stats | `ks.test(x, "pnorm", 0, 1, exact = TRUE)` | `kstest(x, "norm")` |
-| `stats.ChiSquaredTest(counts, p = probs)` | `chisq.test(counts, p = probs)` | `chisquare(counts, f_exp)` |
-| `stats.ChiSquaredTest(table)`, a matrix | `chisq.test(table)` | `chi2_contingency(table)` |
-| `stats.CorTest(x, y)`, Pearson's | `cor.test(x, y)` | `pearsonr(x, y)` |
+| Cesia | What it tests |
+|---|---|
+| `stats.TTest(x, mu = 0.0)` | that the mean of `x` is `mu` |
+| `stats.TTest(x - y)`, the paired test | that the mean of the differences is 0 |
+| `stats.TTest2(x, y)`, Welch's | that the means of `x` and `y` are equal, their variances free to differ |
+| `stats.TTest2(x, y, equal = true)`, Student's | the same, with one variance for both |
+| `stats.WilcoxonTest(x - y)`, signed rank | that the differences are symmetric about 0, by their ranks |
+| `stats.WilcoxonTest2(x, y)`, rank sum | that `x` and `y` come from one law, by their ranks |
+| `stats.KsTest(x, stats.Normal(0, 1))`, any law of std/stats | that `x` comes from that law |
+| `stats.ChiSquaredTest(counts, p = probs)` | that the counts come from the probabilities `probs` |
+| `stats.ChiSquaredTest(table)`, a matrix | that the rows and the columns of the table are independent |
+| `stats.CorTest(x, y)`, Pearson's | that the correlation of `x` and `y` is 0 |
 
 Each takes `alternative = "two-sided"`, and those with an interval `level = 0.95`. The paired tests are the one-sample
 tests of the differences, one way to write them.
 
-The variance of a sample, which the tests use, divides by $n - 1$: R's `var(x)` and `sd(x)`. [num.Variance] and
-[num.Std] divide by $n$ by default, as numpy does, and `sample = true` gives R's: `num.Std(x, sample = true)` is
-`sd(x)`, and `num.Covariance(x, y, sample = true)` is `cov(x, y)`.
-
-```python
-from scipy import stats
-stats.ttest_ind(x, y, equal_var=False)
-```
-
-```r
-t.test(x, y)
-```
-
-```matlab
-[h, p, ci, st] = ttest2(x, y, 'Vartype', 'unequal')
-```
+The variance of a sample, which the tests use, divides by $n - 1$. [num.Variance] and [num.Std] divide by $n$ by
+default, and `sample = true` divides by $n - 1$: `num.Std(x, sample = true)` is the standard deviation the tests use,
+and `num.Covariance(x, y, sample = true)` the covariance of a sample.
 
 ### What each test computes
 
@@ -351,23 +296,21 @@ t.test(x, y)
   distances that rounding leaves (Chan, Golub and LeVeque, 1983).
 - **Wilcoxon**: the signed rank test (Wilcoxon, 1945) drops the zeros and gives ties their mean rank; the rank sum test
   (Mann and Whitney, 1947) gives $W$, their $U$. Exact when there are fewer than 50 values, each sample for the rank
-  sum, as R 4.6: the law of the statistic given the ranks, ties and all, by counting the subsets of the ranks; with
+  sum: the law of the statistic given the ranks, ties and all, by counting the subsets of the ranks; with
   no tie, the counts of the rank sum are those of the $q$-binomial coefficient, by its Pascal rule. Beyond 50, the
   normal approximation, with its corrections for ties and, with `correct`, for continuity.
 - **Kolmogorov–Smirnov**: $D = \max |F_n - F|$, $F_n$ the empirical law of the sample; exact up to 16,000 values
   without ties by the method of Marsaglia, Tsang and Wang (2003), whose paper gives 13 to 15 digits there. Past
   $n D^2 = 7.24$, where their paper leaves the matrix for a formula of the tail, $p < 10^{-6}$ and $1 - P(D < d)$ would
   lose its digits: there $p$ is twice the one-sided tail, as $D^+$ and $D^-$ both past $d$ are about $e^{-6 n D^2}$ as
-  likely, less than $10^{-18}$ of it. The limiting series of Kolmogorov beyond 16,000 values, or with ties; one-sided by the exact sum of Birnbaum and Tingey (1951). R
-  uses the limit from 100 values: its answers differ from Cesia's there unless given `exact = TRUE`.
+  likely, less than $10^{-18}$ of it. The limiting series of Kolmogorov beyond 16,000 values, or with ties; one-sided
+  by the exact sum of Birnbaum and Tingey (1951).
 - **Chi-squared**: Pearson (1900), the expected counts from the margins of a table, and Yates's correction (1934) for
-  a $2 \times 2$ table, as R's default.
+  a $2 \times 2$ table, unless `correct = false`.
 - **Correlation**: $t = r \sqrt{(n - 2) / (1 - r^2)}$ on $n - 2$ degrees of freedom; its interval by Fisher's
   $z = \text{atanh}\, r$ (1915), for 4 values or more.
 
-On random data of every test, and both alternatives, the statistics, degrees of freedom and intervals agree with
-R 4.6.2's to $10^{-15}$ and the p-values to $10^{-13}$; the tests of Cesia check R's own examples, and the exact laws of
-the rank statistics against all their cases, counted one by one.
+The tests of Cesia check the exact laws of the rank statistics against all their cases, counted one by one.
 
 ## Special functions
 
@@ -384,24 +327,23 @@ special.GammaInc(3, 2.5) -->
 special.BetaInc(2, 3, 0.4) -->
 ```
 
-| Cesia | What it is | R | Python | MATLAB |
-|---|---|---|---|---|
-| `special.Gamma(x)` | $\Gamma(x)$, $(n - 1)!$ at a whole $n$ | `gamma(x)` | `scipy.special.gamma(x)` | `gamma(x)` |
-| `special.LogGamma(x)` | the $\log$ of the absolute value of $\Gamma(x)$, finite where $\Gamma$ overflows | `lgamma(x)` | `gammaln(x)` | `gammaln(x)` |
-| `special.Beta(a, b)` | $B(a, b) = \Gamma(a) \Gamma(b) / \Gamma(a + b)$ | `beta(a, b)` | `beta(a, b)` | `beta(a, b)` |
-| `special.LogBeta(a, b)` | $\log B(a, b)$ | `lbeta(a, b)` | `betaln(a, b)` | `betaln(a, b)` |
-| `special.Erf(x)` | $2 P(0 < Z < x \sqrt 2)$ for a standard normal $Z$ | `2 * pnorm(x * sqrt(2)) - 1` | `erf(x)` | `erf(x)` |
-| `special.Erfc(x)` | $1 - \text{erf}(x)$, computed directly | `2 * pnorm(-x * sqrt(2))` | `erfc(x)` | `erfc(x)` |
-| `special.Erfcx(x)` | $e^{x^2} \text{erfc}(x)$ | | `erfcx(x)` | `erfcx(x)` |
-| `special.ErfInv(y)` | the $x$ where $\text{erf}(x) = y$ | `qnorm((y + 1) / 2) / sqrt(2)` | `erfinv(y)` | `erfinv(y)` |
-| `special.ErfcInv(y)` | the $x$ where $\text{erfc}(x) = y$ | `qnorm(y / 2, lower.tail = FALSE) / sqrt(2)` | `erfcinv(y)` | `erfcinv(y)` |
-| `special.GammaInc(a, x)` | $P(a, x)$, the regularized lower incomplete gamma | `pgamma(x, a)` | `gammainc(a, x)` | `gammainc(x, a)` |
-| `special.GammaInc(a, x, upper = true)` | $Q(a, x) = 1 - P(a, x)$, computed directly | `pgamma(x, a, lower.tail = FALSE)` | `gammaincc(a, x)` | `gammainc(x, a, 'upper')` |
-| `special.BetaInc(a, b, x)` | $I_x(a, b)$, the regularized incomplete beta | `pbeta(x, a, b)` | `betainc(a, b, x)` | `betainc(x, a, b)` |
-| `special.BetaInc(a, b, x, upper = true)` | $1 - I_x(a, b)$, computed directly | `pbeta(x, a, b, lower.tail = FALSE)` | `betaincc(a, b, x)` | `betainc(x, a, b, 'upper')` |
+| Function | What it is |
+|---|---|
+| `special.Gamma(x)` | $\Gamma(x)$, $(n - 1)!$ at a whole $n$ |
+| `special.LogGamma(x)` | the $\log$ of the absolute value of $\Gamma(x)$, finite where $\Gamma$ overflows |
+| `special.Beta(a, b)` | $B(a, b) = \Gamma(a) \Gamma(b) / \Gamma(a + b)$ |
+| `special.LogBeta(a, b)` | $\log B(a, b)$ |
+| `special.Erf(x)` | $2 P(0 < Z < x \sqrt 2)$ for a standard normal $Z$ |
+| `special.Erfc(x)` | $1 - \text{erf}(x)$, computed directly |
+| `special.Erfcx(x)` | $e^{x^2} \text{erfc}(x)$ |
+| `special.ErfInv(y)` | the $x$ where $\text{erf}(x) = y$ |
+| `special.ErfcInv(y)` | the $x$ where $\text{erfc}(x) = y$ |
+| `special.GammaInc(a, x)` | $P(a, x)$, the regularized lower incomplete gamma |
+| `special.GammaInc(a, x, upper = true)` | $Q(a, x) = 1 - P(a, x)$, computed directly |
+| `special.BetaInc(a, b, x)` | $I_x(a, b)$, the regularized incomplete beta |
+| `special.BetaInc(a, b, x, upper = true)` | $1 - I_x(a, b)$, computed directly |
 
-R has no `erf`: the rows above write it with the normal law, which is what R users do. MATLAB puts `x` first in
-`gammainc` and `betainc`; Cesia puts last the argument that may be an array, as scipy does.
+The argument that may be an array comes last: `x` in `GammaInc(a, x)` and `BetaInc(a, b, x)`.
 
 The incomplete ratios are probabilities: $P(a, x)$ is the chance that a gamma variable of shape $a$ falls below $x$,
 and $I_x(a, b)$ the chance that a beta variable falls below $x$. Every law of the next sections rests on them: the
@@ -439,24 +381,6 @@ special.ErfInv(1.5) -->
 special.Gamma([1.0, missing])
 ```
 
-### The same in Python, R and MATLAB
-
-```python
-from scipy import special
-special.gamma(5), special.gammaln(100), special.erf([0.0, 0.5, 1.0, 2.0])
-special.gammainc(3, 2.5), special.betainc(2, 3, 0.4), special.gammaincc(100, 200)
-```
-
-```r
-gamma(5); lgamma(100); 2 * pnorm(c(0, 0.5, 1, 2) * sqrt(2)) - 1
-pgamma(2.5, 3); pbeta(0.4, 2, 3); pgamma(200, 100, lower.tail = FALSE)
-```
-
-```matlab
-gamma(5), gammaln(100), erf([0 0.5 1 2])
-gammainc(2.5, 3), betainc(0.4, 2, 3), gammainc(200, 100, 'upper')
-```
-
 ### What each one promises
 
 Each function follows a published method; its precision is what Cesia's tests measure, in units of $\epsilon = 2^{-52}$,
@@ -465,7 +389,7 @@ digits right, 45 $\epsilon$ about 14 digits.
 
 - **`LogGamma` and `Gamma`.** On $[1.5, 2.5]$, $\log \Gamma(2 + z)$ is its Taylor series at 2,
   $(1 - \gamma) z + \sum_{k \ge 2} (-1)^k (\zeta(k) - 1) z^k / k$ (Abramowitz and Stegun, 6.1.33), 27 terms, whose
-  coefficients were computed to 60 digits with the decimal arithmetic of Python; below 1.5 and up to 10, the recurrence
+  coefficients were computed to 60 digits in decimal arithmetic; below 1.5 and up to 10, the recurrence
   $\Gamma(x + 1) = x \Gamma(x)$ brings $x$ there; from 10, Stirling's series, with eight of its terms; below 0, the
   reflection $\Gamma(x) \Gamma(1 - x) = \pi / \sin \pi x$, with $\sin \pi x$ from $x$ less the nearest whole number,
   a difference that is exact. Near 1 and 2, where $\log \Gamma$ is 0, the series keeps the relative precision too.
@@ -491,8 +415,8 @@ digits right, 45 $\epsilon$ about 14 digits.
   $x^a (1 - x)^b / B(a, b)$ is computed for $a, b \ge 10$ through Stirling's series, as DiDonato and Morris (1992) do,
   so that nothing large cancels.
 
-The tests compare each function with values computed to 70 digits, from the exact float of each argument, with the
-decimal arithmetic of Python, and with the published test data of Boost.Math, computed by its authors to 100 digits.
+The tests compare each function with values computed to 70 digits, from the exact float of each argument, in decimal
+arithmetic, and with the published test data of Boost.Math, computed by its authors to 100 digits.
 On the values of 70 digits, a few thousand points spread over each domain:
 
 | Function | Points | Largest error | Mean error |
@@ -504,28 +428,26 @@ On the values of 70 digits, a few thousand points spread over each domain:
 | `Erf`, $-6 < x < 6$ | 1,200 | 2.0 $\epsilon$ | 0.34 $\epsilon$ |
 | `ErfInv` and the normal quantile, $p$ down to $10^{-300}$ | 300 | 2.0 $\epsilon$ | 0.58 $\epsilon$ |
 
-On Boost's data, beside R 4.6.2 and scipy 1.18.1 on the same points:
+On Boost's data:
 
-| Boost's data | Cesia, largest / mean | R | scipy |
-|---|---|---|---|
-| `igamma_small_data`, $Q$ | 3.3 / 0.50 $\epsilon$ | 13.8 / 0.87 | 61.4 / 4.02 |
-| `igamma_med_data`, $P$ | 5.4 / 0.52 $\epsilon$ | 6.2 / 0.75 | 398.6 / 25.1 |
-| `igamma_med_data`, $Q$ | 9.7 / 0.54 $\epsilon$ | 11.8 / 0.70 | 556.5 / 17.4 |
-| `igamma_big_data`, $P$ | 199.6 / 2.30 $\epsilon$ | 25.7 / 0.41 | 3,093.8 / 35.2 |
-| `igamma_big_data`, $Q$ | 214.2 / 1.83 $\epsilon$ | 51.7 / 0.75 | 11,588.5 / 57.0 |
-| `igamma_int_data`, $Q$ | 4.8 / 0.64 $\epsilon$ | 19.0 / 0.61 | 136.8 / 8.90 |
-| `ibeta_small_data`, $I$ | 22.9 / 1.80 $\epsilon$ | 22.9 / 1.70 | 8.3 / 1.31 |
-| `ibeta_data`, $I$ | 384.7 / 10.6 $\epsilon$ | 232.1 / 11.0 | 106.0 / 8.25 |
-| `ibeta_data`, $1 - I$ | 389.2 / 12.4 $\epsilon$ | 204.1 / 11.3 | 0.4 / 0.14 |
-| `ibeta_large_data`, $I$ | 578.8 / 11.0 $\epsilon$ | 573.6 / 13.2 | 1,239.4 / 10.2 |
-| `ibeta_int_data`, $I$ | 74.0 / 3.74 $\epsilon$ | 62.0 / 4.33 | 3.9 / 0.42 |
-| `erf_data`, `erfc` | 2.5 / 0.30 $\epsilon$ | 75.5 / 6.67 | 3.6 / 0.45 |
-| `erf_large_data`, `erfc` | 1.2 / 0.38 $\epsilon$ | 837.6 / 222.7 | 2.5 / 0.63 |
+| Boost's data | Largest / mean error |
+|---|---|
+| `igamma_small_data`, $Q$ | 3.3 / 0.50 $\epsilon$ |
+| `igamma_med_data`, $P$ | 5.4 / 0.52 $\epsilon$ |
+| `igamma_med_data`, $Q$ | 9.7 / 0.54 $\epsilon$ |
+| `igamma_big_data`, $P$ | 199.6 / 2.30 $\epsilon$ |
+| `igamma_big_data`, $Q$ | 214.2 / 1.83 $\epsilon$ |
+| `igamma_int_data`, $Q$ | 4.8 / 0.64 $\epsilon$ |
+| `ibeta_small_data`, $I$ | 22.9 / 1.80 $\epsilon$ |
+| `ibeta_data`, $I$ | 384.7 / 10.6 $\epsilon$ |
+| `ibeta_data`, $1 - I$ | 389.2 / 12.4 $\epsilon$ |
+| `ibeta_large_data`, $I$ | 578.8 / 11.0 $\epsilon$ |
+| `ibeta_int_data`, $I$ | 74.0 / 3.74 $\epsilon$ |
+| `erf_data`, `erfc` | 2.5 / 0.30 $\epsilon$ |
+| `erf_large_data`, `erfc` | 1.2 / 0.38 $\epsilon$ |
 
-**Where the others win.** R is closer on the largest gammas, `igamma_big_data`, with $a$ up to $10^5$: there the
-factor $e^{a(\log\lambda - \lambda + 1)}$ has an exponent of a few hundred, and R computes it in two floats, a sum that
-holds about 30 digits, where Cesia uses one. scipy's `betaincc`, which is Boost's code, is closer on Boost's own beta
-data, to half an $\epsilon$.
+On the largest gammas, `igamma_big_data`, with $a$ up to $10^5$, the factor $e^{a(\log\lambda - \lambda + 1)}$ has an
+exponent of a few hundred, held in one float: the exponential multiplies its rounding by that much.
 
 The largest errors of the incomplete ratios sit in their far tails, where the function itself changes by a large factor
 for a small change of its arguments: a relative change of $\epsilon$ in $x$ changes $P(a, x)$ by about
@@ -533,15 +455,14 @@ $c \, \epsilon$, with $c = |x \, P'| / P$, $P'$ the slope of $P$ in $x$, which r
 of Cesia accept $16 (1 + c) \, \epsilon$ there, and $4 \epsilon$ for `LogGamma`, `Gamma`, `LogBeta`, `Erf` and `Erfc`.
 DiDonato and Morris call this the *inherent error*: their codes promise 14 digits "when precision is not restricted by
 inherent error". Where an argument is below about $10^{-3}$, `BetaInc` loses up to about 2,500 $\epsilon$ in the tail
-near $x = 1$, where R keeps all its digits.
+near $x = 1$.
 
 ## Monte Carlo
 
 [stats.MonteCarlo] estimates a mean by drawing at random: an integral as the mean of a function at uniform points, a
 probability as the mean of a test, the expected value of a simulation as the mean of its runs. It gives the mean of the
 draws, its *standard error*, which says how far that mean may be from the true one, and an *interval* that holds the
-true mean with the probability `level`, 0.95 by default. With numpy and `scipy.stats.t.interval`, or MATLAB's `mean`
-and `tinv`, that takes a few lines, and a loop of your own to draw until the interval is narrow enough.
+true mean with the probability `level`, 0.95 by default. It can also draw until the interval is narrow enough.
 
 `f()` gives one draw, a number, or a *batch* of draws, an array; `true` and `false` count as 1 and 0, so that the mean
 of a test is its probability. Give `n`, the number of draws, or `tol`, the half-width the interval must reach:
@@ -574,32 +495,6 @@ What it gives is a `stats.Estimate`:
 A batch made by array operations costs far less than as many calls of a function that gives one draw.
 With `n`, the last batch is cut, so that exactly `n` draws are used. With `tol`, the test is
 made after each batch, or each 1,000 single draws, from 1,000 draws on; `most`, $10^9$ by default, bounds the draws.
-
-| Cesia | Python, numpy and scipy | MATLAB | R |
-|---|---|---|---|
-| `stats.MonteCarlo(f, n = 100000)`, `f()` a batch | `x = f()`, then `stats.t.interval(0.95, x.size - 1, x.mean(), stats.sem(x))` | `x = f()`, then `mean(x) + tinv([0.025 0.975], numel(x) - 1) * std(x) / sqrt(numel(x))` | `x <- f()`, then `t.test(x)$conf.int` |
-| `stats.MonteCarlo(f, n = 100000)`, `f()` one draw | `x = np.fromiter((f() for _ in range(n)), float, n)`, then the same | `x = arrayfun(@(k) f(), 1:n)`, then the same | `x <- replicate(n, f())`, then the same |
-| `stats.MonteCarlo(f, tol = 1e-3)` | a loop of your own | a loop of your own | a loop of your own |
-
-```python
-import numpy as np
-from scipy import stats
-rng = np.random.default_rng()
-x = np.exp(-rng.random(200000) ** 2)
-stats.t.interval(0.95, x.size - 1, loc=x.mean(), scale=stats.sem(x))
-```
-
-```matlab
-x = exp(-rand(200000, 1) .^ 2);
-mean(x) + tinv([0.025 0.975], numel(x) - 1) * std(x) / sqrt(numel(x))
-```
-
-```r
-x <- exp(-runif(200000)^2)
-t.test(x)$conf.int
-```
-
-`tinv` belongs to MATLAB's Statistics Toolbox, and to Octave's statistics package.
 
 ### In a cell
 

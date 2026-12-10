@@ -431,7 +431,7 @@ d'une surface en trois dimensions, qui faisait la plus grande part du module.
 - L. Peter Deutsch et Allan M. Schiffman, *Efficient Implementation of the Smalltalk-80 System*, 1984 : l'inline cache,
   que garde chaque lecture d'un champ.
 - Craig Chambers, David Ungar et Elgin Lee, *An Efficient Implementation of SELF*, 1989 : les maps, la disposition
-  partagée par les objets d'une même forme, que V8 appelle hidden classes ; les maps typées de Cesia dans une page.
+  partagée par les objets d'une même forme ; les maps typées de Cesia dans une page.
 - Le compact dict de Python 3.6, d'après Raymond Hettinger, et Donald E. Knuth, *The Art of Computer Programming*,
   volume 3, section 6.4 : la table d'une map au-delà de 8 clés, et ce que coûtent ses probes (les essais d'une case à la
   suivante).

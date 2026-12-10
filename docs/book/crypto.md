@@ -68,7 +68,7 @@ see [C and C++](c.md#a-call-that-takes-long).
 `==` stops at the first byte that differs, so the time it takes tells an attacker how many bytes were right, one guess
 at a time: a *timing attack*. [crypto.IsSame] compares two texts in a time that depends only on their length: use it for
 every secret, a token, an HMAC, a hash. It reads every byte of both and gathers their differences with an `or`, with no
-branch on them, as eqaf, the comparison of MirageOS, does in OCaml; two texts of different lengths differ at once, since
+branch on them; two texts of different lengths differ at once, since
 a length is no secret. Its answers are those of libsodium's `sodium_memcmp`, which `tests/crypto/crypto.ce` checks.
 
 ## Encrypting with a key
@@ -122,7 +122,7 @@ stay as they were. Ed25519 stays libsodium's, [crypto.Sign] and [crypto.Verify]:
 An algorithm has the name that JOSE, the signed JSON of JWTs, gives it, one of [crypto.Algorithms]: `"RS256"`,
 RSASSA-PKCS1-v1_5 with SHA-256 (RFC 8017); `"PS256"`, RSASSA-PSS with SHA-256, MGF1 with SHA-256 and a salt of 32
 bytes, as RFC 7518 and RFC 8230 ask; `"ES256"`, ECDSA on P-256 with SHA-256 (FIPS 186-5). A public key is the DER of a
-*SubjectPublicKeyInfo*, the binary form that OpenSSL, Java and Go read; a secret key the DER of a *PKCS #8*
+*SubjectPublicKeyInfo*, the standard binary form that OpenSSL reads; a secret key the DER of a *PKCS #8*
 PrivateKeyInfo, what `openssl pkey -outform DER` writes. [crypto.KeyPair] makes a pair, RSA of 2048 bits or a point of
 P-256:
 

@@ -81,7 +81,7 @@ files of its package, as `use` reads them, and a test with its package; any othe
 the read permission only, so checking a project from elsewhere is safe. Ends with the code 1 when there is an error; warnings
 alone give 0.
 
-It also finds what runs but is surely a mistake, as the linters of other languages do: a variable, a parameter, an import or
+It also finds what runs but is surely a mistake, the work of a *linter*: a variable, a parameter, an import or
 a private name never read, code that never runs, a condition always true, both sides of `==` the same, a key twice in a
 literal, a value computed and dropped, a loop that never loops. Each mark has a code, as `W0102`, and a page that explains it:
 [the error codes](../errors/index.md), or `cesia explain W0102`.

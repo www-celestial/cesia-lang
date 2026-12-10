@@ -49,7 +49,7 @@ errors in each.
 
 - Up to 32 keys, one block: the keys beside their hashes, and the values. The maps made at one place of the code share
   their array of keys, as the structs of one kind share their shape.
-- Past 32 keys, while one name alone holds the map, a hash table in the order of insertion, as Python's `dict`.
+- Past 32 keys, while one name alone holds the map, a hash table in the order of insertion.
 - Once a map is shared and written, as by [dict.Put], a *hash array mapped trie*: the new map and the old one share most
   of their memory, and a write copies only a path of the trie.
 
@@ -127,7 +127,7 @@ own, so a slow client only parks its own fiber.
 
 ### On every core
 
-One process uses one core. `cesia run --workers N` serves on `N` processes, as nginx does: the first process opens the
+One process uses one core. `cesia run --workers N` serves on `N` processes: the first process opens the
 listener and becomes the supervisor, which starts the workers and starts again one that ends; each worker accepts its
 connections from that listener, with its own memory. The tables, rings and metrics that a program shares by name are seen
 by every worker. `--workers cores` starts one worker per logical core.

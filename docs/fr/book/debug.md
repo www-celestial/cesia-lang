@@ -2,11 +2,9 @@
 
 Deux façons de regarder à l'intérieur d'un programme pendant qu'il tourne, bâties sur un même moteur : exécuter ce code
 ici, où ici est le programme qui tourne, ou l'endroit où il s'est arrêté. Le prompt est une *REPL*, une boucle read, eval,
-print (lire, évaluer, afficher), comme celle de Python ou de Node, avec une différence : il tourne à l'intérieur d'un
-programme en marche, comme le fait la REPL d'une image Lisp ou Smalltalk (le programme entier gardé en mémoire, qu'on
-modifie pendant qu'il tourne), et il peut remplacer ses fonctions pendant qu'il tourne. Le debugger est un
-*source-level debugger* (un debugger qui travaille sur les lignes du code source), comme pdb pour Python ou gdb pour C : il
-arrête le programme à un *breakpoint*, une ligne où vous lui avez demandé de s'arrêter, et vous laisse lire chaque
+print (lire, évaluer, afficher), qui tourne à l'intérieur d'un programme en marche et peut remplacer ses fonctions
+pendant qu'il tourne. Le debugger est un *source-level debugger*, un debugger qui travaille sur les lignes de votre
+code : il arrête le programme à un *breakpoint*, une ligne où vous lui avez demandé de s'arrêter, et vous laisse lire chaque
 variable, avancer dans le code pas à pas (*step*), une instruction à la fois, et regarder la *call stack*, les appels en
 cours, chacun dans sa *frame* (les cases de ses variables).
 
@@ -50,8 +48,7 @@ prompt reste pour les lignes suivantes :
 3.0
 ```
 
-Un nom auquel vous avez donné une valeur au prompt prend la suivante à sa place, comme dans un terminal de Python, de R
-ou de Julia : `rate = rate * 2` lit le rate d'avant, une fonction que vous avez définie au prompt lit le nouveau, et une
+Un nom auquel vous avez donné une valeur au prompt prend la suivante à sa place : `rate = rate * 2` lit le rate d'avant, une fonction que vous avez définie au prompt lit le nouveau, et une
 ligne qui échoue laisse au nom la valeur qu'il avait quand l'erreur est venue :
 
 ```text
@@ -208,8 +205,8 @@ Pendant que le programme est arrêté, changez le code dans son fichier et enreg
 reloaded total.ce
 ```
 
-C'est le *fix and continue* (corriger, puis continuer), que Smalltalk, Lisp et les debuggers de Java appellent hot
-swapping (l'échange du code à chaud) : le programme ne redémarre jamais, si bien qu'un bug trouvé après une heure
+C'est le *fix and continue* (corriger, puis continuer), qu'on appelle aussi hot swapping (l'échange du code à
+chaud) : le programme ne redémarre jamais, si bien qu'un bug trouvé après une heure
 d'exécution se corrige sans perdre cette heure. La fonction en cours continue avec le code avec lequel elle a commencé ;
 son prochain appel exécute le nouveau code. Un fichier qui a une erreur ne se recharge pas : le debugger montre l'erreur et
 reste arrêté, pour que vous puissiez la corriger et taper `continue` à nouveau.

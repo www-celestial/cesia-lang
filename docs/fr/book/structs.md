@@ -6,7 +6,7 @@ lui donnez des méthodes.
 
 ## Déclarer une struct
 
-[struct] nomme une forme et ses champs, ce que d'autres langages appellent un [record](glossary.md#struct). Un champ peut
+[struct] nomme une forme et ses champs, qu'on appelle aussi un [record](glossary.md#struct). Un champ peut
 avoir une valeur par défaut, utilisée quand la valeur l'omet :
 
 ```cesia
@@ -61,7 +61,7 @@ Point(1, 2, 3)
 ## Méthodes
 
 Une méthode est une fonction attachée à une struct. Une méthode d'instance nomme son receiver, la valeur sur laquelle on
-l'appelle, entre parenthèses avant le nom : `(r Rect) Area()`, comme en Go
+l'appelle, entre parenthèses avant le nom : `(r Rect) Area()`
 ([method and receiver](glossary.md#method-and-receiver)). Une méthode statique a le nom de la struct avant le sien,
 `Rect.Square`, et crée des valeurs. Un point appelle les deux :
 

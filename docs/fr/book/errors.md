@@ -3,9 +3,7 @@
 Dans ce chapitre, vous traitez ce qui peut mal tourner : un fichier qui n'est pas là, un texte qui n'est pas un nombre,
 des données reçues que `From` refuse. En Cesia, une erreur est une valeur qu'une fonction rend, comme n'importe quel autre
 résultat : une [error value](glossary.md#error-value). Il n'y a ni `try` ni [exception](glossary.md#exception) : vous
-voyez dans le code où va chaque erreur. Rust marche ainsi, avec son `Result` et son `?`, et Go avec le `err` que rend
-chaque appel ; Python, Java et JavaScript lancent plutôt des exceptions, qui sautent par-dessus le code placé entre
-l'erreur et le `try` qui l'attrape : lire une fonction ne dit donc pas lesquels de ses appels peuvent échouer.
+voyez dans le code où va chaque erreur, et lire une fonction dit lesquels de ses appels peuvent échouer.
 
 ## Ok et Err
 
@@ -97,7 +95,7 @@ age("old")!
 ```
 
 `x!` est la forme courte de [result.Unwrap]`(x)`, qui fait la même chose par un appel, et reste la façon de passer
-cette opération comme fonction, par exemple à [list.Map]. Rust l'écrit `.unwrap()`, et Swift `!` après une valeur qui peut être `nil` :
+cette opération comme fonction, par exemple à [list.Map] :
 
 ```cesia
 age("31")! --> result.Unwrap(age("31"))

@@ -41,7 +41,7 @@ Un use ne prend ni `./`, ni `../`, ni guillemets. La référence liste tout ce q
 
 ## Un package est un dossier
 
-Un package est l'ensemble des fichiers `.ce` d'un dossier, comme en Go. Il n'y a pas de ligne `package`, ni d'import
+Un package est l'ensemble des fichiers `.ce` d'un dossier. Il n'y a pas de ligne `package`, ni d'import
 d'un seul fichier. Voici un projet avec deux packages à lui :
 
 ```text
@@ -210,18 +210,14 @@ Les autres règles, chacune refusée au chargement du fichier, avec le message q
 | une ligne de code, puis `use src/shapes {Point}` | `A use that names what it imports comes before the code of the file.` |
 | `use src/shapes {*}` | `Expected a name, found *.` |
 
-Les accolades viennent avant la première ligne de code, comme les imports en Go, en Java et en Haskell : un lecteur
-trouve tous les noms du fichier en haut. Un use sans accolades reste libre de venir plus loin, comme avant.
+Les accolades viennent avant la première ligne de code : un lecteur trouve tous les noms du fichier en haut. Un use sans accolades reste libre de venir plus loin, comme avant.
 
 ### Pourquoi pas de {*}
 
 Un use ne peut pas prendre tous les noms de son package. Un nom public ajouté un jour à un package, disons un `Badge`
 dans le `web` de Ceres, rencontrerait le `Badge` d'un fichier qui a tout pris de `web`, et ce fichier, qui se chargeait
-la veille, ne se chargerait plus : un changement qui ne devrait nuire à personne casserait du code qui marche. Les guides
-de style d'autres langages le refusent pour la même raison, et parce qu'un lecteur ne peut pas dire d'où vient un nom :
-les [code review comments](https://go.dev/wiki/CodeReviewComments#import-dot) de Go, la
-[PEP 8](https://peps.python.org/pep-0008/#imports) de Python et le
-[style Java de Google](https://google.github.io/styleguide/javaguide.html#s3.3.1-wildcard-imports).
+la veille, ne se chargerait plus : un changement qui ne devrait nuire à personne casserait du code qui marche. Et un
+lecteur de ce fichier ne pourrait pas dire d'où vient un nom.
 
 ### Quand importer un nom
 
@@ -331,8 +327,8 @@ dossier du fichier qui tourne.
 ## Du code d'autres projets
 
 Tout projet qui a un `cesia.toml` peut donner ses packages à d'autres, comme [dépendance](glossary.md#dependency) de ces
-projets : il n'y a pas de registry, pas de serveur central de packages comme PyPI pour Python ou npm pour Node. Comme
-avec les modules de Go, une dépendance est un dépôt git et un *tag*, un nom donné à un commit (un état enregistré du
+projets : il n'y a pas de registry, pas de serveur central de packages. Une
+dépendance est un dépôt git et un *tag*, un nom donné à un commit (un état enregistré du
 dépôt), comme `v1.2.0`. Une table `[deps]` nomme le dépôt, un tag, et les packages que vous prenez :
 
 ```toml
@@ -382,7 +378,7 @@ cesia pkg
 ### Ce qu'une dépendance a le droit de faire
 
 Les permissions appartiennent au programme, pas à un package : le code d'une dépendance tourne avec toutes les
-permissions que donne la ligne de commande, comme en Python, en Node ou en Go. Lisez le code que vous prenez, ou gardez
+permissions que donne la ligne de commande. Lisez le code que vous prenez, ou gardez
 étroit le `--allow` de son programme, comme le montre le chapitre suivant.
 
 ## La suite

@@ -1,11 +1,11 @@
 # Méthodes numériques
 
-Dans ce chapitre, vous trouvez où une fonction s'annule, avec [optimize.Root], où elle est la plus petite, avec
-[optimize.Minimize] et [optimize.Simplex], vous résolvez des équations différentielles, avec [ode.Solve], vous calculez
-des intégrales, avec [quad.Integral], et vous résolvez des systèmes dont la matrice est sparse (presque toute faite de
-zéros), avec [sparse.Solve] : ce que font `fzero`, `fminunc`, `fminsearch`, `ode45`, `integral` et `A \ b` dans MATLAB,
-`brentq`, `minimize`, `solve_ivp`, `quad` et `spsolve` dans scipy. Chaque méthode vient d'un article, nommé ici avec ce
-qu'elle promet ; les tests de Cesia vérifient chaque promesse.
+Dans ce chapitre, vous trouvez où une fonction s'annule, avec [optimize.Root], et où elle est la plus petite, avec
+[optimize.Minimize], qui suit sa pente, et [optimize.Simplex], qui n'en a pas besoin. Vous résolvez des équations
+différentielles, qui donnent la vitesse de changement d'un état, avec [ode.Solve] ; vous calculez des intégrales, l'aire
+sous une courbe, avec [quad.Integral] ; et vous résolvez des systèmes dont la matrice est sparse (presque toute faite de
+zéros), avec [sparse.Solve]. Chaque méthode vient d'un article, nommé ici avec ce qu'elle promet ; les tests de Cesia
+vérifient chaque promesse.
 
 ## Le zéro d'une fonction
 
@@ -21,24 +21,8 @@ r = optimize.Root(x -> x ^ 3 - 2.0 * x - 5.0, [2.0, 3.0])!
 r -->
 ```
 
-`X` est le zéro, `F` est `f(X)`, et `Evaluations` compte les appels de `f`. La même chose en Python, R et MATLAB :
-
-```python
-from scipy.optimize import brentq
-x, r = brentq(lambda x: x**3 - 2*x - 5, 2, 3, full_output=True)   # 2.094551481542327, r.function_calls 8
-```
-
-```r
-uniroot(function(x) x^3 - 2*x - 5, c(2, 3), tol = 1e-15)$root   # 2.0945514815423265
-```
-
-```matlab
-x = fzero(@(x) x^3 - 2*x - 5, [2 3])   % 2.094551481542327
-```
-
-Les réponses diffèrent par leur dernier chiffre : Cesia donne par défaut le float le plus proche du zéro,
-2.0945514815423265 ; le `brentq` de scipy et `fzero`, lancé dans GNU Octave, s'arrêtent à un float de là avec leurs
-réglages par défaut, et le `uniroot` de R a besoin de `tol` pour y arriver.
+`X` est le zéro, `F` est `f(X)`, et `Evaluations` compte les appels de `f`. Ici `X` est le float le plus proche du
+zéro, 2.0945514815423265 : par défaut, Root va jusqu'au dernier chiffre.
 
 ### À partir d'un seul départ
 
@@ -53,14 +37,10 @@ optimize.Root(x -> math.Log(x) - 1.0, 0.01).Value.X -->
 math.Exp(1.0) -->
 ```
 
-`fzero(f, x0)` cherche aussi un encadrement à partir d'un seul départ ; le `brentq` de scipy ne cherche pas, et a besoin
-de l'encadrement.
-
 ### Ce qu'il promet
 
-La méthode est celle de Brent (1973), que suivent le `fzero` de MATLAB, le `brentq` de scipy et le `uniroot` de R. Elle
-garde un encadrement `[b, c]` où `f` change de signe, `b` étant le bout où `|f|` est le plus petit, et le resserre à
-chaque pas. Le pas est l'un de ces trois :
+La méthode est celle de Brent (1973). Elle garde un encadrement `[b, c]` où `f` change de signe, `b` étant le bout où
+`|f|` est le plus petit, et le resserre à chaque pas. Le pas est l'un de ces trois :
 
 - la *sécante* : le zéro de la droite qui passe par les deux derniers points ;
 - l'*interpolation quadratique inverse* : la parabole en `y` qui passe par les trois derniers points, `x = p(y)`, en
@@ -87,8 +67,7 @@ au hasard ; et sur des zéros connus sous forme close, comme $\pi / 6$ pour $\si
 Root donne un `Err` de sorte `"optimize"`, avec `Best`, le point du plus petit `|f|` qu'il a rencontré, quand
 l'encadrement n'a pas de changement de signe, quand la recherche n'en trouve pas, quand `f` donne un NaN, un infini ou
 pas un nombre, ou quand `|f|` grandit pendant que l'encadrement se resserre : un *pôle*, où `f` part à l'infini, change
-de signe lui aussi, mais n'est pas un zéro. Le `brentq` de scipy rend le pôle de `1 / (x - 0.3)`, 0.3000000000014551,
-comme si c'était un zéro, et le `fzero` d'Octave rend 0.3 avec un avertissement.
+de signe lui aussi, mais n'est pas un zéro, comme `1 / (x - 0.3)` en 0,3 :
 
 ```cesia
 optimize.Root(x -> x * x + 1.0, [0.0, 1.0]).Error.Message -->
@@ -124,31 +103,7 @@ s = optimize.Simplex(rosen, [-1.2, 1.0])!
 s -->
 ```
 
-`x` peut aussi être un nombre, pour une fonction d'un nombre, et alors `X` et `Gradient` sont des nombres. La même chose
-en Python, R et MATLAB :
-
-```python
-from scipy.optimize import minimize
-rosen = lambda x: (1 - x[0])**2 + 100 * (x[1] - x[0]**2)**2
-grad = lambda x: [-2 * (1 - x[0]) - 400 * x[0] * (x[1] - x[0]**2), 200 * (x[1] - x[0]**2)]
-m = minimize(rosen, [-1.2, 1.0], jac=grad, method="L-BFGS-B", options={"gtol": 1e-8, "ftol": 4 * 2.2e-16})
-# m.nit 38, m.nfev 46
-s = minimize(rosen, [-1.2, 1.0], method="Nelder-Mead", options={"adaptive": True, "xatol": 1e-8, "fatol": 1e-8})
-# s.nfev 219, s.x equal to Simplex's X to 14 digits
-```
-
-```r
-fr <- function(x) (1 - x[1])^2 + 100 * (x[2] - x[1]^2)^2
-grr <- function(x) c(-2 * (1 - x[1]) - 400 * x[1] * (x[2] - x[1]^2), 200 * (x[2] - x[1]^2))
-optim(c(-1.2, 1), fr, grr, method = "L-BFGS-B", control = list(factr = 1, pgtol = 1e-8))  # 49 calls
-optim(c(-1.2, 1), fr, control = list(reltol = 1e-16))  # Nelder-Mead, without Gao and Han's coefficients: 251 calls
-```
-
-```matlab
-rosen = @(x) (1 - x(1))^2 + 100 * (x(2) - x(1)^2)^2;
-x = fminsearch(rosen, [-1.2 1], optimset('TolX', 1e-8, 'TolFun', 1e-8))  % 200 calls in GNU Octave
-x = fminunc(@rosenAndGradient, [-1.2; 1], optimset('GradObj', 'on'))     % a file that gives f and its gradient
-```
+`x` peut aussi être un nombre, pour une fonction d'un nombre, et alors `X` et `Gradient` sont des nombres.
 
 Lequel prendre :
 
@@ -157,15 +112,14 @@ Lequel prendre :
 | `f` | lisse : elle a une pente partout | tout ce qui donne un nombre : avec des coudes, des marches ou du bruit |
 | Vitesse | rapide, plus encore avec `gradient` ; fait pour des milliers de nombres | lent au-delà de quelques nombres : 550 à 2 500 appels à 4, 1 200 à 10 500 à 10 |
 | Promesse | un point où le gradient est proche de 0 | aucune : il peut s'arrêter avant un minimum |
-| MATLAB, scipy | `fminunc` ; `minimize(method = "L-BFGS-B")` | `fminsearch` ; `minimize(method = "Nelder-Mead")` |
 
 Les deux sont déterministes : le même appel donne la même réponse, jusqu'au dernier bit, sur la même machine.
 
 ### Ce que promet Minimize
 
-La méthode est L-BFGS, de Liu et Nocedal (1989), celle que prend le `L-BFGS-B` de scipy quand aucune borne n'est donnée.
-Chaque pas suit une *direction de descente*, une direction dans laquelle `f` baisse, puis une *line search* (une
-recherche le long d'une droite) choisit jusqu'où aller dans cette direction.
+La méthode est L-BFGS, de Liu et Nocedal (1989). Chaque pas suit une *direction de descente*, une direction dans
+laquelle `f` baisse, puis une *line search* (une recherche le long d'une droite) choisit jusqu'où aller dans cette
+direction.
 
 - **La direction.** Moins le gradient pointe vers le bas, mais dans une vallée courbe il pointe vers la paroi, et des
   pas qui le suivent font des zigzags. La méthode de Newton corrige cela avec la *hessienne*, la matrice des dérivées
@@ -182,8 +136,8 @@ recherche le long d'une droite) choisit jusqu'où aller dans cette direction.
   *conditions de Wolfe fortes*. La recherche de Moré et Thuente (1994) trouve un tel pas en ajustant des cubiques et des
   paraboles à `f` et à sa pente à l'intérieur d'un intervalle qui en contient un, et qui se resserre ; leur article
   prouve que ses pas d'essai convergent vers un tel pas et que, sauf dans des cas pathologiques, elle se termine après
-  un nombre fini d'entre eux. Minimize lui accorde 20 évaluations de `f` par pas, comme le code de Liu et Nocedal et
-  scipy, et essaie d'abord le pas 1, qui est souvent bon, sauf pour le premier pas le long du gradient, où il essaie
+  un nombre fini d'entre eux. Minimize lui accorde 20 évaluations de `f` par pas, comme le code de Liu et Nocedal, et
+  essaie d'abord le pas 1, qui est souvent bon, sauf pour le premier pas le long du gradient, où il essaie
   `1 / |g|`.
 - **La fin.** Minimize s'arrête avec un `Ok` quand chaque composante du gradient vaut au plus `tol · max(1, |F|)`,
   `tol = 1e-8` par défaut. Près d'un minimum, l'arrondi peut faire que `f` cesse de baisser avant cela : quand deux pas
@@ -201,8 +155,8 @@ théorème : Minimize finit en un point où le gradient est proche de 0, le plus
 tous les points proches mais pas toujours le plus bas de tous, celui vers lequel mène le départ. À partir d'un autre
 départ, il peut en trouver un autre.
 
-Sur la fonction de Rosenbrock étendue à 1 000 nombres, le gradient donné, Minimize et le `L-BFGS-B` de scipy à la même
-tolérance donnent la même réponse jusqu'au dernier bit : `F = 1.2343201197106615e-22`, après 37 pas et 46 appels de `f`.
+Sur la fonction de Rosenbrock étendue à 1 000 nombres, le gradient donné, Minimize atteint
+`F = 1.2343201197106615e-22` après 37 pas et 46 appels de `f`.
 
 ### Le gradient par différences
 
@@ -222,28 +176,26 @@ grand que ce que permet la règle de la fin : un `Err` qui demande le gradient, 
 
 ### Ce que promet Simplex
 
-La méthode est celle de Nelder et Mead (1965), comme le `fminsearch` de MATLAB, avec les coefficients de Gao et Han
-(2012). Elle déplace un *simplex*, `n + 1` points en `n` dimensions : un triangle dans le plan, un tétraèdre dans
-l'espace. À chaque pas, elle prend le pire point, celui du plus grand `f`, et le *réfléchit* par le milieu des autres.
-Si le nouveau point est le meilleur jusque-là, elle essaie d'aller deux fois plus loin, une *expansion* ; s'il n'est pas
-meilleur que l'avant-dernier, elle essaie un point entre les deux, une *contraction* ; si cela échoue aussi, chaque
-point se rapproche à mi-chemin du meilleur, un *rétrécissement*. Elle ne se sert jamais d'une pente, si bien que `f`
-peut avoir des coudes, des marches ou du bruit.
+La méthode est celle de Nelder et Mead (1965), avec les coefficients de Gao et Han (2012). Elle déplace un *simplex*,
+`n + 1` points en `n` dimensions : un triangle dans le plan, un tétraèdre dans l'espace. À chaque pas, elle prend le
+pire point, celui du plus grand `f`, et le *réfléchit* par le milieu des autres. Si le nouveau point est le meilleur
+jusque-là, elle essaie d'aller deux fois plus loin, une *expansion* ; s'il n'est pas meilleur que l'avant-dernier, elle
+essaie un point entre les deux, une *contraction* ; si cela échoue aussi, chaque point se rapproche à mi-chemin du
+meilleur, un *rétrécissement*. Elle ne se sert jamais d'une pente, si bien que `f` peut avoir des coudes, des marches ou
+du bruit.
 
 Les coefficients de Gao et Han, pour `n` nombres, sont `1` pour la réflexion, `1 + 2/n` pour l'expansion,
 `0.75 - 1/(2n)` pour la contraction et `1 - 1/n` pour le rétrécissement ; à `n = 2` ce sont ceux de Nelder et Mead
 eux-mêmes, 1, 2, 1/2 et 1/2, et pour un `n` plus grand ils empêchent le simplex de s'aplatir, ce qui ralentit les
 coefficients d'origine. Le premier simplex est `x` et, pour chaque composante, `x` avec cette composante plus grande de
-5 %, ou 0.00025 pour un 0, comme dans `fminsearch`. Simplex finit quand les points sont à `tol · max(1, |X|)` du
-meilleur dans chaque composante et leurs valeurs à `tol · max(1, |F|)` de `F`, `tol = 1e-8` par défaut. Sur Rosenbrock,
-il fait les mêmes pas que le Nelder-Mead de scipy avec `adaptive = True`, les mêmes coefficients : 219 appels, et le
-même `X` à 14 chiffres.
+5 %, ou 0.00025 pour un 0. Simplex finit quand les points sont à `tol · max(1, |X|)` du meilleur dans chaque
+composante et leurs valeurs à `tol · max(1, |F|)` de `F`, `tol = 1e-8` par défaut.
 
 Il n'y a pas de promesse : Lagarias, Reeds, Wright et Wright (1998) prouvent que la méthode converge vers le minimum
 d'une fonction strictement convexe d'un nombre, et n'ont que des résultats limités pour deux ; McKinnon (1998) donne des
 fonctions strictement convexes de deux nombres, lisses, sur lesquelles elle converge vers un point qui n'est pas un
-minimum. Sur la fonction de Box à trois nombres, depuis le départ de Moré, Garbow et Hillstrom, Simplex et scipy
-s'arrêtent tous deux à `f = 0.0756`, là où le minimum vaut 0. Prenez donc Minimize pour une `f` lisse, et vérifiez ce
+minimum. Sur la fonction de Box à trois nombres, depuis le départ de Moré, Garbow et Hillstrom, Simplex s'arrête à
+`f = 0.0756`, là où le minimum vaut 0. Prenez donc Minimize pour une `f` lisse, et vérifiez ce
 que trouve Simplex.
 
 ### Quand il n'y a pas de minimum
@@ -272,7 +224,7 @@ Les tests de Cesia font tourner les deux sur les 35 problèmes de Moré, Garbow 
 pour de telles méthodes, écrits à partir de leur article : des vallées courbes, des problèmes mal mis à l'échelle avec
 des nombres de $10^{-6}$ à $10^6$, des régions plates, et des minima au fond de puits étroits, à partir des départs que
 donne l'article, quatre d'entre eux à deux tailles, 39 cas en tout. Les valeurs au départ et le gradient en ce point
-viennent d'une seconde transcription, en Python ; les minima, avec tous leurs chiffres, du Levenberg-Marquardt de
+viennent d'une seconde transcription, faite à part ; les minima, avec tous leurs chiffres, du Levenberg-Marquardt de
 MINPACK, qui s'accordent avec les six chiffres de l'article.
 
 - Minimize sans gradient atteint un minimum à $10^{-8}$ près (en relatif, ou en absolu pour 0) sur 36 cas, la vallée
@@ -281,13 +233,8 @@ MINPACK, qui s'accordent avec les six chiffres de l'article.
 - Le gradient par différences s'accorde avec le gradient exact à chaque départ à $10^{-7}$ près de sa plus grande
   composante, sauf sur les deux problèmes où la formule de l'erreur ci-dessus dit qu'il ne le peut pas : la fonction mal
   mise à l'échelle de Brown, où `f` vaut $10^{12}$ au départ, et le premier d'Osborne.
-- Minimize évalue `f` et son gradient en 3 772 points sur les 39 cas, là où le `L-BFGS-B` de scipy avec le gradient
-  exact en prend 2 956 : l'essentiel de l'écart est sur les problèmes de Meyer, celui de Powell mal mis à l'échelle et
-  celui de Jennrich et Sampson, où scipy s'arrête loin du minimum (à 13 335 contre 87,9, $2 \cdot 10^{-7}$ contre 0, 214
-  contre 124). Sur 33 des 36 autres, les deux font le même nombre de pas à un cinquième près ; Rosenbrock étendue à
-  `n = 10` en fait 76 contre 38, l'erreur des différences ralentissant sa fin.
 - Simplex atteint un minimum à $10^{-8}$ près sur 38 cas, celui de Box étant l'exception ci-dessus, en 88 705 appels de
-  `f`, là où le Nelder-Mead de scipy avec les mêmes coefficients en fait 90 002.
+  `f`.
 
 ## Les équations différentielles
 
@@ -318,44 +265,17 @@ l.At(2.5) -->
 value.Size(l.Y) -->
 ```
 
-La même chose en Python, R et MATLAB, aux mêmes tolérances :
-
-```python
-from scipy.integrate import solve_ivp
-sigma, rho, beta = 10.0, 28.0, 8.0 / 3.0
-def lorenz(t, y):
-    return [sigma * (y[1] - y[0]), y[0] * (rho - y[2]) - y[1], y[0] * y[1] - beta * y[2]]
-sol = solve_ivp(lorenz, (0, 50), [1, 1, 1], rtol=1e-6, atol=1e-9, dense_output=True)
-sol.sol(2.5)   # [-6.95961709, -7.27253256, 24.70314841]
-```
-
-```r
-# deSolve, a package of CRAN: install.packages("deSolve"). Not run here: the machine that builds this page lacks it.
-library(deSolve)
-lorenz <- function(t, y, p) list(c(10 * (y[2] - y[1]), y[1] * (28 - y[3]) - y[2], y[1] * y[2] - 8 / 3 * y[3]))
-out <- ode(c(1, 1, 1), c(0, 2.5, 50), lorenz, NULL, method = "ode45", rtol = 1e-6, atol = 1e-9)
-out[2, ]
-```
-
-```matlab
-sigma = 10; rho = 28; beta = 8 / 3;
-lorenz = @(t, y) [sigma * (y(2) - y(1)); y(1) * (rho - y(3)) - y(2); y(1) * y(2) - beta * y(3)];
-opts = odeset('RelTol', 1e-6, 'AbsTol', 1e-9);
-[t, y] = ode45(lorenz, [0 2.5 50], [1 1 1], opts);
-y(2, :)
-```
-
 ### La solution
 
 `Solve` donne un `Ok` d'une [ode.Solution] :
 
-| Champ | Ce qu'il contient | MATLAB | scipy |
-|---|---|---|---|
-| `T` | les temps, une colonne | `t` | `sol.t` |
-| `Y` | les états, une ligne pour chaque temps, une colonne pour chaque composante | `y` | `sol.y.T` |
-| `s.At(t)` | l'état à n'importe quel temps `t` de la solution, ou une matrice comme `Y` pour un array de temps | `deval(sol, t)` | `sol.sol(t)` |
-| `Events` | les événements rencontrés, dans l'ordre du temps | `te`, `ye`, `ie` | `sol.t_events`, `sol.y_events` |
-| `Stats` | `Steps`, `Rejected`, `Evaluations`, et avec `stiff = true` `Jacobians` et `Factorizations`, 0 sinon | `sol.stats` | `sol.nfev`, `sol.njev`, `sol.nlu` |
+| Champ | Ce qu'il contient |
+|---|---|
+| `T` | les temps, une colonne |
+| `Y` | les états, une ligne pour chaque temps, une colonne pour chaque composante |
+| `s.At(t)` | l'état à n'importe quel temps `t` de la solution, ou une matrice comme `Y` pour un array de temps |
+| `Events` | les événements rencontrés, dans l'ordre du temps |
+| `Stats` | `Steps`, `Rejected`, `Evaluations`, et avec `stiff = true` `Jacobians` et `Factorizations`, 0 sinon |
 
 Avec deux temps, `[t0, t1]`, `T` contient les temps des pas qu'a faits la méthode. Avec trois ou plus, croissants ou
 décroissants, `T` contient ces temps et `Y` les états en ces temps, à partir des mêmes pas, si bien que `At` donne les
@@ -364,10 +284,9 @@ que prend [plot.Line] : `plot.Line(s.T, s.Y[:, 1])`.
 
 ### Les tolérances
 
-`rtol = 1e-6` et `atol = 1e-9` sont les valeurs par défaut : environ six chiffres justes, là où MATLAB et scipy en
-prennent trois par défaut (`1e-3` et `1e-6`). `atol` est un nombre ou un array, un pour chaque composante, pour des
-composantes d'échelles très différentes. `maxStep` borne la taille d'un pas, et `steps`, un million par défaut, borne
-leur nombre, pas refusés compris.
+`rtol = 1e-6` et `atol = 1e-9` sont les valeurs par défaut : environ six chiffres justes. `atol` est un nombre ou un
+array, un pour chaque composante, pour des composantes d'échelles très différentes. `maxStep` borne la taille d'un pas,
+et `steps`, un million par défaut, borne leur nombre, pas refusés compris.
 
 Ce que promet une tolérance demande de l'attention. À chaque pas, la méthode estime l'erreur qu'elle fait dans ce pas,
 l'*erreur locale*, et ne fait le pas que quand la moyenne quadratique de cette estimation, chaque composante divisée par
@@ -376,9 +295,9 @@ les erreurs locales à mesure que l'équation les emporte : aucune méthode ne l
 vérifient les tests de Cesia, c'est la *proportionnalité à la tolérance* : l'erreur globale baisse à peu près aussi vite
 que la tolérance. Sur l'orbite de Kepler à une excentricité de 0,5, après trois tours, l'erreur de la position vaut 30 à
 65 fois `rtol` de `1e-7` jusqu'à `1e-12`, 270 fois à `1e-5` et 320 fois à `1e-3`. Sur un système *chaotique*, comme
-celui de Lorenz, une petite erreur grandit de façon exponentielle avec le temps : en `t = 12.5`, les trois solvers (les
-codes qui résolvent l'équation) de cette page donnent `x` = -11.891, -11.889 et -11.893 à leurs réglages par défaut, et
-la vraie valeur est -11.896. Un `rtol` plus petit repousse cet horizon plus tard, il ne le supprime pas.
+celui de Lorenz, une petite erreur grandit de façon exponentielle avec le temps : en `t = 12.5`, Solve donne
+`x` = -11.891 avec les réglages par défaut, là où la vraie valeur est -11.896. Un `rtol` plus petit repousse cet
+horizon plus tard, il ne le supprime pas.
 
 ### Les événements
 
@@ -398,26 +317,7 @@ Après chaque pas, Solve compare le signe de chaque `g` aux deux bouts du pas ; 
 [optimize.Root] sur la sortie dense du pas, jusqu'aux derniers bits de `t`. Chaque événement donne `Event`, sa place
 dans la liste, `T` et `Y`. Un `g` qui vaut 0 au premier temps n'est pas un événement, comme le conseillent Shampine et
 Thompson (2000), pour qu'une résolution partie d'un événement ne s'arrête pas aussitôt. Deux passages du même `g` à
-l'intérieur d'un pas s'annulent et sont manqués, comme dans MATLAB et scipy : `maxStep` rend les pas assez courts pour
-les voir.
-
-```python
-def ground(t, y):
-    return y[0]
-ground.terminal = True
-ground.direction = -1
-b = solve_ivp(lambda t, y: [y[1], -9.81], (0, 10), [10, 0], events=ground, rtol=1e-6, atol=1e-9)
-b.t_events[0][0]   # 1.4278431229270643
-```
-
-```matlab
-function [value, isterminal, direction] = ground(t, y)
-  value = y(1); isterminal = 1; direction = -1;
-end
-opts = odeset('RelTol', 1e-6, 'AbsTol', 1e-9, 'Events', @ground);
-[t, y, te, ye, ie] = ode45(@(t, y) [y(2); -9.81], [0 10], [10 0], opts);
-te   % 1.427843122927064
-```
+l'intérieur d'un pas s'annulent et sont manqués : `maxStep` rend les pas assez courts pour les voir.
 
 ### Quand il échoue
 
@@ -445,8 +345,8 @@ end
 p.Stats.Steps -->
 ```
 
-MATLAB et scipy donnent un avertissement et une solution qui finit tôt ; un programme qui ne lit que la solution le
-manque.
+C'est un `Err`, si bien qu'un programme ne peut pas prendre une solution qui finit tôt pour une solution entière ;
+`Partial` garde ce qui a été calculé.
 
 Un mauvais argument, comme `rtol = 0.0`, des temps qui ne croissent pas ni ne décroissent, un `y0` avec un NaN, est un
 bug de l'appelant : une panic qui le nomme. `s.At(t)` hors de la solution aussi.
@@ -467,7 +367,7 @@ v.Error.Message -->
 v.Error.Partial.Stats.Steps -->
 ```
 
-Le `ode45` de MATLAB et le `RK45` de scipy ne disent rien, et prennent des minutes. Solve y fait attention : le test de
+Plutôt que d'y passer des minutes, Solve y fait attention : le test de
 Hairer et Wanner, d'après Shampine (1977), estime $h |\lambda|$, le pas fois la plus grande vitesse de changement le
 long du pas, à partir des deux derniers étages du pas, qui sont au même temps. Au-delà de 3,25, le pas est à la limite
 de ce que la méthode peut supporter sans que ses erreurs grandissent ; sur 15 tels pas, sans 6 pas calmes à la suite
@@ -481,38 +381,14 @@ w.Stats -->
 w.At(3000.0) -->
 ```
 
-La même chose en Python, R et MATLAB, aux mêmes tolérances. Le `ode15s` et le `ode23s` de MATLAB, et le `Radau`, le
-`BDF` et le `LSODA` de scipy, sont leurs méthodes pour les problèmes stiff ; Cesia en a une, choisie sur mesure,
-ci-dessous.
-
-```python
-sol = solve_ivp(lambda t, y: [y[1], 1000 * (1 - y[0] ** 2) * y[1] - y[0]], (0, 3000), [2, 0], method="Radau",
-                rtol=1e-6, atol=1e-9)
-sol.y[:, -1]   # [-1.51060692e+00, 1.17838003e-03]
-```
-
-```r
-library(deSolve)
-vdp <- function(t, y, p) list(c(y[2], 1000 * (1 - y[1]^2) * y[2] - y[1]))
-out <- ode(c(2, 0), c(0, 3000), vdp, NULL, method = "rodas", rtol = 1e-6, atol = 1e-9)
-out[2, ]
-```
-
-```matlab
-vdp = @(t, y) [y(2); 1000 * (1 - y(1)^2) * y(2) - y(1)];
-opts = odeset('RelTol', 1e-6, 'AbsTol', 1e-9);
-[t, y] = ode15s(vdp, [0 3000], [2 0], opts);
-y(end, :)
-```
-
 ### La méthode
 
-Solve se sert de la méthode de Dormand et Prince (1980), celle du `ode45` de MATLAB et du `RK45` de scipy. C'est une
-*méthode de Runge–Kutta* : chaque pas de $t$ à $t + h$ évalue $f$ en 7 *étages*,
-$k_i = f(t + c_i h, y + h \sum_j a_{ij} k_j)$, et les combine en $y_1 = y + h \sum_i b_i k_i$, qui suit la série de
-Taylor de la solution jusqu'à $h^5$ : elle est d'*ordre 5*. Les nombres $a$, $b$ et $c$ sont ceux de l'article. Une
-autre combinaison, $z_1 = y + h \sum_i \beta_i k_i$, est d'ordre 4, et leur différence estime l'erreur du pas sans coût.
-Le dernier étage est $f(t + h, y_1)$, le premier étage du pas suivant, si bien qu'un pas coûte 6 appels de `f`.
+Solve se sert de la méthode de Dormand et Prince (1980). C'est une *méthode de Runge–Kutta* : chaque pas de $t$ à
+$t + h$ évalue $f$ en 7 *étages*, $k_i = f(t + c_i h, y + h \sum_j a_{ij} k_j)$, et les combine en
+$y_1 = y + h \sum_i b_i k_i$, qui suit la série de Taylor de la solution jusqu'à $h^5$ : elle est d'*ordre 5*. Les
+nombres $a$, $b$ et $c$ sont ceux de l'article. Une autre combinaison, $z_1 = y + h \sum_i \beta_i k_i$, est d'ordre 4,
+et leur différence estime l'erreur du pas sans coût. Le dernier étage est $f(t + h, y_1)$, le premier étage du pas
+suivant, si bien qu'un pas coûte 6 appels de `f`.
 
 - **Le test de l'erreur**, tel que le donnent Hairer, Nørsett et Wanner (I, §II.4) :
   $\text{err} = \sqrt{\frac{1}{n} \sum_i ((y_{1,i} - z_{1,i}) / \text{sc}_i)^2}$ avec
@@ -559,7 +435,7 @@ Rodas5P a 8 étages et $\gamma = 0{,}21193756319429014$ ; ses nombres $a$, $c$ e
 avec le package Julia OrdinaryDiffEq.jl. $y_1 = y + \sum_j a_{8j} u_j + u_8$ est d'ordre 5 ; $y + \sum_j a_{8j} u_j$,
 l'argument du dernier étage, est d'ordre 4, si bien que $u_8$ estime l'erreur du pas. Un pas coûte un jacobien, une
 factorisation de $W$ par [num.Lu], 8 résolutions avec elle et 8 appels de `f`. Il n'y a pas d'itération de Newton, comme
-dans les méthodes implicites (`ode15s`, `Radau`, `BDF`), donc pas d'itération qui puisse ne pas converger.
+dans les méthodes implicites, donc pas d'itération qui puisse ne pas converger.
 
 - **Le jacobien** : `jacobian = (t, y) -> J` le donne, une matrice `n × n`, ou un nombre pour un `y0` nombre. Sans lui,
   Solve calcule chaque colonne $j$ par une différence avant, à partir d'un appel de `f` de plus avec $y_j$ déplacé de
@@ -589,8 +465,8 @@ table 2 de Steinebach pour les méthodes de Rosenbrock ; leurs méthodes emboît
 leurs sorties denses ; les ordres observés quand le pas est coupé en deux, 4,0 et 5,9 ; le premier pas du solver contre
 un pas calculé dans le test, et Rodas4, écrit dans le test, comme oracle (une référence sûre) ; puis la décroissance, le
 problème de Prothero et Robinson, un système linéaire de vitesses $-1$, $-10^3$ et $-10^6$, les réactions de Robertson,
-HIRES et OREGO (Hairer et Wanner II, §IV.10) contre des références calculées pour les tests par le `Radau` de scipy à
-`rtol = 1e-13`, la proportionnalité à la tolérance, les événements, les formes et chaque erreur.
+HIRES et OREGO (Hairer et Wanner II, §IV.10) contre des références calculées pour les tests par une méthode Radau IIA
+à `rtol = 1e-13`, la proportionnalité à la tolérance, les événements, les formes et chaque erreur.
 
 ### Dans une cell
 
@@ -633,8 +509,8 @@ plot.Save(g, "lorenz-grid.svg") -->
 ## Les intégrales
 
 [quad.Integral] calcule l'*intégrale* d'une fonction `f` de `a` à `b` : l'aire sous sa courbe, comptée en négatif là où
-la courbe est sous 0. C'est ce que fait `integral` dans MATLAB et `quad` dans scipy. Voici l'intégrale de
-$x^{-1/2} \log(1/x)$ de 0 à 1, qui vaut 4, d'une fonction qui grandit sans limite en 0 :
+la courbe est sous 0. Voici l'intégrale de $x^{-1/2} \log(1/x)$ de 0 à 1, qui vaut 4, d'une fonction qui grandit sans
+limite en 0 :
 
 ```cesia
 use std/quad
@@ -645,42 +521,11 @@ q -->
 
 `Value` est l'intégrale, `Error` l'estimation de son erreur, `Evaluations` les appels de `f`, et `Intervals` les
 morceaux en lesquels l'intervalle a été coupé. `x -> ...` est une fonction écrite sur place :
-`quad.Integral(x -> x * x, 0.0, 3.0)` revient à définir `square(x) = x * x` et à donner `square`. La même chose en
-Python, R et MATLAB, aux mêmes tolérances :
+`quad.Integral(x -> x * x, 0.0, 3.0)` revient à définir `square(x) = x * x` et à donner `square`. Les tolérances sont
+`rtol = 1e-10` et `atol = 1e-12` par défaut, et `limit`, 1 000 par défaut, borne les morceaux.
 
-```python
-import math
-from scipy.integrate import quad
-y, err, info = quad(lambda x: x**-0.5 * math.log(1 / x), 0, 1, epsabs=1e-12, epsrel=1e-10, full_output=1)
-# 4.000000000000071, 2.1582735598713043e-13, info['neval'] 315, info['last'] 8
-```
-
-```r
-integrate(function(x) x^(-0.5) * log(1 / x), 0, 1, rel.tol = 1e-10, abs.tol = 1e-12)
-# 4.0000000000000711, 8 subdivisions
-```
-
-```matlab
-q = integral(@(x) x.^(-0.5) .* log(1 ./ x), 0, 1, 'RelTol', 1e-10, 'AbsTol', 1e-12)
-% 3.999999999976525 in GNU Octave
-```
-
-Le `quad` de scipy et le `integrate` de R font tourner le propre code de QUADPACK, dont Cesia suit la méthode : la même
-valeur jusqu'au dernier bit, à partir des mêmes 315 appels de `f`. L'`integral` de MATLAB est une autre méthode
-(Shampine 2008), et celui de GNU Octave appelle `quadcc`, les règles de Clenshaw et Curtis que Gonnet (2010) a rendues
-adaptatives, qui s'arrête ici à 2.3e-11 de 4.
-
-| Cesia | MATLAB | scipy |
-|---|---|---|
-| `quad.Integral(f, a, b)` | `integral(f, a, b)` | `quad(f, a, b)` |
-| `math.Inf`, `-math.Inf` comme borne | `Inf`, `-Inf` | `np.inf`, `-np.inf` |
-| `rtol = 1e-10`, `atol = 1e-12`, les valeurs par défaut | `'RelTol', 1e-6`, `'AbsTol', 1e-10` | `epsrel=1.49e-8`, `epsabs=1.49e-8` |
-| `points = [c1, c2]` | `'Waypoints', [c1 c2]` | `points=[c1, c2]` |
-| `limit = 1000` morceaux | `'MaxIntervalCount', 650` | `limit=50` |
-| `q.Value`, `q.Error` | `[q, errbnd] = quadgk(...)` | `y, abserr = quad(...)` |
-
-`f` prend un nombre et donne un nombre, si bien que n'importe quelle fonction marche, une avec un `if` aussi ;
-l'`integral` de MATLAB appelle plutôt `f` sur des arrays de points. `f` peut elle-même appeler Integral : une intégrale
+`f` prend un nombre et donne un nombre, si bien que n'importe quelle fonction marche, une avec un `if` aussi. `f` peut
+elle-même appeler Integral : une intégrale
 double, ce sont deux appels imbriqués, ici l'aire du disque de rayon 1, $\pi$, l'intégrale de -1 à 1 de sa corde en $x$,
 elle-même l'intégrale de 1 de $-\sqrt{1 - x^2}$ à $\sqrt{1 - x^2}$ :
 
@@ -747,9 +592,8 @@ $(1 - x^2)^{-1/2} / (x + 1 + 2^{-\alpha})$, singulière aux deux bouts à côté
 $\log(1/x)^{\alpha - 1}$, dont les intégrales sont des valeurs des fonctions [special.Beta] et [special.Gamma] ;
 $x^\alpha e^{-x}$ et $e^{-x^2}$ sur des intervalles infinis ; une oscillation, $x \sin 30x \cos x$ sur $[0, 2\pi]$ ; un
 saut ; des intervalles à l'envers. Sur chacune, la vraie erreur est dans la tolérance et dans `Error` ; et chacune fait
-exactement autant d'appels de `f`, et autant de morceaux, que le `quad` de scipy aux mêmes tolérances, avec la même
-valeur et la même `Error` jusqu'au dernier bit. L'`integral` de GNU Octave en manque 10 sur 42 de plus que la tolérance
-demandée : sur $|x - 1/3|^{-0{,}8}$ de 0,0039, sur $(1 + x)^{-1} x^{-1/2}$ sur $[0, \infty)$ de 1,3e-8.
+exactement autant d'appels de `f`, et autant de morceaux, que le propre code de QUADPACK aux mêmes tolérances, avec la
+même valeur et la même `Error` jusqu'au dernier bit.
 
 ### Quand elle échoue
 
@@ -775,7 +619,7 @@ quad.Integral(x -> math.Sin(x), 0.0, math.Inf).Error.Message -->
 - **La divergence** : la valeur extrapolée et la somme des morceaux diffèrent de plus d'un facteur 100, ou l'erreur est
   au-dessus de l'aire. L'intégrale de $x^{-1{,}1}$ de 0 à 1 est infinie ; l'extrapolation donne $-10 = 1 / (1 - 1{,}1)$,
   la valeur que prend $1 / (p + 1)$, l'intégrale de $x^p$ pour $p > -1$, en $p = -1{,}1$, et le test de divergence la
-  refuse. scipy et R donnent le même $-10$ avec un avertissement.
+  refuse.
 - **Ce que donne `f`** : un NaN, un infini, un texte ou tout autre chose qu'un nombre est un `Err` qui nomme l'endroit :
   `f(0.5) is "a", not a finite number.` Une panic à l'intérieur de `f` reste une panic.
 
@@ -896,18 +740,14 @@ tolérance négative, des `points` hors de l'intervalle, sont des panics qui les
 - A. S. Kronrod. *Nodes and Weights of Quadrature Formulas: Sixteen-Place Tables*. Consultants Bureau, 1965. Les règles.
 - Dirk P. Laurie. "Calculation of Gauss-Kronrod quadrature rules". *Mathematics of Computation* 66(219):1133–1145, 1997.
   <https://doi.org/10.1090/S0025-5718-97-00861-2>. Les règles comme valeurs propres, telles que les tests les calculent.
-- L. F. Shampine. "Vectorized adaptive quadrature in MATLAB". *Journal of Computational and Applied Mathematics*
-  211(2):131–140, 2008. <https://doi.org/10.1016/j.cam.2006.11.021>. L'`integral` de MATLAB.
-- Pedro Gonnet. "Increasing the reliability of adaptive quadrature using explicit interpolants". *ACM Transactions on
-  Mathematical Software* 37(3), 2010. <https://doi.org/10.1145/1824801.1824804>. Le `quadcc` de GNU Octave.
 
 ## Les matrices sparse
 
 Une matrice *sparse* (creuse) a presque toutes ses cellules à 0 : la matrice d'une grille, où chaque point ne touche que
 ses quelques voisins, d'un réseau, d'un circuit. [std/sparse] n'en garde que les non-zéros, colonne par colonne : pour
 chaque colonne, les lignes de ses non-zéros dans l'ordre croissant et leurs valeurs, et l'endroit où chaque colonne
-commence. C'est le format *compressed sparse columns* (CSC, les colonnes creuses compressées), celui de MATLAB et des
-solvers de Davis (2006). Une grille 2-D de 300 × 300 points donne une matrice de 90 000 × 90 000 cellules, 8,1 milliards
+commence. C'est le format *compressed sparse columns* (CSC, les colonnes creuses compressées), celui des solvers de
+Davis (2006). Une grille 2-D de 300 × 300 points donne une matrice de 90 000 × 90 000 cellules, 8,1 milliards
 en tout ; elle contient 448 800 non-zéros, qui prennent 8 MB au lieu de 65 GB.
 
 ```cesia
@@ -919,24 +759,24 @@ sparse.Mul(a, [1.0, 2.0, 3.0]) -->
 sparse.Get(a, 2, 1) -->
 ```
 
-| Cesia | MATLAB | scipy |
-|---|---|---|
-| `sparse.Of(i, j, v, rows, cols)`, des indices à partir de 1, les valeurs d'une même cellule additionnées | `sparse(i, j, v, m, n)` | `csc_array((v, (i, j)), shape = (m, n))`, à partir de 0 |
-| `sparse.Eye(n)`, `sparse.Diags(values, offsets, n)` | `speye(n)`, `spdiags(B, d, n, n)` | `eye_array(n)`, `diags_array(values, offsets = d)` |
-| `sparse.Kron(a, b)`, `sparse.Add(a, b)`, `sparse.Scale(c, a)` | `kron(A, B)`, `A + B`, `c * A` | `kron(A, B)`, `A + B`, `c * A` |
-| `sparse.Mul(a, x)` | `A * x` | `A @ x` |
-| `sparse.Transpose(a)`, `sparse.Dense(a)`, `sparse.Get(a, i, j)` | `A'`, `full(A)`, `A(i, j)` | `A.T`, `A.toarray()`, `A[i, j]` |
-| `sparse.Solve(a, b)` | `A \ b` | `spsolve(A, b)` |
-| `sparse.Read(path)` | (aucun) | `scipy.io.mmread(path)` |
+Les fonctions de std/sparse :
 
-Cesia n'a pas d'opérateurs sur les structs, donc là où MATLAB écrit `A * x` et `A + B`, Cesia écrit `sparse.Mul(a, x)`
-et `sparse.Add(a, b)` : une fonction pour chacun, et pas de seconde façon.
+- `sparse.Of(i, j, v, rows, cols)` construit une matrice à partir de ses non-zéros, avec des indices à partir de 1 ;
+  `sparse.Eye(n)` donne l'identité, et `sparse.Diags(values, offsets, n)` une matrice à partir de ses diagonales ;
+- `sparse.Add(a, b)`, `sparse.Scale(c, a)` et `sparse.Kron(a, b)` donnent une somme, `a` fois un nombre et un produit
+  de Kronecker, et `sparse.Transpose(a)` la transposée ;
+- `sparse.Mul(a, x)` multiplie `a` par un array, et `sparse.Solve(a, b)` résout `a x = b` ;
+- `sparse.Dense(a)` donne `a` comme une matrice dense, `sparse.Get(a, i, j)` une cellule, et `sparse.Read(path)` lit un
+  fichier Matrix Market.
+
+Cesia n'a pas d'opérateurs sur les structs, donc un produit s'écrit `sparse.Mul(a, x)` et une somme
+`sparse.Add(a, b)` : une fonction pour chacun, et pas de seconde façon.
 
 ### Construire une matrice sparse
 
 [sparse.Of] prend trois arrays de même longueur, la ligne `i[k]`, la colonne `j[k]` et la valeur `v[k]` de chaque
 non-zéro, puis la taille. Les valeurs données pour la même cellule sont additionnées, et une cellule dont la somme vaut
-0.0 n'est pas gardée, comme le fait le `sparse` de MATLAB : `Nnz` compte les cellules qui ne valent pas 0. Un indice qui
+0.0 n'est pas gardée : `Nnz` compte les cellules qui ne valent pas 0. Un indice qui
 n'est pas un nombre entier de 1 à `rows` ou à `cols` est une panic qui le nomme, comme `i[2] is 5`.
 
 [sparse.Diags] met un nombre, ou un array, sur chaque diagonale : 0 est la diagonale principale, 1 celle du dessus, -1
@@ -954,7 +794,7 @@ a = sparse.Add(sparse.Kron(sparse.Eye(k), t), sparse.Kron(t, sparse.Eye(k)))
 
 ### Résoudre a x = b
 
-[sparse.Solve] résout `a x = b` pour une `a` carrée, comme le `A \ b` de MATLAB. `b` est un array de `a.Rows` nombres,
+[sparse.Solve] résout `a x = b` pour une `a` carrée. `b` est un array de `a.Rows` nombres,
 et `x` a sa forme, ou une matrice de `a.Rows` lignes, une colonne pour chaque second membre. La chaleur en chaque point
 d'une plaque carrée dont le bord est tenu à 0, chauffée uniformément, est la solution de l'équation de Poisson, ici sur
 une grille de 50 × 50 points :
@@ -967,34 +807,6 @@ t = sparse.Diags([-1.0, 2.0, -1.0], [-1, 0, 1], k)
 a = sparse.Add(sparse.Kron(sparse.Eye(k), t), sparse.Kron(t, sparse.Eye(k)))
 u = sparse.Solve(a, matrix.Ones(1, k * k) / ((k + 1.0) ^ 2))!
 list.Max(u) -->
-```
-
-La même chose en Python, R et MATLAB :
-
-```python
-import numpy as np, scipy.sparse as sp, scipy.sparse.linalg as sla
-k = 50
-t = sp.diags_array([-1.0, 2.0, -1.0], offsets=[-1, 0, 1], shape=(k, k))
-a = (sp.kron(sp.eye_array(k), t) + sp.kron(t, sp.eye_array(k))).tocsc()
-u = sla.spsolve(a, np.ones(k * k) / (k + 1.0) ** 2)
-u.max()   # 0.07360100807413761
-```
-
-```r
-library(Matrix)
-k <- 50
-t <- bandSparse(k, k, -1:1, list(rep(-1, k - 1), rep(2, k), rep(-1, k - 1)))
-a <- kronecker(Diagonal(k), t) + kronecker(t, Diagonal(k))
-u <- solve(a, rep(1, k * k) / (k + 1)^2)
-max(u)   # 0.07360101
-```
-
-```matlab
-k = 50;
-t = spdiags(ones(k, 1) * [-1 2 -1], -1:1, k, k);
-a = kron(speye(k), t) + kron(t, speye(k));
-u = a \ (ones(k * k, 1) / (k + 1)^2);
-max(u)   % 0.073601
 ```
 
 `Solve` donne un `Ok` de `x`, ou un `Err` de sorte `"sparse"` quand `a` est singulière, quand une colonne de sa
@@ -1015,8 +827,7 @@ de la grille, le facteur contiendrait 27 millions de non-zéros ; dans l'ordre q
 - **L'ordre** : le *degré minimum*, qui élimine d'abord l'inconnue qui a le moins de voisins, sous la forme approchée
   d'Amestoy, Davis et Duff (1996), AMD : il borne chaque degré au lieu de le compter, fusionne les inconnues dont les
   voisins sont les mêmes, et met en dernier une inconnue reliée à presque toutes les autres. Sur la grille de 300 × 300,
-  son ordre donne exactement le fill de l'AMD de SuiteSparse, dont se servent MATLAB et GNU Octave : 2 928 059
-  non-zéros.
+  son ordre donne exactement le fill de l'AMD de SuiteSparse : 2 928 059 non-zéros.
 - **Symétrique et définie positive**, comme la matrice de la grille : la factorisation de Cholesky, `a = L L'` (Davis
   2006, ch. 4). Son *arbre d'élimination* (Liu 1990), où le parent d'une colonne est la première ligne sous sa diagonale
   qu'elle remplit, donne la forme de `L` avant tout calcul : le compte de chaque colonne, puis ses *supernodes* (ses
@@ -1044,10 +855,9 @@ de la grille, le facteur contiendrait 27 millions de non-zéros ; dans l'ordre q
   ligne. L'ordre est alors AMD sur la forme de `a + a'` pour une `a` presque symétrique, sinon sur celle de `a' a`, avec
   chaque pivot le plus grand de sa colonne.
 
-Comme le fait l'antislash de MATLAB, `Solve` essaie Cholesky sur une matrice symétrique dont la diagonale est au-dessus
-de 0 ; un pivot qui n'est pas au-dessus de 0 montre qu'elle n'est pas définie positive, et LU prend le relais. Ensuite,
-quand le résidu `|a x - b|` est au-dessus de `n eps |a| |x|`, un pas de *raffinement itératif* résout pour le résidu et
-corrige `x`.
+`Solve` essaie d'abord Cholesky sur une matrice symétrique dont la diagonale est au-dessus de 0 ; un pivot qui n'est pas
+au-dessus de 0 montre qu'elle n'est pas définie positive, et LU prend le relais. Ensuite, quand le résidu `|a x - b|`
+est au-dessus de `n eps |a| |x|`, un pas de *raffinement itératif* résout pour le résidu et corrige `x`.
 
 ### Vérifier une solution
 
@@ -1069,7 +879,7 @@ est `i (n + 1 - i) / 2`, et celle en 2-D, dont les vecteurs propres `sin(p π i 
 l'élimination dense sur des matrices au hasard définies positives et non symétriques, avec des pivots hors de la
 diagonale ; et sur des entrées singulières, indéfinies et mauvaises. Sur huit matrices de la collection Harwell-Boeing
 (nos4, bcsstk01, bcsstk14, 1138_bus, gr_30_30, west0479, orsirr_1, sherman1), son erreur inverse vaut au plus 0,02
-`n eps`, comme celles de scipy et d'Octave.
+`n eps`.
 
 ### Les fichiers Matrix Market
 
@@ -1095,8 +905,7 @@ fichier `skew-symmetric` la partie sous la diagonale, mise en miroir avec le sig
 sparse.Read("laplace.mtx") then result.MapOk(sparse.Dense) -->
 ```
 
-Il a besoin de la permission de lecture. Le `mmread` de scipy lit les mêmes fichiers ; MATLAB et Octave n'ont pas de
-lecteur à eux.
+Il a besoin de la permission de lecture.
 
 ### Une plaque dans une cell
 
@@ -1278,16 +1087,6 @@ Aucun des deux ne tire de nombre au hasard : le même appel donne la même répo
 - A. Prothero, A. Robinson. "On the stability and accuracy of one-step methods for solving stiff systems of ordinary
   differential equations". *Mathematics of Computation* 28(125):145–162, 1974.
   <https://doi.org/10.1090/S0025-5718-1974-0331793-2>. Leur problème de test.
-- Linda R. Petzold. "Automatic selection of methods for solving stiff and nonstiff systems of ordinary differential
-  equations". *SIAM Journal on Scientific and Statistical Computing* 4(1):136–148, 1983.
-  <https://doi.org/10.1137/0904010>. Le passage des méthodes d'Adams aux méthodes BDF de `LSODA`, face auquel Solve est
-  mesuré.
-- Lawrence F. Shampine, Mark W. Reichelt. "The MATLAB ODE Suite". *SIAM Journal on Scientific Computing* 18(1):1–22,
-  1997. <https://doi.org/10.1137/S1064827594276424>. Le `ode15s` et le `ode23s` de MATLAB, dont ceux d'Octave gardent
-  les noms.
-- Alan C. Hindmarsh, Peter N. Brown, Keith E. Grant, Steven L. Lee, Radu Serban, Dan E. Shumaker, Carol S. Woodward.
-  "SUNDIALS: Suite of nonlinear and differential/algebraic equation solvers". *ACM Transactions on Mathematical
-  Software* 31(3):363–396, 2005. <https://doi.org/10.1145/1089014.1089020>. IDA, que lance le `ode15s` d'Octave.
 
 
 ## La suite

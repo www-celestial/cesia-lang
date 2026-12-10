@@ -20,8 +20,8 @@ pas besoin de TLS ; tout autre hôte a TLS, vérifié, par défaut. `docker rm -
 ## L'URL
 
 `postgres://USER:PASSWORD@HOST:PORT/DATABASE`, ou `postgresql://` ; le port est 5432 quand il est omis. Les options de
-[Serveurs SQL](sql.md#ouvrir-un-serveur) s'appliquent, et `host=/run/postgresql` passe par le socket Unix de ce dossier,
-comme le fait `psql` : le login est alors celui de la ligne `local` du `pg_hba.conf` du serveur, souvent `peer` ou
+[Serveurs SQL](sql.md#ouvrir-un-serveur) s'appliquent, et `host=/run/postgresql` passe par le socket Unix de ce dossier :
+le login est alors celui de la ligne `local` du `pg_hba.conf` du serveur, souvent `peer` ou
 `trust`, et n'a pas besoin de TLS.
 
 | `sslmode` | Ce qu'il vérifie | Quand |
@@ -31,7 +31,7 @@ comme le fait `psql` : le login est alors celui de la ligne `local` du `pg_hba.c
 | `verify-ca` | TLS, un certificat signé par une autorité connue | un serveur dont le nom n'est pas dans son certificat |
 | `verify-full` | TLS, signé, et au nom de l'hôte | tout autre hôte, par défaut |
 
-`prefer` et `allow`, que libpq connaît, sont refusés : ils retomberaient sur une connexion sans TLS dès qu'un *man in
+`prefer` et `allow`, deux autres modes des URL de PostgreSQL, sont refusés : ils retomberaient sur une connexion sans TLS dès qu'un *man in
 the middle* (quelqu'un placé sur le chemin, qui lit et change ce qui passe) dirait que le serveur ne le fait pas.
 
 ## Les logins

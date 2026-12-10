@@ -36,7 +36,7 @@ image.Info(img)! then [it.Width, it.Height, it.Format, it.Alpha] --> [64, 64, "p
 | Format | Lu | Écrit | Notes |
 | --- | --- | --- | --- |
 | JPEG | oui | oui | progressif avec `progressive = true` ; pas d'alpha (de transparence) : une image transparente est posée sur `background` |
-| PNG | oui | oui | une `quality` fait un PNG à palette, comme pngquant |
+| PNG | oui | oui | une `quality` fait un PNG à palette |
 | WebP | oui | oui | avec perte, sans perte, animé |
 | AVIF | oui | oui | AV1 dans HEIF : les plus petits fichiers du web, les plus lents à écrire |
 | JPEG XL | oui | oui | recompression sans perte d'un JPEG, avec perte, sans perte |

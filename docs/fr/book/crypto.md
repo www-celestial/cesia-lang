@@ -76,7 +76,7 @@ où l'une après l'autre prenaient 3 645 ms ; voir [C et C++](c.md#un-appel-qui-
 un essai après l'autre. C'est une *timing attack* (une attaque par la mesure du temps). [crypto.IsSame] compare deux textes
 en un temps qui ne dépend que de leur longueur : servez-vous-en pour tous les secrets, un token (la suite d'octets secrète
 qu'un programme présente pour prouver ses droits), un HMAC, un hash. Il lit chaque octet des deux et rassemble leurs
-différences par un `or`, sans branche sur elles, comme le fait en OCaml eqaf, la comparaison de MirageOS ; deux textes de
+différences par un `or`, sans branche sur elles ; deux textes de
 longueurs différentes diffèrent tout de suite, puisqu'une longueur n'est pas un secret. Ses réponses sont celles de
 `sodium_memcmp` de libsodium, ce que vérifie `tests/crypto/crypto.ce`.
 
@@ -135,7 +135,7 @@ Un algorithme porte le nom que lui donne JOSE, le JSON signé des JWT, l'un de [
 RSASSA-PKCS1-v1_5 avec SHA-256 (RFC 8017) ; `"PS256"`, RSASSA-PSS avec SHA-256, MGF1 avec SHA-256 et un salt (des
 octets au hasard mêlés à la signature) de 32 octets, comme le demandent la RFC 7518 et la RFC 8230 ; `"ES256"`, ECDSA sur
 P-256 avec SHA-256 (FIPS 186-5). Une clé publique est le DER (la forme binaire des structures d'ASN.1) d'une
-*SubjectPublicKeyInfo*, la forme que lisent OpenSSL, Java et Go ; une clé secrète le DER d'une PrivateKeyInfo de *PKCS #8*,
+*SubjectPublicKeyInfo*, la forme binaire standard que lit OpenSSL ; une clé secrète le DER d'une PrivateKeyInfo de *PKCS #8*,
 ce qu'écrit `openssl pkey -outform DER`. [crypto.KeyPair] fait une paire, RSA de 2048 bits ou un point de P-256 :
 
 ```cesia norun

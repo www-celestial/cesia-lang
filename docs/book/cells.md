@@ -1,7 +1,7 @@
 # Cells
 
-A *notebook* is code cut into *cells*, pieces that run one at a time, each with its result under it: Jupyter and Pluto.jl
-are notebooks. In Cesia a notebook is a normal `.ce` file, cut by comments, and [std/cells] runs it: cells that depend on a
+A *notebook* is code cut into *cells*, pieces that run one at a time, each with its result under it. In
+Cesia a notebook is a normal `.ce` file, cut by comments, and [std/cells] runs it: cells that depend on a
 cell run again when it does, as in a *reactive* notebook. The file stays a program: `cesia run` runs it from the top, and
 gives what the cells give. Cemacs draws the results under the cells; this page is the engine under it, for any tool.
 
@@ -87,8 +87,8 @@ cells.ToRun(a, 3) -->
 
 This is the model of Pluto.jl, whose README says: "When you change a variable, Pluto automatically re-runs the cells
 that refer to it", and "deleted code leaves no trace". A deleted cell's names are forgotten with [cells.Forget], and the
-cells that read them show the third rule's error. One difference: Pluto lets cells sit in any order, and Cesia doesn't,
-by the second rule, so that `cesia run` computes what the cells show.
+cells that read them show the third rule's error. The cells keep the order of the file, by the second rule, so that
+`cesia run` computes what the cells show.
 
 A cell run again repeats what it does besides its value: it prints again, writes its files again. Nothing hides that: a
 cell that must write once is better run once, on purpose.
@@ -122,7 +122,7 @@ end
 ```
 
 A cell shows the value of its last expression, and [cells.Show] shows more on the way: a graph, a table, a matrix or the
-text of any value, at its place among what the cell prints, as `display` does in Jupyter. Two graphs in one cell:
+text of any value, at its place among what the cell prints. Two graphs in one cell:
 
 ```cesia norun
 use std/cells

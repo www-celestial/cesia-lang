@@ -8,8 +8,8 @@ goes there.
 
 ## A type after a name
 
-A type comes after the name of a field or of a parameter. The type of a function's result comes after its parameters, as in
-Go:
+A type comes after the name of a field or of a parameter. The type of a function's result comes after its
+parameters:
 
 ```cesia
 struct Car
@@ -33,10 +33,8 @@ and the interfaces further down.
 ## Checked when a value comes in
 
 Cesia checks a written type *while the program runs*, at the place where a value comes in, and `cesia check` adds what it
-can tell before: a value that surely can't fit. That is neither of the two common ways. Python's type hints are never
-checked when the program runs, only by a separate tool such as mypy, and TypeScript erases its types before the code
-runs; Java, Go and OCaml check every type before the program runs, *static typing*, and refuse a program they can't
-prove. Cesia's types are closest to the *contracts* of Racket: a promise checked at the boundary it is written on.
+can tell before: a value that surely can't fit. A type is a promise checked at the boundary it is written on, not a proof
+asked of the whole program before it runs.
 
 A field is checked when the struct is built and each time the field is written. A parameter is checked at each call, and a
 result each time the function gives one. A value of the wrong type is a bug: the program stops and says which name wanted
@@ -162,7 +160,7 @@ Car.From({Mass: "heavy"}) -->
 
 ## Interfaces
 
-An interface lists methods, without code. A value meets it when it has each of these methods: nothing declares it, as in Go. This is
+An interface lists methods, without code. A value meets it when it has each of these methods: nothing declares it. This is
 [structural typing](glossary.md#structural-typing).
 An interface is a type like the others:
 

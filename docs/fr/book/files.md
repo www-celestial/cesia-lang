@@ -345,8 +345,8 @@ port = if value.IsMissing(given) 8080 else text.Number(given) end
 
 [sys.Run] lance un programme jusqu'à sa fin et donne son exit code, ce qu'il a écrit, et ses erreurs. Elle demande
 `--allow exec`, ou `exec=git` pour un seul programme. Les arguments sont une liste : aucun shell ne les lit, donc un nom
-qui contient un espace ou un `;` reste un seul argument. Cela exclut la *shell injection* : avec un shell, comme le
-`os.system` de Python, un fichier nommé `x; touch owned` donné en argument lancerait le `touch`, une seconde commande que
+qui contient un espace ou un `;` reste un seul argument. Cela exclut la *shell injection* : avec un shell, un
+fichier nommé `x; touch owned` donné en argument lancerait le `touch`, une seconde commande que
 personne n'a écrite.
 
 ```cesia norun
@@ -459,7 +459,7 @@ date.ZoneAbbreviation(date.ToUnix(noon), paris)   (* "CEST" *)
 ```
 Deux fois par an une horloge saute une heure ou en montre une deux fois. 02:30 n'existe pas à Paris le 29 mars 2026 :
 [date.AtZone] la décale de l'heure sautée, à 03:30. 02:30 le 25 octobre vient deux fois, à l'heure d'été puis à l'heure
-d'hiver : il donne la première, comme le font `ZonedDateTime` de Java et `zoneinfo` de Python. [date.NextChange] donne
+d'hiver : il donne la première. [date.NextChange] donne
 l'instant du prochain changement, et [date.IsSummerTime] dit si l'heure d'été est en cours :
 
 ```cesia norun
@@ -472,7 +472,7 @@ propre dossier ; les mêmes exemples tournent dans la référence de chaque fonc
 
 Un fichier de la base (le format TZif, [RFC 9636](references.md#textes-et-formats)) liste les changements d'un lieu
 jusqu'à quelques décennies devant, puis finit par une règle sous la forme de la variable `TZ` de POSIX,
-`CET-1CEST,M3.5.0,M10.5.0/3`, que [date.Zone] applique à chaque année suivante, comme le fait le package `time` de Go :
+`CET-1CEST,M3.5.0,M10.5.0/3`, que [date.Zone] applique à chaque année suivante :
 les horloges de 2150 sont celles de la loi d'aujourd'hui. [date.PosixZone] fait une zone d'une telle règle,
 [date.FixedZone] une zone d'un offset fixe, [date.UtcZone] est UTC, et [date.ZoneNames] liste les noms que le système
 connaît. Un nom est fait de lettres, de chiffres et de `/ _ - +`, et ne sort jamais du dossier : un nom donné par un
