@@ -2,6 +2,19 @@
 
 ## 1.3.0 (2026-12-10)
 
+A big one. Programs written for 1.2 run as they did; what grows is what you can reach from them:
+
+- **Images** with `std/image`: read, resize, crop, rotate and write JPEG, PNG, WebP, AVIF and more, in a worker walled
+  off from the rest of the program.
+- **Servers**: HTTP/3, QUIC and WebTransport; OpenTelemetry traces, metrics and logs; templates that escape each value
+  for the place it lands; live screens that outlive a dropped connection.
+- **Databases**: `std/sql` speaks PostgreSQL, MySQL and MariaDB beside SQLite.
+- **Language**: imports by name, `use std/result {Ok, Err}`, and annotations you declare yourself.
+- **Errors you can look up**: each message ends with a code such as `[E0201]`; `cesia explain E0201` says what it means
+  and how to fix it, `cesia check --fix` makes the safe fixes, and editors get the same fixes from the language server.
+- **Native packages** load again: the release carries the interface that Cepheus's engine needs, which 1.1.0 to 1.2.1
+  lacked.
+
 ### Images
 
 - `std/image`: images read, changed and written on libvips 8.15 or later, in a worker process walled in. Reads JPEG,
