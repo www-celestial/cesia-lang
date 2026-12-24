@@ -264,6 +264,7 @@ and sched = {
   mutable current : ctx option;  (** the running fiber *)
   mutable alone : ctx option;  (** the fiber that fiber.Run runs in place: no other gets a turn before it ends or waits *)
   mutable runs : int;  (** how many it runs so, one inside the other *)
+  mutable ran : int;  (** the steps of the last ones that ended, toward a full checkpoint of who called them *)
 }
 
 and world = {
