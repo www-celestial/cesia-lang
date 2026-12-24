@@ -1,0 +1,27 @@
+(** The limits in fiber.Run, as in a fiber: too much memory and a value nested too deep stop that run alone, an Err; the
+    steps are the whole program's. *)
+use std/fiber
+use std/io
+use std/matrix
+use std/value
+
+defn greedy()
+  x = matrix.Zeros(4000000)
+  x[1]
+end
+defn nested(n)
+  x = []
+  for _ in 1..n
+    x = [x]
+  end
+  value.Text(x)
+end
+t = fiber.Spawn(() -> io.Print("another fiber"))
+io.Print(fiber.Run(greedy).Error.Message)
+io.Print(fiber.Run(() -> nested(20000)).Error.Message)
+io.Print(fiber.Run(() -> matrix.Zeros(1000)[1]))
+fiber.Wait(t)
+defn forever()
+  while true end
+end
+fiber.Run(forever)

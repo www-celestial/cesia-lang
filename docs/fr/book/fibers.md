@@ -118,6 +118,34 @@ fiber.Wait(broken).Error.Message -->
 Un serveur marche ainsi : une requête dont le handler (la fonction qui répond à la requête) a un bug reçoit un `500`, et
 les autres requêtes continuent.
 
+### Sur place : Run
+
+[fiber.Wait] cède la place : toutes les autres fibers prêtes tournent avant que l'appelant continue. Une fonction qui lit
+un état, en calcule un nouveau et l'écrit peut ne pas le vouloir : une autre fiber pourrait changer l'état entre-temps, et
+ce qu'elle a écrit serait perdu. [fiber.Run] fait tourner une fonction tout de suite, dans le tour de l'appelant, et donne
+le même `Ok` ou `Err` ; aucune autre fiber ne tourne avant que la fonction finisse :
+
+```cesia
+said = fiber.Channel()
+fiber.Spawn(() -> fiber.Send("the other fiber", said))
+
+inPlace = fiber.Run(() -> math.Div(1, 0))
+inPlace.Error.Message -->
+fiber.Receive(said, timeout = 0).Error.Kind --> "timeout"
+
+fiber.Wait(fiber.Spawn(() -> 1)) -->
+fiber.Receive(said, timeout = 0) -->
+```
+
+L'autre fiber était prête depuis le début : elle n'a pas eu de tour pendant [fiber.Run], et l'a eu à [fiber.Wait].
+
+- Une fonction qui attend, un [sys.Sleep] ou un channel, cède la place à son attente comme partout ailleurs : les autres
+  tournent, et l'appelant continue une fois la fonction finie.
+- Un long calcul ne donne aucun tour tant que [fiber.Run] le fait tourner : tout le reste s'arrête jusqu'à sa fin, dans une
+  page son dessin aussi. Gardez-le court, et donnez un rapport d'une seconde à [fiber.Spawn]. Une boucle de beaucoup de
+  petits appels cède toujours la place entre deux d'entre eux.
+- Au plus 200 tournent l'une dans l'autre : au-delà, la limite `depth` arrête le programme.
+
 ## Channels
 
 Un channel porte des valeurs d'une fiber à une autre, dans l'ordre où elles ont été envoyées : c'est le

@@ -46,6 +46,9 @@ val checkpoint : ctx -> int -> int -> unit
 (** Counts the last steps of a fiber that ends; the limit of steps, reached there, names the site that spawned it. *)
 val settle : ctx -> int -> unit
 
+(** Counts the steps of a fiber that ended in its caller's turn toward the caller's next full checkpoint. *)
+val took : ctx -> ctx -> unit
+
 (** Under a limit of steps, takes the steps a fiber about to wait spent since its last checkpoint off what is left, so
     that the others run within what is truly left. *)
 val pause : ctx -> unit

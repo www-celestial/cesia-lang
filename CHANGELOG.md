@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.0 (unreleased)
+
+A function run in place, its panic a value: `fiber.Run`.
+
+### Fibers
+
+- `fiber.Run(f)` runs f at once, in the caller's turn, and gives an `Ok` of its value or an `Err` of its panic, as
+  `fiber.Wait(fiber.Spawn(f))` does. That pair lets every ready fiber run in between, so that a state read before and
+  written after could lose what another fiber wrote. With `fiber.Run` no other fiber runs before f ends, unless f waits:
+  [In place: Run](docs/book/fibers.md#in-place-run). The same in a page, where it needs no JSPI as long as f doesn't wait.
+
+### Fixes
+
+- In a program compiled to WebAssembly, the trace of an error in a fiber ends with the function that spawned it, as
+  under `cesia run`.
+
 ## 1.3.3 (2026-12-10)
 
 One fix: `cesia check` finds nothing wrong in a label.

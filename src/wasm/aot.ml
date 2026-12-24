@@ -1691,7 +1691,8 @@ let () =
       let f = Wasm.func rt.m "x_fiber" [ Rt.nn rt.fib; Rt.nn rt.fn ] [] in
       let call0 = dyn_call st 0 in
       f.body <-
-        [ Lget 0; Gset (Rt.current rt); I32 0; Gset (depth rt); I32 0; I32 (-1); store32 (calls + 4);
+        [ Lget 0; Gset (Rt.current rt); I32 0; Gset (depth rt);
+          I32 0; Lget 0; struct_get rt.fib Rt.fb_site; store32 (calls + 4);  (* the place that started it, last in its trace *)
           Lget 0; struct_get rt.fib Rt.fb_cancelled; If (Bnone, [ host rt "unwind" ], []);
           Lget 0; struct_get rt.fib Rt.fb_task; Cast (false, T rt.task) ]
         @ Rt.ok_of rt [ Lget 1; I32 (-1); Call call0 ] @ [ call rt "finish" ];
@@ -1702,6 +1703,9 @@ let () =
   reg "fiber" "Spawn" (fun fc a pos k ->
       fiber_entry fc.st;
       give fc k (opt fc a.(0) @ site fc pos @ [ call fc.st.rt "spawn" ]));
+  reg "fiber" "Run" (fun fc a pos k ->
+      fiber_entry fc.st;
+      give fc k (opt fc a.(0) @ site fc pos @ [ call fc.st.rt "run" ]));
   reg "fiber" "Wait" (fun fc a pos k -> Rt.for_fibers fc.st.rt; give fc k (opt fc a.(0) @ opt fc a.(1) @ site fc pos @ [ call fc.st.rt "wait" ]));
   reg "fiber" "Cancel" (fun fc a pos k -> give fc k (opt fc a.(0) @ site fc pos @ [ call fc.st.rt "cancel" ]));
   reg "fiber" "Channel" (fun fc a pos k -> give fc k (opt fc a.(0) @ site fc pos @ [ call fc.st.rt "chan_make" ]));

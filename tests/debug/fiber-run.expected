@@ -1,0 +1,6 @@
+frame inner fiber-run.ce:2
+n = 1
+frame <anonymous> fiber-run.ce:5
+Ok(2)
+next
+exit 0

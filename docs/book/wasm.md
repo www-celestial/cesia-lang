@@ -279,6 +279,10 @@ its last yield alone, as in the first version of this loader, the first checkpoi
 middle of a frame, which then came a frame late: each of the 10 checkpoints of a scroll of the page of Ceres did so. And
 every million steps, as `cesia run`, the fibers ready run.
 
+*A function in place.* [fiber.Run] starts its fiber on a stack of its own above the caller's, in the same turn, and no
+checkpoint gives anything back until it ends or waits: a page neither paints nor takes a click meanwhile, so what it runs
+stays short. It is a plain call in a browser without JSPI, where it works as long as the function doesn't wait.
+
 ## JavaScript
 
 [js.Call]`(module, name, args)` calls the function `name` of a module of JavaScript: a path

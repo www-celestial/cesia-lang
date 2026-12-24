@@ -110,6 +110,34 @@ fiber.Wait(broken).Error.Message -->
 
 A server works this way: a request whose handler has a bug gets a `500`, and the other requests go on.
 
+### In place: Run
+
+[fiber.Wait] gives way: every other fiber that is ready runs before the caller goes on. A function that reads a state,
+computes a new one and writes it back may not want that, as another fiber could change the state in between, and what it
+wrote would be lost. [fiber.Run] runs a function at once, in the caller's turn, and gives the same `Ok` or `Err`; no
+other fiber runs before the function ends:
+
+```cesia
+said = fiber.Channel()
+fiber.Spawn(() -> fiber.Send("the other fiber", said))
+
+inPlace = fiber.Run(() -> math.Div(1, 0))
+inPlace.Error.Message -->
+fiber.Receive(said, timeout = 0).Error.Kind --> "timeout"
+
+fiber.Wait(fiber.Spawn(() -> 1)) -->
+fiber.Receive(said, timeout = 0) -->
+```
+
+The other fiber was ready all along: it had no turn during [fiber.Run], and got it at [fiber.Wait].
+
+- A function that waits, for a [sys.Sleep] or a channel, gives way at its wait as anywhere else: the others run, and the
+  caller goes on once the function has ended.
+- A long computation gives no turn while [fiber.Run] runs it, so everything else stands still until it ends, in a page
+  its drawing too: keep it short, and give a report of a second to [fiber.Spawn]. A loop of many short runs still gives
+  way between two of them.
+- At most 200 run one inside the other: past it, the limit `depth` stops the program.
+
 ## Channels
 
 A channel carries values from one fiber to another, in the order they were sent: this is

@@ -1,0 +1,130 @@
+use std/bug
+use std/fiber
+use std/io
+use std/list
+use std/result
+use std/sys
+
+(* fiber.Run: a function run at once, its panic an Err, no other fiber in between; the same in a page and with cesia run.
+   Each case starts with a fiber ready, which writes its line when it gets its turn. *)
+defn beside(name)
+  fiber.Spawn(() -> io.Print("  another fiber,", name))
+end
+defn turned(n)
+  s = 0
+  for k in 1..n
+    s = s + k
+  end
+  s
+end
+defn failing(x)
+  bug.Panic("no $x")
+end
+deep(n) = if n == 0 failing("depth") else 0 + deep(n - 1) end
+
+io.Print("a value")
+t = beside("after the value")
+io.Print(fiber.Run(() -> 6 * 7))
+io.Print("  ran")
+fiber.Wait(t)
+
+io.Print("a panic")
+t = beside("after the panic")
+r = fiber.Run(() -> failing("way"))
+io.Print(" ", r.Error.Message, r.Error.Kind, r.Error.File, r.Error.Line)
+io.Print(" ", fiber.Run(() -> 1 + "a").Error.Kind)
+io.Print(" ", fiber.Run(() -> deep(20)).Error.Message)
+fiber.Wait(t)
+
+io.Print("runs in runs")
+t = beside("after them")
+defn outer()
+  a = fiber.Run(() -> 1)
+  b = fiber.Run(() -> fiber.Run(() -> failing("inner")))
+  c = fiber.Run(() -> 3)
+  [a.Value, b.Value.Error.Message, c.Value]
+end
+io.Print(" ", fiber.Run(outer))
+within(n) = if n == 0 0 else 1 + fiber.Run(() -> within(n - 1)).Value end
+io.Print(" ", within(199))
+fiber.Wait(t)
+
+io.Print("in a function of std")
+t = beside("after the list")
+io.Print(" ", list.Map(x -> fiber.Run(() -> turned(x)).Value, [1, 2, 3, 4]))
+fiber.Wait(t)
+
+io.Print("a long one")
+t = beside("after the long one")
+io.Print(" ", fiber.Run(() -> turned(3500000)))
+io.Print("  still alone")
+fiber.Wait(t)
+
+io.Print("many of them give way")
+gone = fiber.Channel()
+fiber.Spawn(() -> fiber.Close(gone))
+shut() = fiber.Receive(gone, timeout = 0).Error.Kind == "closed"
+turns = 0
+while not shut()
+  fiber.Run(() -> turned(30000))
+  turns += 1
+end
+io.Print(" ", turns > 1, turns < 100)
+
+io.Print("one that waits")
+ch = fiber.Channel()
+t = beside("while it waits")
+sender = fiber.Spawn(() -> fiber.Send("sent", ch))
+io.Print(" ", fiber.Run(() -> fiber.Receive(ch)))
+io.Print(" ", fiber.Run(() -> fiber.Run(() -> sys.Sleep(0.01))))
+defn late()
+  sys.Sleep(0)
+  failing("later")
+end
+io.Print(" ", fiber.Run(late).Error.Message)
+defn waitsThenLong()
+  sys.Sleep(0)
+  beside("in its long part")
+  turned(2500000)
+end
+io.Print(" ", fiber.Run(waitsThenLong))
+io.Print("  done")
+
+io.Print("a fiber cancelled")
+log = fiber.Channel()
+defn work()
+  fiber.Run() do
+    sys.Sleep(0.01)
+    fiber.Send("the run ended", log)
+  end
+  fiber.Send("never", log)
+end
+t = fiber.Spawn(work)
+sys.Sleep(0)
+fiber.Cancel(t)
+io.Print(" ", fiber.Wait(t).Error.Kind, fiber.Receive(log).Value, fiber.Receive(log, timeout = 0.02).Error.Kind)
+inbox = fiber.Channel()
+defn stopping()
+  me = fiber.Receive(inbox).Value
+  fiber.Run(() -> fiber.Cancel(me))
+  fiber.Send("to its next wait", log)
+  sys.Sleep(0)
+  fiber.Send("never", log)
+end
+t = fiber.Spawn(stopping)
+fiber.Send(t, inbox)
+io.Print(" ", fiber.Wait(t).Error.Kind, fiber.Receive(log).Value, fiber.Receive(log, timeout = 0).Error.Kind)
+
+io.Print("not a function")
+io.Print(" ", fiber.Run(() -> fiber.Run(1)).Error.Kind)
+
+io.Print("the caller's place")
+defn after(n)
+  if n == 0
+    fiber.Run(() -> deep(30))
+    failing("more")
+  else
+    0 + after(n - 1)
+  end
+end
+after(3)

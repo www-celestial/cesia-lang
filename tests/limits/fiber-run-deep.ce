@@ -1,0 +1,7 @@
+use std/fiber
+use std/io
+
+(* At most 200 functions run by fiber.Run one inside the other: past it, the limit of depth. *)
+f(n) = if n == 0 0 else 1 + fiber.Run(() -> f(n - 1)).Value end
+io.Print(f(200))
+f(201)

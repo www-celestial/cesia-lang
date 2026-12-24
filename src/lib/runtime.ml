@@ -169,6 +169,19 @@ let settle ctx at =
     if w.steps_left < 0 then limit "steps" at
   end
 
+(* The steps of a function that fiber.Run ran in place, in [fiber], count toward the caller's next checkpoint, as those of
+   a function it calls: a loop of such runs gives way to the other fibers too. Of a run past its own full checkpoints,
+   only the steps since the last count, so that the caller, who holds its result, isn't made to give way at once. What
+   the caller itself spent stays as it is, for the limit of steps. *)
+let took ctx fiber =
+  let steps = (ctx.w.period - fiber.until + (fiber.refill - fiber.fuel)) mod ctx.w.period and spent = ctx.refill - ctx.fuel in
+  ctx.until <- max spent (ctx.until - steps);
+  let left = ctx.until - spent in
+  if ctx.fuel > left then begin
+    ctx.refill <- ctx.refill - (ctx.fuel - left);
+    ctx.fuel <- left
+  end
+
 let create_world o =
   { modules = [||];
     files = Vec.create ();
@@ -187,7 +200,7 @@ let create_world o =
         made = Hashtbl.create 8; defined = Hashtbl.create 8 };
     on_hook = (fun _ _ _ -> ());
     hook_count = 0;
-    sched = { ready = Queue.create (); next_id = 1; jobs = 0; current = None };
+    sched = { ready = Queue.create (); next_id = 1; jobs = 0; current = None; alone = None; runs = 0 };
     idle = (fun block -> not block);
     timer = (fun _ _ -> ignore);
     remote = (fun wake () -> wake ());

@@ -1,0 +1,15 @@
+fiber-run.ce:9:13: Limit "memory" reached. [E0703]
+  9 |   x = matrix.Zeros(4000000)
+    |             ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
+  in greedy (fiber-run.ce:9)
+Limit "memory" reached.
+Limit "nesting" reached.
+Ok(0.0)
+another fiber
+fiber-run.ce:25:3: Limit "steps" reached. [E0703]
+  25 |   while true end
+     |   ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
+  in forever (fiber-run.ce:25)
+exit 1

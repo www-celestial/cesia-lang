@@ -1,0 +1,9 @@
+defn inner(n)
+  n + 1
+end
+big = matrix.Zeros(3)
+io.Print(fiber.Run(() -> inner(1)))
+io.Print("next")
+use std/fiber
+use std/io
+use std/matrix

@@ -221,6 +221,15 @@ use std/vips
       task = fiber.Spawn(() -> 6 * 7)
       fiber.Wait(task) --> result.Ok(42) *)
 
+(** fiber.Run(f)
+    Runs f() now, in the caller's turn, and gives what fiber.Wait would of its task: an Ok of its value, or an Err if it
+    panicked. No other fiber runs before f ends, however long f computes, unless f waits (sys.Sleep, Receive, the
+    network...): the others then get their turns, as at any wait, and the caller goes on once f has ended. A caller that
+    fiber.Cancel stops during such a wait stops alone: f goes on. At most 200 run one inside the other.
+
+      fiber.Run(() -> 6 * 7) --> result.Ok(42)
+      fiber.Run(() -> [1, 2][3]).Error.Kind --> "index" *)
+
 (** fiber.Wait(task, timeout = missing)
     The result of a task, once it is done: an Ok of its value, or an Err if the fiber panicked. With timeout, it waits at
     most that many seconds: then an Err of kind "timeout", and the task runs on. A timeout of 0 never waits.

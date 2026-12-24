@@ -262,6 +262,8 @@ and sched = {
   mutable next_id : int;
   mutable jobs : int;  (** the jobs run so far: I/O is polled every so often, even under load *)
   mutable current : ctx option;  (** the running fiber *)
+  mutable alone : ctx option;  (** the fiber that fiber.Run runs in place: no other gets a turn before it ends or waits *)
+  mutable runs : int;  (** how many it runs so, one inside the other *)
 }
 
 and world = {

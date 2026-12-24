@@ -17,7 +17,7 @@ val next_in : ctx -> t -> t option
 val shared_table : (string -> int -> link option) ref
 val shared_ring : (string -> int -> ring option) ref
 
-(** The natives of std/fiber: [Spawn], [Wait], [Cancel] and the channels: [Channel], [Send], [Receive], [Select], [Close]. *)
+(** The natives of std/fiber: [Spawn], [Run], [Wait], [Cancel] and the channels: [Channel], [Send], [Receive], [Select], [Close]. *)
 val natives : (string * t) list
 
 (** Starts a function in a new fiber: gives its task, which [wait] waits for. *)

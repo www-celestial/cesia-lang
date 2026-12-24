@@ -31,6 +31,9 @@ let out_cap = 16384
 let scratch = 16384
 let calls = 20480
 let max_depth = 10_000
+
+(* How many functions fiber.Run runs one inside the other, at most, as [Fiber.most_runs]. *)
+let most_runs = 200
 (* The fuel: a checkpoint every [fuel_period] steps, at which the page may get the event loop back, and every [full_every]
    of them a full one, at the interpreter's million steps, where the fibers ready run. *)
 let fuel_period = 62_500
@@ -280,6 +283,7 @@ let host rt name =
    | "park" -> import rt.m js "rt" "park" [ nn rt.fib; I32 ] [ I32 ]
    | "wake" -> import rt.m js "rt" "wake" [ nn rt.fib ] []
    | "spawn" -> import rt.m js "rt" "spawn" [ nn rt.fib; nn rt.fn; I32 ] []
+   | "run" -> import rt.m js "rt" "run" [ nn rt.fib; nn rt.fn; I32 ] []
    | "timer" -> import rt.m js "rt" "timer" [ nn rt.fib; F64 ] [ I32 ]
    | "untimer" -> import rt.m js "rt" "untimer" [ I32 ] []
    | "unwind" -> import rt.m js "rt" "unwind" [] []
@@ -297,6 +301,7 @@ let g_false rt = Gget (gl rt "false" (nn rt.atom) false [ I32 0; struct_new rt.a
 let g_undef rt = Gget (gl rt "undef" (nn rt.atom) false [ I32 2; struct_new rt.atom ])
 let outn rt = gl rt "outn" I32 true [ I32 0 ]
 let depth rt = gl rt "depth" I32 true [ I32 0 ]
+let fulls rt = gl rt "fulls" I32 true [ I32 full_every ]
 let fuel rt = gl rt "fuel" I64 true [ i64 fuel_period ]
 let missing = Rnull None_
 
@@ -1279,7 +1284,7 @@ let () =
   (* The checkpoint: the loader says whether the fibers ready run now (at a full one) or the event loop turns. *)
   def "refuel" (fun rt -> [], [], fun fb ->
       let c = local fb I32 in
-      let left = gl rt "fulls" I32 true [ I32 full_every ] in
+      let left = fulls rt in
       [ i64 fuel_period; Gset (fuel rt);
         Gget left; I32 1; i32_sub; Gset left;
         Gget left; i32_eqz; If (Bval I32, [ I32 full_every; Gset left; I32 1 ], [ I32 0 ]); host rt "checkpoint"; Ltee c;
@@ -1731,24 +1736,31 @@ let () =
       let f = local fb (nn rt.fib) in
       [ call rt "cur"; Lset f; Lget f; Lget f; struct_get rt.fib fb_parks; I32 1; i32_add; struct_set rt.fib fb_parks;
         Lget f; Lget f; struct_get rt.fib fb_parks; struct_new rt.tok ]);
+  (* The depth and the call sites of the current fiber, kept in it while another runs, and put back. *)
+  def "keep" (fun rt -> [ nn rt.fib ], [], fun fb ->
+      let n = local fb I32 and i = local fb I32 and c = local fb (nn rt.i32s) in
+      [ Gget (depth rt); I32 2; i32_add; Lset n;
+        Lget 0; struct_get rt.fib fb_calls; ref_is_null;
+        If (Bval I32, [ I32 1 ], [ Lget 0; struct_get rt.fib fb_calls; as_non_null; array_len; Lget n; i32_lt_u ]);
+        If (Bnone, [ Lget 0; Lget n; I32 16; i32_add; array_new_default rt.i32s; struct_set rt.fib fb_calls ], []);
+        Lget 0; struct_get rt.fib fb_calls; as_non_null; Lset c ]
+      @ upto i n [ Lget c; Lget i; Lget i; I32 4; i32_mul; load32 calls; array_set rt.i32s ]
+      @ [ Lget 0; Gget (depth rt); struct_set rt.fib fb_depth ]);
+  def "put_back" (fun rt -> [ nn rt.fib ], [], fun fb ->
+      let n = local fb I32 and i = local fb I32 and c = local fb (nn rt.i32s) in
+      [ Lget 0; Gset (current rt); Lget 0; struct_get rt.fib fb_depth; Gset (depth rt);
+        Gget (depth rt); I32 2; i32_add; Lset n;
+        Lget 0; struct_get rt.fib fb_calls; as_non_null; Lset c ]
+      @ upto i n [ Lget i; I32 4; i32_mul; Lget c; Lget i; array_get rt.i32s; store32 calls ]);
   (* Parks the current fiber, mode 0 until a wake, 1 behind the fibers ready, 2 until the event loop turned: its depth and
      call sites kept and put back. 2 when it was cancelled; a deadlock is the error of the main program at [site]. *)
   def "park" (fun rt -> [ I32; I32 ], [ I32 ], fun fb ->
-      let f = local fb (nn rt.fib) and n = local fb I32 and i = local fb I32 and c = local fb (nn rt.i32s) and code = local fb I32 in
-      [ call rt "cur"; Lset f;
-        Gget (depth rt); I32 2; i32_add; Lset n;
-        Lget f; struct_get rt.fib fb_calls; ref_is_null;
-        If (Bval I32, [ I32 1 ], [ Lget f; struct_get rt.fib fb_calls; as_non_null; array_len; Lget n; i32_lt_u ]);
-        If (Bnone, [ Lget f; Lget n; I32 16; i32_add; array_new_default rt.i32s; struct_set rt.fib fb_calls ], []);
-        Lget f; struct_get rt.fib fb_calls; as_non_null; Lset c ]
-      @ upto i n [ Lget c; Lget i; Lget i; I32 4; i32_mul; load32 calls; array_set rt.i32s ]
-      @ [ Lget f; Gget (depth rt); struct_set rt.fib fb_depth;
-          Lget f; Lget 0; host rt "park"; Lset code;
-          Lget f; Gset (current rt); Lget f; struct_get rt.fib fb_depth; Gset (depth rt);
-          Lget f; struct_get rt.fib fb_calls; as_non_null; Lset c ]
-      @ upto i n [ Lget i; I32 4; i32_mul; Lget c; Lget i; array_get rt.i32s; store32 calls ]
-      @ [ Lget code; I32 1; i32_eq; If (Bnone, fail ~kind:k_user rt Messages.deadlock [] [ Lget 1 ], []);
-          Lget f; struct_get rt.fib fb_cancelled; If (Bval I32, [ I32 2 ], [ I32 0 ]) ]);
+      let f = local fb (nn rt.fib) and code = local fb I32 in
+      [ call rt "cur"; Lset f; Lget f; call rt "keep";
+        Lget f; Lget 0; host rt "park"; Lset code;
+        Lget f; call rt "put_back";
+        Lget code; I32 1; i32_eq; If (Bnone, fail ~kind:k_user rt Messages.deadlock [] [ Lget 1 ], []);
+        Lget f; struct_get rt.fib fb_cancelled; If (Bval I32, [ I32 2 ], [ I32 0 ]) ]);
   (* A timeout or a wait in seconds: -1 for none. *)
   def "seconds" (fun rt -> [ v; I32 ], [ F64 ], fun fb ->
       let x = local fb F64 in
@@ -1881,15 +1893,40 @@ let () =
 let panic_keys = [| "Message"; "Kind"; "File"; "Line" |]
 
 let () =
-  (* fiber.Spawn: the task of f(), which starts once the fibers before it parked. *)
-  def "spawn" (fun rt -> [ v; I32 ], [ v ], fun fb ->
+  (* A new fiber for f(), not started, its task in it. *)
+  def "made" (fun rt -> [ v; I32 ], [ nn rt.fib ], fun fb ->
       let t = local fb (nn rt.task) and f = local fb (nn rt.fib) in
       [ Lget 0; Test (false, T rt.fn); If (Bnone, [], fail rt (Messages.not_function a1) [ [ Lget 0; call rt "describe" ] ] [ Lget 1 ]);
         I32 0; missing; call rt "q_new"; Rnull (T rt.fib); Gget (next_id rt); struct_new rt.task; Lset t;
         Gget (next_id rt); I32 1; i32_add; Gset (next_id rt);
         I32 0; I32 0; I32 0; I32 0; Rnull (T rt.i32s); Lget t; Lget 1; struct_new rt.fib; Lset f;
-        Lget t; Lget f; struct_set rt.task t_fib;
-        Lget f; Lget 0; Cast (false, T rt.fn); Lget 1; host rt "spawn"; Lget t ]);
+        Lget t; Lget f; struct_set rt.task t_fib; Lget f ]);
+  (* fiber.Spawn: the task of f(), which starts once the fibers before it parked. *)
+  def "spawn" (fun rt -> [ v; I32 ], [ v ], fun fb ->
+      let f = local fb (nn rt.fib) in
+      [ Lget 0; Lget 1; call rt "made"; Lset f;
+        Lget f; Lget 0; Cast (false, T rt.fn); Lget 1; host rt "spawn"; Lget f; struct_get rt.fib fb_task ]);
+  (* fiber.Run: the loader starts the fiber now, on a stack of its own, and comes back once it ended or parked: its result
+     then, or the wait for it. At most [most_runs] of them one inside the other, as the interpreter's. Its fuel is its own:
+     what it used since its last checkpoint then comes off the caller's, so that a loop of such runs still meets some, as
+     [Runtime.took]. *)
+  def "run" (fun rt -> [ v; I32 ], [ v ], fun fb ->
+      let me = local fb (nn rt.fib) and f = local fb (nn rt.fib) in
+      let held = gl rt "held" I32 true [ I32 0 ] in
+      let was = local fb I32 and left = local fb I32 and tank = local fb I64 in
+      [ Gget held; Ltee was; I32 most_runs; i32_ge_s; If (Bnone, fail ~kind:k_user rt (Messages.limit "depth") [] [ Lget 1 ], []);
+        call rt "cur"; Lset me; Lget 0; Lget 1; call rt "made"; Lset f;
+        Lget me; call rt "keep";
+        Lget was; I32 1; i32_add; Gset held;
+        Gget (fulls rt); Lset left; Gget (fuel rt); Lset tank; I32 full_every; Gset (fulls rt); i64 fuel_period; Gset (fuel rt);
+        Lget f; Lget 0; Cast (false, T rt.fn); Lget 1; host rt "run";
+        Lget was; Gset held;
+        Lget left; I32 full_every; i32_sub; Gget (fulls rt); i32_add; Ltee left; I32 1; i32_gt_s;
+        If (Bval I32, [ Lget left ], [ I32 1 ]); Gset (fulls rt);
+        Lget tank; i64 fuel_period; i64_sub; Gget (fuel rt); i64_add; Ltee tank; i64 1; i64_gt_s;
+        If (Bval I64, [ Lget tank ], [ i64 1 ]); Gset (fuel rt);
+        Lget me; call rt "put_back";
+        Lget f; struct_get rt.fib fb_task; missing; Lget 1; call rt "wait" ]);
   (* The end of a task: its result, its waiters woken. *)
   def "finish" (fun rt -> [ nn rt.task; v ], [], fun fb ->
       let w = local fb v in

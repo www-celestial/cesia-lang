@@ -7,7 +7,8 @@
 // suspend: a fiber that waits calls park, which gives a promise and suspends the fiber's stack, all of it, until the
 // loader resolves it. One fiber runs at a time, in the order of the ready queue, as the interpreter's scheduler does;
 // what wakes a fiber (a value sent, a timer, a message of a socket) puts it at the end of that queue. A long run gives
-// the event loop back every SLICE milliseconds, at its fuel's checkpoints, so that a page stays fluid.
+// the event loop back every SLICE milliseconds, at its fuel's checkpoints, so that a page stays fluid. fiber.Run starts
+// its fiber in the caller's turn, on a stack above the caller's, and no checkpoint gives anything back while it is held.
 //
 // JavaScript. js.Call(module, name, args) calls the function name of the JavaScript module module, a path beside the
 // program or one of the loader's own (cesia:websocket); a text goes as a Uint8Array of its bytes, a number as a number,
@@ -64,6 +65,17 @@ function floatText (x) {
 // what needs it waits for it.
 const sitesUrl = new URL(url.href.replace(/\.wasm$/, '.sites'))
 let loading = null
+// The table at once: in a page, for an error in a function that fiber.Run holds, whose Err its caller takes in the same
+// turn. It is the one request that a page waits for, at the first such error alone; without an answer the Err has no line.
+function sites_now () {
+  if (table || node) return
+  try {
+    const r = new XMLHttpRequest()
+    r.open('GET', sitesUrl.href, false)
+    r.send()
+    if (r.status === 200) table = JSON.parse(r.responseText)
+  } catch (e) {}
+}
 function later_sites (f) {
   if (table) return f()
   if (node) { table = JSON.parse(readFileSync(sitesUrl, 'utf8')); return f() }
@@ -82,6 +94,7 @@ function fail (here, depth, kind) {
   const calls = Array.from(new Int32Array(memory.buffer, CALLS, depth + 2)), m = new Uint8Array(msg.flat()), h = decoder.decode(new Uint8Array(hint.flat()))
   const fib = current, by = hint.length > 0, c = decoder.decode(new Uint8Array(code.flat()))
   msg = []; hint = []; code = []
+  if (held) sites_now()
   later_sites(() => report(here, depth, kind, calls, m, h, by, fib, c))
   throw new Stop()
 }
@@ -101,7 +114,7 @@ function report (here, depth, kind, calls, m, h, by, fib, c) {
 
 // The scheduler: what runs next, in order; the fibers parked, each with what resumes it; one fiber runs at a time.
 const ready = [], parked = new Map(), timers = new Map(), spawned = new WeakMap(), handles = new WeakMap()
-let running = false, kicked = false, over = false, current = null, main = null, paused = false, handed = 0, nextTimer = 1
+let running = false, kicked = false, over = false, current = null, main = null, paused = false, handed = 0, nextTimer = 1, held = 0
 // A slice starts when the program runs again after it gave the event loop back: after a yield, or after it waited with
 // nothing ready (idle), which a run from an event, a timer or a message ends.
 let sliceStart = performance.now(), idle = false
@@ -131,12 +144,28 @@ function resume (fib, code) { const r = parked.get(fib); parked.delete(fib); cur
 function ran () { running = false; kick() }
 function start (fib, fn) {
   current = fib
-  fiber(fib, fn).then(ran, e => {
-    if (e instanceof Cancel) {
-      later_sites(() => { const s = site(spawned.get(fib)); x.ended(fib, null, textOf(encoder.encode('cancelled')), textOf(encoder.encode(s[4])), s[5]) })
-    } else if (!(e instanceof Stop)) { over = true; throw e }
-    ran()
-  })
+  fiber(fib, fn).then(ran, e => { stopped(fib, e); ran() })
+}
+// What stopped a fiber: a cancel, the Err of its task; an error, told already; anything else ends the program.
+function stopped (fib, e) {
+  if (e instanceof Cancel) {
+    later_sites(() => { const s = site(spawned.get(fib)); x.ended(fib, null, textOf(encoder.encode('cancelled')), textOf(encoder.encode(s[4])), s[5]) })
+  } else if (!(e instanceof Stop)) { over = true; throw e }
+}
+// fiber.Run: a fiber started in the turn of the current one, which goes on when it has ended or parked. Only if it parked
+// has it a turn of its own to end later. Without JSPI it runs as a plain call, and can do all but wait.
+function run (fib, fn) {
+  const caller = current
+  current = fib
+  held++
+  try {
+    if (!jspi) x.fiber(fib, fn)
+    else {
+      const p = fiber(fib, fn)
+      if (parked.has(fib)) p.then(ran, e => { stopped(fib, e); ran() })
+      else p.catch(e => stopped(fib, e))
+    }
+  } catch (e) { stopped(fib, e) } finally { held--; current = caller }
 }
 // Parks the current fiber: 0 until a wake, 1 at the end of the ready queue (it lets the others run), 2 until the event
 // loop has turned (the page paints and takes its events), then first. Gives 0, or 1 to the main program in a deadlock.
@@ -385,13 +414,14 @@ const rt = {
   // At the fuel's checkpoints: 1 lets the fibers ready run (every million steps, as the interpreter), 2 gives the
   // event loop back, else 0.
   checkpoint (full) {
-    if (!jspi) return 0
+    if (!jspi || held) return 0
     if (full && ready.length) return 1
     return performance.now() - sliceStart > SLICE ? 2 : 0
   },
   park: jspi ? new WebAssembly.Suspending(park) : nojspi,
   wake (fib) { ready.push(() => resume(fib, 0)); kick() },
   spawn (fib, fn, site) { spawned.set(fib, site); ready.push(() => start(fib, fn)); kick() },
+  run (fib, fn, site) { spawned.set(fib, site); run(fib, fn) },
   timer (fib, seconds) {
     const id = nextTimer++
     timers.set(id, setTimeout(() => { timers.delete(id); x.timeout(fib) }, Math.min(seconds * 1000, 2147483647)))

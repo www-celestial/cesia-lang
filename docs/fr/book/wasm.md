@@ -293,6 +293,11 @@ après une attente rendait la main tout de suite, au milieu d'une frame, qui ven
 des 10 checkpoints d'un défilement de la page de Ceres le faisait. Et tous les millions de pas, comme `cesia run`, les
 fibers prêtes tournent.
 
+*Une fonction sur place.* [fiber.Run] lance sa fiber sur une stack à elle au-dessus de celle de l'appelant, dans le même
+tour, et aucun checkpoint ne rend rien avant qu'elle finisse ou attende : pendant ce temps, une page ne peint pas et ne
+prend aucun clic, donc ce qu'elle fait tourner reste court. C'est un simple appel dans un navigateur sans JSPI, où elle
+marche tant que la fonction n'attend pas.
+
 ## JavaScript
 
 [js.Call]`(module, name, args)` appelle la fonction `name` d'un module de JavaScript : un chemin à côté du fichier Cesia

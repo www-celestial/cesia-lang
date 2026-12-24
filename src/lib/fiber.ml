@@ -56,12 +56,16 @@ let park (ctx : ctx) register =
 
 let suspend ctx register = park ctx (fun wake -> register (fun () -> ignore (wake ())))
 
-(* A long computation lets the others run at each full checkpoint, except while the debugger holds the program. *)
+(* Does fiber.Run run this fiber in place, with no wait yet? *)
+let alone (ctx : ctx) = ctx.parks = 0 && match ctx.w.sched.alone with Some fiber -> fiber == ctx | None -> false
+
+(* A long computation lets the others run at each full checkpoint, except while the debugger holds the program, or while
+   the fiber runs alone. *)
 let yield (ctx : ctx) =
   let w = ctx.w in
   if not w.debug.stopped then begin
     ignore (w.idle false);
-    if ctx.cancelled || not (Queue.is_empty w.sched.ready) then park ctx (fun wake -> ignore (wake ()))
+    if (ctx.cancelled || not (Queue.is_empty w.sched.ready)) && not (alone ctx) then park ctx (fun wake -> ignore (wake ()))
   end
 
 (* The handler of every fiber, made once: a fiber that parks gets the wake that queues it again, kept in its context so
@@ -151,7 +155,8 @@ let body task fiber g () =
     w.on_panic fiber e;
     finish fiber task from (Value.err w (panic_value w (Messages.limit what).text (if what = "memory" then Math else Type) fiber.site))
 
-let spawn (ctx : ctx) g =
+(* A new fiber for g, not started yet; then its task, and the value of it. *)
+let[@inline] made (ctx : ctx) g =
   let w = ctx.w in
   (match g with
    | Fun _ | Native _ -> ()
@@ -163,9 +168,17 @@ let spawn (ctx : ctx) g =
   let fiber = Runtime.create_ctx ~stack:fiber_stack ~fiber:true ~id w in
   fiber.site <- ctx.site;
   fiber.local <- ctx.local;
-  let task = { result = None; waiters = []; cx = Some fiber } in
-  Queue.add (fun () -> start fiber (body task fiber g)) s.ready;
-  Handle { kind = "task"; id; task = Some (Job task) }
+  fiber
+
+let[@inline] task_of fiber = { result = None; waiters = []; cx = Some fiber }
+
+let[@inline] task_value (fiber : ctx) task = Handle { kind = "task"; id = fiber.id; task = Some (Job task) }
+
+let spawn (ctx : ctx) g =
+  let fiber = made ctx g in
+  let task = task_of fiber in
+  Queue.add (fun () -> start fiber (body task fiber g)) ctx.w.sched.ready;
+  task_value fiber task
 
 (* A timeout in seconds, or None for none. *)
 let seconds_arg ctx (v : Types.t) =
@@ -203,6 +216,33 @@ let wait ?timeout (ctx : ctx) t =
   match job.result with
   | Some r -> Value.share r
   | None -> Value.failure ctx.w "timeout" Messages.wait_timeout.text
+
+(* How many functions [run] runs one inside the other, at most: each keeps the stacks below it. In a page those of the
+   browser's own calls too: Firefox refuses between 500 and 700 (measured), and the two engines have the same limit. *)
+let most_runs = 200
+
+(* fiber.Run: g in a fiber of its own, as [spawn] does, but started here, in the caller's turn, on a stack above it. While
+   it runs alone, no checkpoint gives way to the others; it ends, or parks, and comes back here. Ended, its result is
+   there and nothing else ran; parked, the caller waits as [wait] does. *)
+let run (ctx : ctx) g =
+  let w = ctx.w in
+  let s = w.sched in
+  let above = s.alone and runs = s.runs in
+  if runs >= most_runs then Runtime.limit "depth" ctx.site;
+  let fiber = made ctx g in
+  let task = task_of fiber in
+  Runtime.pause ctx;
+  s.alone <- Some fiber;
+  s.runs <- runs + 1;
+  let back () = s.alone <- above; s.runs <- runs in
+  (match start fiber (body task fiber g) with
+   | () -> back ()
+   | exception e -> back (); raise e);
+  s.current <- Some ctx;
+  Runtime.resume ctx;
+  match task.result with
+  | Some r -> Runtime.took ctx fiber; Value.share r
+  | None -> wait ctx (task_value fiber task)
 
 (* A fiber that asks itself to stop does at once; another one, at its wait, or at its start if it hasn't begun. *)
 let cancel ctx (a : Types.t array) =
@@ -543,6 +583,7 @@ let admit ctx (a : Types.t array) =
 
 let natives =
   [ "Spawn", Native.nat "Spawn" 1 1 (fun ctx a -> spawn ctx a.(0));
+    "Run", Native.nat ~result:true "Run" 1 1 (fun ctx a -> run ctx a.(0));
     "Wait",
     Native.nat ~result:true ~params:[| "task"; "timeout" |] "Wait" 1 2 (fun ctx a ->
         wait ?timeout:(seconds_arg ctx (if Array.length a > 1 then a.(1) else Undef)) ctx a.(0));

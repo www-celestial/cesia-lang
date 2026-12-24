@@ -1,0 +1,9 @@
+200
+fiber-run-deep.ce:5:34: Limit "depth" reached. [E0703]
+  5 | f(n) = if n == 0 0 else 1 + fiber.Run(() -> f(n - 1)).Value end
+    |                                  ^
+  Raise it with --limit, as --limit depth=10000 or --limit memory=4G, or make the program do less.
+  in f (fiber-run-deep.ce:5)
+  called from <anonymous> (fiber-run-deep.ce:5)
+  called from f (fiber-run-deep.ce:5)
+exit 1
