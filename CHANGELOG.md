@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.0 (unreleased)
+## 1.4.0 (2026-12-30)
 
 A function run in place, its panic a value, `fiber.Run`; the workbooks of Excel, `std/xlsx`; and patterns for
 an editor, `regex.Error` and `regex.ByteFind`.
