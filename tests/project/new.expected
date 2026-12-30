@@ -15,8 +15,8 @@ use std/io
 io.Print("Hello from hello")
 > cesia run src/main.ce
 Hello from hello
-algo cbor cells check compress constants cpp crypto csv date dict encode fiber flags fn frame gen heap http http3 image inject js list live markdown math mesh num ode optimize otel path plot quad queue quic random result set sparse special sql stats syntax test text tls unicode value websocket 
- 51 1
+algo cbor cells check compress constants cpp crypto csv date dict encode fiber flags fn frame gen heap http http3 image inject js list live markdown math mesh num ode optimize otel path plot quad queue quic random result set sparse special sql stats syntax test text tls unicode value websocket xlsx 
+ 52 1
 all as installed
 std/csv        cesia 1.4.0  changed by hand
 std/ holds the libraries of Cesia 1.4.0.
