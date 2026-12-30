@@ -1,0 +1,836 @@
+(** Workbooks of Excel, .xlsx, read and written: Office Open XML (ECMA-376), as Excel, LibreOffice and Google Sheets save
+    it, a zip of XML files. A workbook is a value, {Sheets}, and a sheet too, {Name, Rows}: a row is the list of its
+    cells, and a cell a number, a text, true or false, a date.Date, or missing when it is empty. A formula gives the
+    value the program that saved it computed. The zip is read with zlib: --allow ffi=z.
+
+      book = Parse(Bytes({Sheets: [{Name: "Sales", Rows: [["day", "units"], [date.Date(2026, 12, 30), 12]]}]})!)!
+      book.Sheets[1].Rows[2][2] --> 12
+      Records(book.Sheets[1])[1].day --> date.Date(2026, 12, 30) *)
+use std/compress
+use std/date
+use std/dict
+use std/list
+use std/math
+use std/regex
+use std/result
+use std/text
+use std/value
+
+(** The most bytes the files of a workbook give once decompressed, unless most says otherwise: 512 MiB.
+
+      DefaultMost --> 536870912 *)
+DefaultMost = 536870912
+
+(** The rows that a sheet of Excel can hold.
+
+      MaxRows --> 1048576 *)
+MaxRows = 1048576
+
+(** The columns that a sheet of Excel can hold, the last one being XFD.
+
+      MaxColumns --> 16384 *)
+MaxColumns = 16384
+
+failed(message) = result.Err({Kind: "xlsx", Message: message})
+
+(* ---- the zip (APPNOTE of PKWARE, 6.3) ---- *)
+
+defn cut(first, last, s)
+  (** The bytes of a text from first to last, those it has: a damaged file says any place.
+
+        cut(3, 9, "abcd") --> "cd" *)
+  first = list.Max(1, first)
+  last = list.Min(last, text.ByteLength(s))
+  if first > last "" else text.ByteSlice(first, last, s) end
+end
+
+(* The number of size bytes at a place, from 1, the lowest byte first. *)
+little(at, size, s) = list.Sum([text.Byte(at + k, s) * [1, 256, 65536, 16777216][k + 1] for k in 0..(size - 1)])
+
+(* The marks a zip starts its records with: a file, a file of the list, the end of the list. *)
+fileMark = "PK$(text.Char(3))$(text.Char(4))"
+entryMark = "PK$(text.Char(1))$(text.Char(2))"
+endMark = "PK$(text.Char(5))$(text.Char(6))"
+
+defn directoryOf(s)
+  (** The byte where the end record of a zip starts, or missing: the last one, before a comment of at most 65,535 bytes. *)
+  n = text.ByteLength(s)
+  at = missing
+  from = list.Max(1, n - 65557)
+  while from <= n
+    k = text.ByteFind(endMark, from, s)
+    if value.IsMissing(k) or k + 21 > n
+      return at
+    end
+    at = k
+    from = k + 1
+  end
+  at
+end
+
+defn entriesOf(s)
+  (** The files of a zip by their names, each {Method, Crc, Size, Full, At}: the bytes it takes, those it makes, and the
+      byte of its own header. *)
+  tail = directoryOf(s)
+  if value.IsMissing(tail) and text.StartsWith(fileMark, s)
+    return failed("The workbook is damaged: its end is missing, as after a copy or a download that stopped.")
+  end
+  if value.IsMissing(tail)
+    return failed("This isn't a workbook .xlsx: it isn't a zip. A workbook .xls, of Excel before 2007, is saved again as .xlsx first.")
+  end
+  n = text.ByteLength(s)
+  count = little(tail + 10, 2, s)
+  at = little(tail + 16, 4, s) + 1
+  if count == 65535 or at == 4294967296
+    return failed("The workbook is a zip of the 64-bit kind, which this package doesn't read.")
+  end
+  found = []
+  for _ in 1..count
+    if at + 45 > n or cut(at, at + 3, s) != entryMark
+      return failed("The workbook is damaged: the list of its files is cut short.")
+    end
+    name = cut(at + 46, at + 45 + little(at + 28, 2, s), s)
+    if math.Mod(little(at + 8, 2, s), 2) == 1
+      return failed("The workbook is protected by a password.")
+    end
+    entry = {Method: little(at + 10, 2, s), Crc: cut(at + 16, at + 19, s), Size: little(at + 20, 4, s), Full: little(at + 24, 4, s), At: little(at + 42, 4, s) + 1}
+    found = list.Append({Key: text.Lower(name), Value: entry}, found)
+    at = at + 46 + little(at + 28, 2, s) + little(at + 30, 2, s) + little(at + 32, 2, s)
+  end
+  result.Ok(dict.Dict(found))
+end
+
+gzipHead = text.FromBytes([31, 139, 8, 0, 0, 0, 0, 0, 0, 255])
+
+defn unpacked(name, files, s, z)
+  (** The bytes of a file of the zip, checked against the sum it holds. *)
+  e = files[text.Lower(name)]
+  if e.At + 29 > text.ByteLength(s) or cut(e.At, e.At + 3, s) != fileMark
+    return failed("The workbook is damaged: $name isn't where the list of its files says.")
+  end
+  from = e.At + 30 + little(e.At + 26, 2, s) + little(e.At + 28, 2, s)
+  raw = cut(from, from + e.Size - 1, s)
+  if text.ByteLength(raw) != e.Size
+    return failed("The workbook is damaged: $name is cut short.")
+  end
+  if e.Method == 0
+    return result.Ok(raw)
+  end
+  if e.Method != 8
+    return failed("$name is compressed in a way this package doesn't read, number $(e.Method) of the zip format.")
+  end
+  (* The end of a gzip member is the sum and the length, as a zip holds them: zlib checks both. *)
+  got = compress.Decode("gzip", "$gzipHead$raw$(e.Crc)$(text.FromNumbers("u32", [e.Full]))", z, most = e.Full)
+  if result.IsErr(got) failed("The workbook is damaged: $name doesn't decompress. $(got.Error.Message)") else got end
+end
+
+(* ---- the XML ---- *)
+
+defn without(open, close, f, s)
+  (** A text whose parts from open to close are each replaced by f of what they hold, or missing when one never closes: in
+      one pass, however many there are.
+
+        without("[", "]", x -> text.Upper(x), "a[b]c[d]") --> "aBcD" *)
+  parts = []
+  from = 1
+  a = text.ByteFind(open, 1, s)
+  while value.IsSome(a)
+    b = text.ByteFind(close, a + text.ByteLength(open), s)
+    if value.IsMissing(b)
+      return missing
+    end
+    parts = list.Append(cut(from, a - 1, s), parts)
+    parts = list.Append(f(cut(a + text.ByteLength(open), b - 1, s)), parts)
+    from = b + text.ByteLength(close)
+    a = text.ByteFind(open, from, s)
+  end
+  if from == 1 s else text.Join("", list.Append(cut(from, text.ByteLength(s), s), parts)) end
+end
+
+defn plain(name, s)
+  (** The text of an XML file without what the readers below don't expect: a byte order mark, comments, CDATA and the
+      prefix of its main names, as x: in <x:worksheet>. *)
+  if not text.IsUtf8(s)
+    return failed("$name isn't in UTF-8.")
+  end
+  s = without("<!--", "-->", x -> "", s)
+  s = if value.IsMissing(s) s else without("<![CDATA[", "]]>", escaped, s) end
+  if value.IsMissing(s)
+    return failed("$name is damaged: a comment never ends.")
+  end
+  at = text.ByteFind("<", 1, s)
+  while value.IsSome(at) and at < text.ByteLength(s) and text.Contains(cut(at + 1, at + 1, s), "?!")
+    at = text.ByteFind("<", at + 1, s)
+  end
+  if value.IsMissing(at)
+    return failed("$name is damaged: it isn't XML.")
+  end
+  stop = text.ByteFindAny(": />", at, s)
+  if value.IsSome(stop) and text.Byte(stop, s) == 58
+    prefix = cut(at + 1, stop, s)
+    s = text.Replace("</$prefix", "</", text.Replace("<$prefix", "<", s))
+  end
+  result.Ok(s)
+end
+
+defn closing(at, s)
+  (** The byte of the > that ends the tag that starts at a byte, one between quotes left out; missing for none. *)
+  k = text.ByteFind(">", at, s)
+  if value.IsMissing(k) or math.Mod(text.Count("\"", cut(at, k, s)), 2) == 0 and not text.Contains("'", cut(at, k, s))
+    return k
+  end
+  k = text.ByteFindAny(">\"'", at, s)
+  while value.IsSome(k) and text.Byte(k, s) != 62
+    k = text.ByteFind(cut(k, k, s), k + 1, s)
+    k = if value.IsMissing(k) k else text.ByteFindAny(">\"'", k + 1, s) end
+  end
+  k
+end
+
+defn attribute(name, tag)
+  (** The value of an attribute of a tag, or missing.
+
+        attribute("r", "<c r=\"B2\" s='1'>") --> "B2" *)
+  marked(" $name=", tag)
+end
+
+defn said(name, tag)
+  (** The value of an attribute, or "" for none. *)
+  v = attribute(name, tag)
+  if value.IsMissing(v) "" else v end
+end
+
+defn marked(mark, tag)
+  (** The value of an attribute from what comes before it, " r=": made once for the cells of a sheet. *)
+  at = text.ByteFind(mark, 1, tag)
+  if value.IsMissing(at)
+    return missing
+  end
+  q = at + text.ByteLength(mark)
+  stop = text.ByteFind(cut(q, q, tag), q + 1, tag)
+  if value.IsMissing(stop) missing else unescaped(cut(q + 1, stop - 1, tag)) end
+end
+
+defn tags(name, s)
+  (** Each tag of a name in a text, without what it holds: tags("sheet", ...) are the <sheet ...>, no <sheets>. *)
+  found = []
+  at = text.ByteFind("<$name", 1, s)
+  while value.IsSome(at)
+    stop = closing(at, s)
+    if value.IsMissing(stop)
+      return found
+    end
+    if text.Contains(cut(at + text.ByteLength(name) + 1, at + text.ByteLength(name) + 1, s), " />\n\r\t")
+      tag = cut(at, stop, s)
+      found = list.Append(text.Replace("\t", " ", text.Replace("\r", " ", text.Replace("\n", " ", tag))), found)
+    end
+    at = text.ByteFind("<$name", stop, s)
+  end
+  found
+end
+
+entities = {"lt": "<", "gt": ">", "amp": "&", "quot": "\"", "apos": "'"}
+
+defn hexa(s)
+  (** The number a text of hexadecimal digits writes, or missing. *)
+  n = 0
+  for c in text.Chars(text.Lower(s))
+    d = text.Find(c, "0123456789abcdef")
+    if value.IsMissing(d) or n > 1114111
+      return missing
+    end
+    n = n * 16 + d - 1
+  end
+  if s == "" missing else n end
+end
+
+defn character(code)
+  if value.IsInt(code) and code > 0 and code <= 1114111 and (code < 55296 or code > 57343) text.Char(code) else missing end
+end
+
+defn unescaped(s)
+  (** A text of XML with its entities read: &lt; &#233; &#xE9;. One that isn't known stays as it is.
+
+        unescaped("a &amp;lt; b&#233;") --> "a &lt; bé" *)
+  if not text.Contains("&", s)
+    return s
+  end
+  parts = text.Split("&", s)
+  made = [parts[1]]
+  for part in list.Skip(1, parts)
+    stop = text.ByteFind(";", 1, part)
+    name = if value.IsMissing(stop) "" else cut(1, stop - 1, part) end
+    c = if dict.Has(name, entities)
+      entities[name]
+    else if text.StartsWith("#x", name)
+      character(hexa(cut(3, text.ByteLength(name), name)))
+    else if text.StartsWith("#", name)
+      character(text.Number(cut(2, text.ByteLength(name), name)))
+    else
+      missing
+    end
+    made = list.Append(if value.IsMissing(c) "&$part" else "$c$(cut(stop + 1, text.ByteLength(part), part))" end, made)
+  end
+  text.Join("", made)
+end
+
+escaped(s) = text.Replace("\"", "&quot;", text.Replace(">", "&gt;", text.Replace("<", "&lt;", text.Replace("&", "&amp;", s))))
+
+defn cellText(s)
+  (** The text of a cell: its entities read, then the characters that XML can't hold, which Excel writes _x000D_.
+
+        cellText("a_x000D_b") == "a\rb" --> true
+        cellText("_x005F_x0041_") --> "_x0041_" *)
+  s = unescaped(s)
+  if not text.Contains("_x", s)
+    return s
+  end
+  parts = []
+  from = 1
+  at = text.ByteFind("_x", 1, s)
+  while value.IsSome(at)
+    code = if cut(at + 6, at + 6, s) == "_" character(hexa(cut(at + 2, at + 5, s))) else missing end
+    next = at + 2
+    if value.IsSome(code)
+      parts = list.Append(code, list.Append(cut(from, at - 1, s), parts))
+      from = at + 7
+      next = from
+    end
+    at = text.ByteFind("_x", next, s)
+  end
+  if from == 1 s else text.Join("", list.Append(cut(from, text.ByteLength(s), s), parts)) end
+end
+
+defn between(open, close, s)
+  (** What a text holds between the first tag <open ...> and its </close>, or missing. *)
+  at = text.ByteFind("<$open", 1, s)
+  if value.IsMissing(at)
+    return missing
+  end
+  from = text.ByteFind(">", at, s)
+  if value.IsMissing(from) or text.Byte(from - 1, s) == 47
+    return ""
+  end
+  stop = text.ByteFind("</$close>", from, s)
+  if value.IsMissing(stop) missing else cut(from + 1, stop - 1, s) end
+end
+
+defn richText(s)
+  (** The text of an <si> or an <is>: that of its <t>, one for each part of another look, the reading aids of Japanese,
+      <rPh>, left out. *)
+  if text.StartsWith("<t>", s) and text.ByteFind("</t>", 4, s) == text.ByteLength(s) - 3
+    return cellText(cut(4, text.ByteLength(s) - 4, s))
+  end
+  s = without("<rPh", "</rPh>", x -> "", s)
+  if value.IsMissing(s)
+    return ""
+  end
+  parts = []
+  at = text.ByteFind("<t", 1, s)
+  while value.IsSome(at)
+    from = text.ByteFind(">", at, s)
+    if value.IsMissing(from)
+      return text.Join("", parts)
+    end
+    next = from
+    if text.Contains(cut(at + 2, at + 2, s), "> ") and text.Byte(from - 1, s) != 47
+      stop = text.ByteFind("</t>", from, s)
+      if value.IsMissing(stop)
+        return text.Join("", parts)
+      end
+      parts = list.Append(cellText(cut(from + 1, stop - 1, s)), parts)
+      next = stop
+    end
+    at = text.ByteFind("<t", next, s)
+  end
+  text.Join("", parts)
+end
+
+(* ---- reading ---- *)
+
+defn sharedOf(s)
+  (** The texts that the cells of every sheet share, in their order. *)
+  found = []
+  at = text.ByteFind("<si>", 1, s)
+  while value.IsSome(at)
+    stop = text.ByteFind("</si>", at, s)
+    if value.IsMissing(stop)
+      return found
+    end
+    found = list.Append(richText(cut(at + 4, stop - 1, s)), found)
+    at = text.ByteFind("<si>", stop, s)
+  end
+  found
+end
+
+defn showsDay(code)
+  (** Does a number format show a day, a month or a year? An m beside an h or an s is a minute, and a format of hours
+      alone is a length of time, which stays a number.
+
+        showsDay("dd/mm/yyyy") --> true
+        showsDay("[h]:mm") --> false
+        showsDay("0.00 \"days\"") --> false *)
+  bare = []
+  chars = text.Chars(text.Lower(list.Take(1, text.Split(";", code))[1]))
+  k = 1
+  while k <= value.Len(chars)
+    c = chars[k]
+    if c == "\"" or c == "["
+      stop = if c == "[" "]" else "\"" end
+      k = k + 1
+      while k <= value.Len(chars) and chars[k] != stop
+        bare = if c == "[" and value.Len(bare) == 0 and (chars[k] == "h" or chars[k] == "s") list.Append(chars[k], bare) else bare end
+        k = k + 1
+      end
+    else if c == "\\" or c == "_" or c == "*"
+      k = k + 1
+    else
+      bare = list.Append(c, bare)
+    end
+    k = k + 1
+  end
+  has(c) = value.IsSome(list.IndexOf(c, bare))
+  has("y") or has("d") or has("m") and not has("h") and not has("s")
+end
+
+(* The formats that Excel knows by their number alone, those of Japan and China included, which show a day. *)
+dayFormats = [14, 15, 16, 17, 22, 27, 28, 29, 30, 31, 34, 35, 36, 50, 51, 52, 53, 54, 57, 58]
+
+defn datesOf(s)
+  (** For each style of a cell, in their order: is its number a day? *)
+  own = dict.Dict([{Key: said("numFmtId", t), Value: showsDay(said("formatCode", t))} for t in tags("numFmt", s)])
+  used = between("cellXfs", "cellXfs", s)
+  if value.IsMissing(used)
+    return []
+  end
+  defn day(t)
+    id = said("numFmtId", t)
+    if dict.Has(id, own) own[id] else value.IsSome(list.IndexOf(text.Number(id), dayFormats)) end
+  end
+  [day(t) for t in tags("xf", used)]
+end
+
+defn dateOf(n, from1904)
+  (** The Date of a day of Excel, counted from 1900, or from 1904 as the first Excel of the Mac did; the number itself
+      when no calendar has it. Excel holds that 1900 had a 29 February: the days before it are one further.
+
+        dateOf(46386.5, false) --> date.Date(2026, 12, 30, 12)
+        dateOf(1, false) --> date.Date(1900, 1, 1) *)
+  if n < 0 or n >= 2958466
+    return n
+  end
+  (* The day 25,569 of Excel is 1970-01-01. *)
+  days = (if from1904 n + 1462 else if n < 60 n + 1 else n end) - 25569
+  date.FromUnix(if value.IsInt(days) days * 86400 else math.Round(days * 86400) end)
+end
+
+defn columnOf(s)
+  (** The column of a place.
+
+        columnOf("AB12") --> 28 *)
+  n = 0
+  k = 1
+  while n <= MaxColumns and k <= text.ByteLength(s) and text.Byte(k, s) >= 65
+    n = n * 26 + text.Byte(k, s) - 64
+    k = k + 1
+  end
+  n
+end
+
+defn cellValue(kind, style, inner, about)
+  (** The value of a cell from its type, its style and what it holds. *)
+  if kind == "inlineStr"
+    is = between("is", "is", inner)
+    return if value.IsMissing(is) missing else richText(is) end
+  end
+  (* <v>12</v>, all a cell holds most often, is read in one cut. *)
+  v = if text.StartsWith("<v>", inner) and text.EndsWith("</v>", inner) cut(4, text.ByteLength(inner) - 4, inner) else between("v", "v", inner) end
+  if value.IsMissing(v) or v == "" and kind != "str"
+    return missing
+  end
+  if kind == "s"
+    k = text.Number(v)
+    if value.IsInt(k) and k >= 0 and k < value.Len(about.Shared) about.Shared[k + 1] else missing end
+  else if kind == "str" or kind == "e"
+    cellText(v)
+  else if kind == "b"
+    v == "1" or v == "true"
+  else if kind == "d"
+    d = date.Parse(v)
+    if result.IsErr(d) v else d.Value end
+  else
+    n = text.Number(v)
+    k = if value.IsMissing(style) 1 else text.Number(style) + 1 end
+    if value.IsSome(n) and k <= value.Len(about.Dates) and about.Dates[k] dateOf(n, about.From1904) else n end
+  end
+end
+
+defn rowsOf(name, s, about)
+  (** The rows of a sheet, each up to its last cell, those that the file leaves out as empty lists. *)
+  at = text.ByteFind("<sheetData>", 1, s)
+  if value.IsMissing(at)
+    return result.Ok([])
+  end
+  short = () -> failed("The sheet $name is damaged: it is cut short.")
+  rows = []
+  row = []
+  open = false
+  at = at + 11
+  while true
+    at = text.ByteFind("<", at, s)
+    if value.IsMissing(at)
+      return short()
+    end
+    stop = closing(at, s)
+    if value.IsMissing(stop)
+      return short()
+    end
+    b = text.Byte(at + 1, s)
+    empty = text.Byte(stop - 1, s) == 47
+    if b == 99   (* <c, a cell *)
+      tag = text.ByteSlice(at, stop, s)
+      place = marked(" r=", tag)
+      column = if value.IsMissing(place) value.Len(row) + 1 else columnOf(place) end
+      if column <= value.Len(row) or column > MaxColumns
+        return failed("The sheet $name is damaged: its cell $place isn't at its place.")
+      end
+      while value.Len(row) < column - 1
+        row = list.Append(missing, row)
+      end
+      if empty
+        row = list.Append(missing, row)
+      else
+        last = text.ByteFind("</c>", stop, s)
+        if value.IsMissing(last)
+          return short()
+        end
+        row = list.Append(cellValue(marked(" t=", tag), marked(" s=", tag), text.ByteSlice(stop + 1, last - 1, s), about), row)
+        stop = last + 3
+      end
+    else if b == 114   (* <row *)
+      asked = attribute("r", text.ByteSlice(at, stop, s))
+      number = if value.IsMissing(asked) value.Len(rows) + 1 else text.Number(asked) end
+      if not value.IsInt(number) or number <= value.Len(rows) or number > MaxRows
+        return failed("The sheet $name is damaged: its row $asked isn't at its place.")
+      end
+      while value.Len(rows) < number - 1
+        rows = list.Append([], rows)
+      end
+      row = []
+      open = not empty
+      if empty
+        rows = list.Append([], rows)
+      end
+    else if b == 47   (* </row>, or </sheetData>, the end *)
+      if not open
+        return result.Ok(rows)
+      end
+      rows = list.Append(trimmed(row), rows)
+      open = false
+    end
+    at = stop + 1
+  end
+end
+
+defn trimmed(row)
+  (** A row without the empty cells at its end, which only have a look. *)
+  n = value.Len(row)
+  while n > 0 and value.IsMissing(row[n])
+    n = n - 1
+  end
+  if n == value.Len(row) row else list.Take(n, row) end
+end
+
+defn relationsOf(name, folder, files, s, z)
+  (** The files that a file of the workbook names, by the identifiers it gives them: {Kind, Path}. *)
+  if not dict.Has(text.Lower(name), files)
+    return result.Ok({})
+  end
+  xml = plain(name, unpacked(name, files, s, z)?)?
+  path(target) = if text.StartsWith("/", target) text.Slice(2, value.Len(target), target) else resolved("$folder$target") end
+  result.Ok(dict.Dict([{Key: said("Id", t), Value: {Kind: list.Reverse(text.Split("/", said("Type", t)))[1], Path: path(said("Target", t))}} for t in tags("Relationship", xml)]))
+end
+
+defn resolved(path)
+  (** A path without its . and .. *)
+  made = []
+  for part in text.Split("/", path)
+    made = if part == ".." list.Take(list.Max(0, value.Len(made) - 1), made) else if part == "." made else list.Append(part, made) end
+  end
+  text.Join("/", made)
+end
+
+defn Parse(data, most = DefaultMost)
+  (** The workbook that the bytes of a file .xlsx hold, as sys.Read gives them: {Sheets}, each {Name, Hidden, Rows}, in
+      the order of their tabs. An Err of the kind "xlsx" for a file that isn't one, is damaged or protected, or whose
+      files make more than most bytes together. A whole number is an integer; a number whose format shows a day, a month
+      or a year is a date.Date, a length of time stays a number of days; an error of a formula is its text, "#DIV/0!".
+
+        Parse("day,units\n").Error.Kind --> "xlsx" *)
+  z = compress.Open(["gzip"])?
+  s = value.Text(data)
+  files = entriesOf(s)?
+  if list.Sum([e.Full for e in dict.Values(files)]) > most
+    return failed("The files of the workbook make more than $most bytes.")
+  end
+  main = [r.Path for r in dict.Values(relationsOf("_rels/.rels", "", files, s, z)?) if r.Kind == "officeDocument"]
+  if value.Len(main) == 0 or not dict.Has(text.Lower(main[1]), files)
+    return failed("This isn't a workbook .xlsx: it is a zip of other files.")
+  end
+  book = plain(main[1], unpacked(main[1], files, s, z)?)?
+  parts = text.Split("/", main[1])
+  folder = text.Join("", ["$p/" for p in list.Take(value.Len(parts) - 1, parts)])
+  relations = relationsOf("$(folder)_rels/$(parts[value.Len(parts)]).rels", folder, files, s, z)?
+  shared = []
+  dates = []
+  for r in dict.Values(relations)
+    if r.Kind == "sharedStrings" and dict.Has(text.Lower(r.Path), files)
+      shared = sharedOf(plain(r.Path, unpacked(r.Path, files, s, z)?)?)
+    else if r.Kind == "styles" and dict.Has(text.Lower(r.Path), files)
+      dates = datesOf(plain(r.Path, unpacked(r.Path, files, s, z)?)?)
+    end
+  end
+  from1904 = list.Any([value.IsSome(list.IndexOf(attribute("date1904", t), ["1", "true"])) for t in tags("workbookPr", book)])
+  about = {Shared: shared, Dates: dates, From1904: from1904}
+  sheets = []
+  for t in tags("sheet", book)
+    found = regex.Find(" [A-Za-z0-9_]+:id=[\"']([^\"']+)", t)
+    r = if value.IsMissing(found) missing else dict.Get(found.Groups[1], relations) end
+    if value.IsSome(r) and r.Kind == "worksheet"   (* A sheet that is only a graph has no rows. *)
+      name = said("name", t)
+      if not dict.Has(text.Lower(r.Path), files)
+        return failed("The workbook is damaged: its sheet $name isn't there.")
+      end
+      rows = rowsOf(name, plain(r.Path, unpacked(r.Path, files, s, z)?)?, about)?
+      state = attribute("state", t)
+      sheets = list.Append({Name: name, Hidden: state == "hidden" or state == "veryHidden", Rows: rows}, sheets)
+    end
+  end
+  result.Ok({Sheets: sheets})
+end
+
+defn Sheet(name, book)
+  (** The sheet of a name, its capitals aside as in Excel, or missing.
+
+        Sheet("ÉTÉ", {Sheets: [{Name: "Été", Rows: [[1]]}]}).Rows --> [[1]] *)
+  for s in book.Sheets
+    if text.Fold(s.Name) == text.Fold(name)
+      return s
+    end
+  end
+  missing
+end
+
+defn Records(sheet)
+  (** Each row of a sheet after the first as a dictionary, by the names of the first, as csv.Records: every name is there,
+      missing for an empty cell. A column without a name is left out, and so are the rows with nothing in them.
+
+        Records({Name: "a", Rows: [["day", "units"], ["Monday", 3], [], ["Tuesday"]]}) --> [{"day": "Monday", "units": 3}, {"day": "Tuesday", "units": missing}] *)
+  if value.Len(sheet.Rows) == 0
+    return []
+  end
+  head = sheet.Rows[1]
+  ks = [k for k in 1..value.Len(head) if value.IsSome(head[k])]
+  names = [value.Text(head[k]) for k in ks]
+  [dict.Dict([{Key: names[j], Value: if ks[j] <= value.Len(row) row[ks[j]] else missing end} for j in 1..value.Len(ks)]) for row in list.Skip(1, sheet.Rows) if value.Len(row) > 0]
+end
+
+(* ---- writing ---- *)
+
+defn columnName(n)
+  (** The letters of a column.
+
+        [columnName(1), columnName(27), columnName(16384)] --> ["A", "AA", "XFD"] *)
+  s = ""
+  while n > 0
+    s = "$(text.Char(65 + math.Mod(n - 1, 26)))$s"
+    n = math.Div(n - 1, 26)
+  end
+  s
+end
+
+defn written(s)
+  (** A text as a cell holds it: escaped, and the characters that XML can't hold as _x0007_. *)
+  if text.Contains("_x", s)
+    s = regex.Replace("_(x[0-9A-Fa-f]{4}_)", "_x005F_$1", s)
+  end
+  if regex.Test("[\\x00-\\x08\\x0b-\\x1f]", s)
+    hex = "0123456789ABCDEF"
+    code(c) = "_x00$(text.Slice(math.Div(text.Code(c), 16) + 1, math.Div(text.Code(c), 16) + 1, hex))$(text.Slice(math.Mod(text.Code(c), 16) + 1, math.Mod(text.Code(c), 16) + 1, hex))_"
+    s = text.Join("", [if text.Code(c) < 32 and c != "\n" and c != "\t" code(c) else c end for c in text.Chars(s)])
+  end
+  escaped(s)
+end
+
+defn serial(d)
+  (** The day of Excel of a Date, its clock as it shows. *)
+  days = date.DaysBetween(date.Date(1899, 12, 30), d)
+  days = if days < 61 days - 1 else days end
+  seconds = d.Hour * 3600 + d.Minute * 60 + d.Second
+  if seconds == 0 days else days + seconds / 86400 end
+end
+
+isDate(x) = value.IsStruct(x) and dict.Has("Year", dict.Fields(x)) and dict.Has("Offset", dict.Fields(x))
+
+defn cellOf(place, x, bold)
+  (** The XML of a cell, or an Err for a value that a sheet can't hold. *)
+  look = if bold " s=\"3\"" else "" end
+  if value.IsMissing(x)
+    result.Ok("")
+  else if value.IsText(x)
+    if value.Len(x) > 32767
+      return failed("The cell $place has $(value.Len(x)) characters: Excel holds 32,767 at most.")
+    end
+    if not text.IsUtf8(x)
+      return failed("The cell $place holds bytes that are no text in UTF-8.")
+    end
+    result.Ok("<c r=\"$place\"$look t=\"inlineStr\"><is><t xml:space=\"preserve\">$(written(x))</t></is></c>")
+  else if value.IsBool(x)
+    result.Ok("<c r=\"$place\"$look t=\"b\"><v>$(if x 1 else 0 end)</v></c>")
+  else if value.IsNumber(x)
+    if value.IsFloat(x) and not (math.Abs(x) < math.Inf)
+      return failed("The cell $place holds $x, which no cell of Excel can: missing leaves it empty.")
+    end
+    result.Ok("<c r=\"$place\"$look><v>$x</v></c>")
+  else if isDate(x)
+    n = serial(x)
+    if n < 1 or x.Year > 9999
+      return failed("The cell $place holds $(date.FormatDate(x)): the days of Excel go from 1900-01-01 to 9999-12-31.")
+    end
+    result.Ok("<c r=\"$place\" s=\"$(if value.IsInt(n) 1 else 2 end)\"><v>$n</v></c>")
+  else if value.IsDict(x) and dict.Has("Formula", x)
+    f = if text.StartsWith("=", x.Formula) text.Slice(2, value.Len(x.Formula), x.Formula) else x.Formula end
+    v = dict.Get("Value", x)
+    kept = if value.IsNumber(v) "<v>$v</v>" else if value.IsText(v) "<v>$(written(v))</v>" else "" end
+    result.Ok("<c r=\"$place\"$look$(if value.IsText(v) " t=\"str\"" else "" end)><f>$(escaped(f))</f>$kept</c>")
+  else
+    failed("The cell $place holds $(value.Text(x, most = 60)): a cell is a number, a text, true or false, a date.Date, a {Formula} or missing.")
+  end
+end
+
+defn widthOf(x)
+  (** About how many characters wide a cell shows. *)
+  if value.IsMissing(x) 0 else if value.IsText(x) value.Len(x) else if isDate(x) (if x.Hour + x.Minute + x.Second == 0 10 else 16 end) else if value.IsDict(x) 10 else value.Len(value.Text(x)) end
+end
+
+xmlHead = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+mainSpace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+relationSpace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+packageSpace = "http://schemas.openxmlformats.org/package/2006"
+
+defn sheetXml(sheet)
+  rows = sheet.Rows
+  header = dict.GetOr("Header", false, sheet)
+  if value.Len(rows) > MaxRows
+    return failed("The sheet $(sheet.Name) has $(value.Len(rows)) rows: Excel holds $MaxRows at most.")
+  end
+  widths = []
+  lines = []
+  names = []
+  for i in 1..value.Len(rows)
+    row = rows[i]
+    if value.Len(row) > MaxColumns
+      return failed("The row $i of the sheet $(sheet.Name) has $(value.Len(row)) cells: Excel holds $MaxColumns at most.")
+    end
+    while value.Len(names) < value.Len(row)
+      names = list.Append(columnName(value.Len(names) + 1), names)
+      widths = list.Append(0, widths)
+    end
+    cells = []
+    for k in 1..value.Len(row)
+      cells = list.Append(cellOf("$(names[k])$i", row[k], header and i == 1)?, cells)
+      w = widthOf(row[k])
+      if w > widths[k]
+        widths[k] = w
+      end
+    end
+    if value.Len(row) > 0
+      lines = list.Append("<row r=\"$i\">$(text.Join("", cells))</row>", lines)
+    end
+  end
+  columns = text.Join("", ["<col min=\"$k\" max=\"$k\" width=\"$(list.Max(9, list.Min(60, widths[k] + 2)))\" customWidth=\"1\"/>" for k in 1..value.Len(widths)])
+  view = if header "<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>" else "" end
+  result.Ok("$xmlHead<worksheet xmlns=\"$mainSpace\">$view$(if columns == "" "" else "<cols>$columns</cols>" end)<sheetData>$(text.Join("", lines))</sheetData></worksheet>")
+end
+
+(* The looks of the cells: as they are, a day, a day and its hour, and the bold names of a header. Excel shows 14 and 22 in the
+   way of the reader's country. *)
+stylesXml = "$xmlHead<styleSheet xmlns=\"$mainSpace\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"4\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"14\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"22\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
+
+defn nameFault(name, before)
+  (** Why a sheet can't have a name, or missing. *)
+  if not value.IsText(name) or name == "" or value.Len(name) > 31
+    "has 1 to 31 characters"
+  else if regex.Test("[\\[\\]:*?/\\\\]", name)
+    "holds none of [ ] : * ? / \\"
+  else if text.StartsWith("'", name) or text.EndsWith("'", name)
+    "neither starts nor ends with '"
+  else if value.IsSome(list.IndexOf(text.Fold(name), before))
+    "is of one sheet, capitals aside"
+  else
+    missing
+  end
+end
+
+defn zipped(files, z)
+  (** The zip of files, each {Name, Text}. Its files have no date, so the same workbook gives the same bytes. *)
+  bodies = []
+  entries = []
+  at = 0
+  for f in files
+    (* A gzip member is a head of 10 bytes, the data as a zip holds it, its sum, then its length. *)
+    g = compress.Encode("gzip", f.Text, z)
+    n = text.ByteLength(g)
+    data = text.ByteSlice(11, n - 8, g)
+    about = "$(text.FromNumbers("u16", [20, 2048, 8, 0, 33]))$(text.ByteSlice(n - 7, n - 4, g))$(text.FromNumbers("u32", [n - 18, text.ByteLength(f.Text)]))$(text.FromNumbers("u16", [text.ByteLength(f.Name), 0]))"
+    body = "$fileMark$about$(f.Name)$data"
+    bodies = list.Append(body, bodies)
+    entries = list.Append("$entryMark$(text.FromNumbers("u16", [20]))$about$(text.FromNumbers("u16", [0, 0, 0]))$(text.FromNumbers("u32", [0, at]))$(f.Name)", entries)
+    at = at + text.ByteLength(body)
+  end
+  index = text.Join("", entries)
+  count = value.Len(files)
+  "$(text.Join("", bodies))$index$endMark$(text.FromNumbers("u16", [0, 0, count, count]))$(text.FromNumbers("u32", [text.ByteLength(index), at]))$(text.FromNumbers("u16", [0]))"
+end
+
+defn Bytes(book)
+  (** The bytes of a workbook as a file .xlsx, for sys.Write or an answer of a server: an Ok, or an Err of the kind "xlsx"
+      that names the cell or the sheet that Excel can't hold. A cell is a number, a text, true or false, a date.Date, on
+      the clock it shows, missing for an empty one, or a formula, {Formula: "SUM(B2:B9)"}, which Excel computes as it opens
+      the file, its Value the one that other programs read. Header: true in a sheet makes its first row bold and keeps it
+      in sight; Hidden: true hides its tab. Excel keeps 15 digits of a number: write a longer one, as that of an account,
+      as a text.
+
+        Bytes({Sheets: [{Name: "a/b", Rows: []}]}).Error.Message --> "The name of a sheet holds none of [ ] : * ? / \\: a/b." *)
+  z = compress.Open(["gzip"])?
+  sheets = book.Sheets
+  names = []
+  for s in sheets
+    fault = nameFault(s.Name, names)
+    if value.IsSome(fault)
+      return failed("The name of a sheet $fault: $(s.Name).")
+    end
+    names = list.Append(text.Fold(s.Name), names)
+  end
+  if list.All([dict.GetOr("Hidden", false, s) for s in sheets])
+    return failed("A workbook shows one sheet at least.")
+  end
+  ks = 1..value.Len(sheets)
+  part(k) = "xl/worksheets/sheet$k.xml"
+  kind = "application/vnd.openxmlformats-officedocument.spreadsheetml"
+  types = text.Join("", ["<Override PartName=\"/$(part(k))\" ContentType=\"$kind.worksheet+xml\"/>" for k in ks])
+  tabs = text.Join("", ["<sheet name=\"$(escaped(sheets[k].Name))\" sheetId=\"$k\"$(if dict.GetOr("Hidden", false, sheets[k]) " state=\"hidden\"" else "" end) r:id=\"rId$k\"/>" for k in ks])
+  links = text.Join("", ["<Relationship Id=\"rId$k\" Type=\"$relationSpace/worksheet\" Target=\"worksheets/sheet$k.xml\"/>" for k in ks])
+  styles = value.Len(sheets) + 1
+  files = [
+    {Name: "[Content_Types].xml", Text: "$xmlHead<Types xmlns=\"$packageSpace/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"$kind.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"$kind.styles+xml\"/>$types</Types>"},
+    {Name: "_rels/.rels", Text: "$xmlHead<Relationships xmlns=\"$packageSpace/relationships\"><Relationship Id=\"rId1\" Type=\"$relationSpace/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"},
+    {Name: "xl/workbook.xml", Text: "$xmlHead<workbook xmlns=\"$mainSpace\" xmlns:r=\"$relationSpace\"><sheets>$tabs</sheets><calcPr calcId=\"0\" fullCalcOnLoad=\"1\"/></workbook>"},
+    {Name: "xl/_rels/workbook.xml.rels", Text: "$xmlHead<Relationships xmlns=\"$packageSpace/relationships\">$links<Relationship Id=\"rId$styles\" Type=\"$relationSpace/styles\" Target=\"styles.xml\"/></Relationships>"},
+    {Name: "xl/styles.xml", Text: stylesXml}
+  ]
+  for k in ks
+    files = list.Append({Name: part(k), Text: sheetXml(sheets[k])?}, files)
+  end
+  result.Ok(zipped(files, z))
+end

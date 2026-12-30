@@ -122,6 +122,54 @@ A frame is a value, as everything in Cesia: each function gives a new one, and `
 frame*, a table of named columns of one length each; [std/frame] is a small one, written in Cesia on [std/columns],
 whose loops over whole columns are OCaml and run on several cores for a large column.
 
+## A workbook of Excel
+
+[std/xlsx] reads and writes the workbooks of Excel, `.xlsx`, which LibreOffice and Google Sheets open and save too. A
+workbook is a value: `{Sheets}`, each sheet a `{Name, Rows}`, each row the list of its cells. [xlsx.Bytes] makes the
+file; it needs `--allow ffi=z`, as a workbook is compressed with zlib:
+
+```cesia norun
+use std/date
+use std/text
+use std/xlsx
+days = [date.Parse(d)! for d in frame.Column("day", df)]
+rows = [[days[i], frame.Column("city", df)[i], frame.Column("units", df)[i], frame.Column("price", df)[i]] for i in 1..frame.RowCount(df)]
+total = [missing, "Total", {Formula: "SUM(C2:C11)", Value: list.Sum(frame.Column("units", df))}]
+sheet = {Name: "Sales", Header: true, Rows: list.Concat([["day", "city", "units", "price"]], list.Append(total, rows))}
+sys.Write("sales.xlsx", xlsx.Bytes({Sheets: [sheet]})!)!
+```
+
+![The workbook sales.xlsx open in a spreadsheet: a bold row day, city, units, price, ten rows of sales with their dates, then Total and 107, the sum of the units.](images/data-xlsx.png)
+
+A cell is a number, a text, `true` or `false`, a [date.Date], or `missing` when it is empty. `{Formula: "SUM(C2:C11)"}`
+is computed by Excel as it opens the file; its `Value` is what other programs read. `Header: true` makes the first row
+bold and keeps it in sight.
+
+### Reading a workbook
+
+[xlsx.Parse] reads the bytes of a file, [xlsx.Sheet] finds a sheet by its name, and [xlsx.Records] gives each row after
+the first as a dictionary, by the names of the first, as [csv.Records] does. The cells keep their kinds: a day comes as
+a [date.Date], a whole number as an integer, a formula as the value it had:
+
+```cesia norun
+book = xlsx.Parse(sys.Read("sales.xlsx")!)!
+[s.Name for s in book.Sheets]   (* ["Sales"] *)
+sales = xlsx.Records(xlsx.Sheet("Sales", book))
+sales[1].city   (* "Lyon" *)
+date.FormatDate(sales[1].day)   (* "2026-10-01" *)
+list.Sum([r.units for r in sales if r.city == "Lyon"])   (* 34 *)
+```
+
+[frame.FromRecords] makes a table of them, for the questions of the next section:
+
+```cesia norun
+lyonRows = [r for r in sales if r.city == "Lyon"]
+io.Print(frame.Show(frame.FromRecords(["city", "units", "price"], lyonRows)))
+```
+
+A file that isn't a workbook, is damaged or protected by a password gives an `Err` that says which. An old `.xls`, of
+Excel before 2007, is another format: save it again as `.xlsx` first.
+
 ## Asking a table
 
 [frame.WithColumn] adds a column computed from each row, [frame.Where] keeps the rows a function accepts, and [frame.Select]

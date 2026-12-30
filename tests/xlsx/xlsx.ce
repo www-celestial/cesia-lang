@@ -1,0 +1,46 @@
+(* std/xlsx: every kind of cell written and read back, the same workbook as LibreOffice saved it (libreoffice.xlsx, its
+   texts shared, its formula computed), Records, what Excel can't hold refused with its cell, and files that are no
+   workbook, cut short or changed. *)
+use std/date
+use std/io
+use std/list
+use std/result
+use std/sys
+use std/text
+use std/value
+use std/xlsx
+
+rows = [["Jour", "Ville", "Unités", "Prix", "Payé", "Heure"],
+  [date.Date(2026, 12, 30), "Tananarive & <Lyon>", 12, 1.25, true, date.Date(2026, 12, 30, 14, 30, 5)],
+  [date.Date(1900, 2, 1), " deux\nlignes \"é\" 日本 😀 ", -3, 0.1, false],
+  [],
+  [missing, "_x0041_ tab\tbell$(text.Char(7))", 9007199254740991, 1.0e-300, missing, 9]]
+last = [missing, "_x0041_ tab\tbell$(text.Char(7))", 9007199254740991, 1.0e-300, missing, {Formula: "=SUM(C2:C3)", Value: 9}]
+book = {Sheets: [{Name: "Ventes d'été", Rows: list.Append(last, list.Take(4, rows)), Header: true}, {Name: "Caché", Rows: [[1]], Hidden: true}, {Name: "Vide", Rows: []}]}
+
+defn main()
+  data = xlsx.Bytes(book)!
+  io.Print("the same bytes twice", data == xlsx.Bytes(book)!)
+  for from in [["ours", data], ["LibreOffice's", sys.Read("libreoffice.xlsx")!]]
+    got = xlsx.Parse(from[2])!
+    io.Print(from[1], [s.Name for s in got.Sheets], [s.Hidden for s in got.Sheets], value.Equal(got.Sheets[1].Rows, rows), got.Sheets[2].Rows, got.Sheets[3].Rows)
+  end
+  first = xlsx.Records(xlsx.Sheet("ventes d'ÉTÉ", xlsx.Parse(data)!))[1]
+  io.Print("a record", first.Ville, first["Unités"], date.FormatDate(first.Jour))
+  io.Print("no sheet", xlsx.Sheet("Other", book))
+  old = date.Date(1899, 12, 31)
+  for bad in [[[1, 0.0 / 0.0]], [[old]], [[[1]]], [[text.Repeat(32768, "a")]], [[text.FromBytes([255])]]]
+    io.Print(xlsx.Bytes({Sheets: [{Name: "S", Rows: bad}]}).Error.Message)
+  end
+  for names in [[], ["a", "A"], [""], ["a:b"], ["'a"], [text.Repeat(32, "a")]]
+    io.Print(xlsx.Bytes({Sheets: [{Name: n, Rows: []} for n in names]}).Error.Message)
+  end
+  inside = text.ByteFind("sheet1.xml", 1, data) + 60
+  changed = "$(text.ByteSlice(1, inside - 1, data))$(text.FromBytes([255 - text.Byte(inside, data)]))$(text.ByteSlice(inside + 1, text.ByteLength(data), data))"
+  for bad in ["", "day,units", text.ByteSlice(1, 2000, data), changed]
+    io.Print(xlsx.Parse(bad).Error.Message)
+  end
+  io.Print(xlsx.Parse(data, most = 100).Error.Message)
+end
+
+main()

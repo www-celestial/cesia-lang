@@ -354,6 +354,9 @@ publisher moves it.
   <https://www.rfc-editor.org/rfc/rfc8259>. [std/json].
 - Y. Shafranovich. "Common Format and MIME Type for Comma-Separated Values (CSV) Files", RFC 4180, 2005.
   <https://www.rfc-editor.org/rfc/rfc4180>. [std/csv] and the CSV of [std/frame].
+- Ecma International. "Office Open XML File Formats", ECMA-376, 5th edition, 2016 to 2021.
+  <https://ecma-international.org/publications-and-standards/standards/ecma-376/>. PKWARE. "APPNOTE.TXT, .ZIP File
+  Format Specification". <https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT>. [std/xlsx].
 - C. Bormann, P. Hoffman. "Concise Binary Object Representation (CBOR)", RFC 8949, STD 94, 2020.
   <https://www.rfc-editor.org/rfc/rfc8949>. [std/cbor]: its examples of appendix A are checked both ways in
   `tests/lang/cbor.ce`, and its floats of 16 bits are read as appendix D does. FIDO Alliance. "Client to Authenticator

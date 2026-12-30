@@ -2,7 +2,8 @@
 
 ## 1.4.0 (unreleased)
 
-A function run in place, its panic a value, `fiber.Run`; and patterns for an editor, `regex.Error` and `regex.ByteFind`.
+A function run in place, its panic a value, `fiber.Run`; the workbooks of Excel, `std/xlsx`; and patterns for
+an editor, `regex.Error` and `regex.ByteFind`.
 
 ### Fibers
 
@@ -10,6 +11,13 @@ A function run in place, its panic a value, `fiber.Run`; and patterns for an edi
   `fiber.Wait(fiber.Spawn(f))` does. That pair lets every ready fiber run in between, so that a state read before and
   written after could lose what another fiber wrote. With `fiber.Run` no other fiber runs before f ends, unless f waits:
   [In place: Run](docs/book/fibers.md#in-place-run). The same in a page, where it needs no JSPI as long as f doesn't wait.
+
+### Workbooks
+
+- `std/xlsx` reads and writes the workbooks of Excel, `.xlsx`: `xlsx.Parse(bytes)` gives the sheets with their rows, the
+  numbers, texts, dates and values of the formulas each of its kind, `xlsx.Records(sheet)` the rows as dictionaries, and
+  `xlsx.Bytes(book)` makes the file, formulas and a bold first row included. It needs `--allow ffi=z`:
+  [A workbook of Excel](docs/book/data.md#a-workbook-of-excel).
 
 ### Texts
 

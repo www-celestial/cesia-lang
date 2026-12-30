@@ -1,0 +1,22 @@
+the same bytes twice true
+ours ["Ventes d'été", "Caché", "Vide"] [false, true, false] true [[1]] []
+LibreOffice's ["Ventes d'été", "Caché", "Vide"] [false, true, false] true [[1]] []
+a record Tananarive & <Lyon> 12 2026-12-30
+no sheet missing
+The cell B1 holds nan, which no cell of Excel can: missing leaves it empty.
+The cell A1 holds 1899-12-31: the days of Excel go from 1900-01-01 to 9999-12-31.
+The cell A1 holds [1]: a cell is a number, a text, true or false, a date.Date, a {Formula} or missing.
+The cell A1 has 32768 characters: Excel holds 32,767 at most.
+The cell A1 holds bytes that are no text in UTF-8.
+A workbook shows one sheet at least.
+The name of a sheet is of one sheet, capitals aside: A.
+The name of a sheet has 1 to 31 characters: .
+The name of a sheet holds none of [ ] : * ? / \: a:b.
+The name of a sheet neither starts nor ends with ': 'a.
+The name of a sheet has 1 to 31 characters: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.
+This isn't a workbook .xlsx: it isn't a zip. A workbook .xls, of Excel before 2007, is saved again as .xlsx first.
+This isn't a workbook .xlsx: it isn't a zip. A workbook .xls, of Excel before 2007, is saved again as .xlsx first.
+The workbook is damaged: its end is missing, as after a copy or a download that stopped.
+The workbook is damaged: xl/worksheets/sheet1.xml doesn't decompress. The gzip data is damaged: invalid bit length repeat.
+The files of the workbook make more than 100 bytes.
+exit 0

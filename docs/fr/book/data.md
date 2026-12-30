@@ -127,6 +127,55 @@ C'est une *data frame*, une table de colonnes nommées, toutes de la même longu
 écrite en Cesia sur [std/columns], dont les boucles sur des colonnes entières sont en OCaml et tournent sur plusieurs
 cœurs pour une grande colonne.
 
+## Un classeur Excel
+
+[std/xlsx] lit et écrit les classeurs d'Excel, `.xlsx`, que LibreOffice et Google Sheets ouvrent et enregistrent aussi.
+Un classeur est une valeur : `{Sheets}`, chaque feuille un `{Name, Rows}`, chaque ligne la liste de ses cellules.
+[xlsx.Bytes] fabrique le fichier ; il lui faut `--allow ffi=z`, car un classeur est compressé avec zlib :
+
+```cesia norun
+use std/date
+use std/text
+use std/xlsx
+days = [date.Parse(d)! for d in frame.Column("day", df)]
+rows = [[days[i], frame.Column("city", df)[i], frame.Column("units", df)[i], frame.Column("price", df)[i]] for i in 1..frame.RowCount(df)]
+total = [missing, "Total", {Formula: "SUM(C2:C11)", Value: list.Sum(frame.Column("units", df))}]
+sheet = {Name: "Sales", Header: true, Rows: list.Concat([["day", "city", "units", "price"]], list.Append(total, rows))}
+sys.Write("sales.xlsx", xlsx.Bytes({Sheets: [sheet]})!)!
+```
+
+![Le classeur sales.xlsx ouvert dans un tableur : une ligne en gras day, city, units, price, dix lignes de ventes avec leurs dates, puis Total et 107, la somme des unités.](../../book/images/data-xlsx.png)
+
+Une cellule est un nombre, un texte, `true` ou `false`, une [date.Date], ou `missing` quand elle est vide.
+`{Formula: "SUM(C2:C11)"}` est calculé par Excel à l'ouverture du fichier ; sa `Value` est ce que les autres programmes
+lisent. `Header: true` met la première ligne en gras et la garde à l'écran.
+
+### Lire un classeur
+
+[xlsx.Parse] lit les octets d'un fichier, [xlsx.Sheet] trouve une feuille par son nom, et [xlsx.Records] donne chaque
+ligne après la première comme un dictionnaire, par les noms de la première, comme le fait [csv.Records]. Les cellules
+gardent leur genre : un jour arrive comme une [date.Date], un nombre entier comme un entier, une formule comme la valeur
+qu'elle avait :
+
+```cesia norun
+book = xlsx.Parse(sys.Read("sales.xlsx")!)!
+[s.Name for s in book.Sheets]   (* ["Sales"] *)
+sales = xlsx.Records(xlsx.Sheet("Sales", book))
+sales[1].city   (* "Lyon" *)
+date.FormatDate(sales[1].day)   (* "2026-10-01" *)
+list.Sum([r.units for r in sales if r.city == "Lyon"])   (* 34 *)
+```
+
+[frame.FromRecords] en fait une table, pour les questions de la section suivante :
+
+```cesia norun
+lyonRows = [r for r in sales if r.city == "Lyon"]
+io.Print(frame.Show(frame.FromRecords(["city", "units", "price"], lyonRows)))
+```
+
+Un fichier qui n'est pas un classeur, qui est abîmé ou protégé par un mot de passe donne un `Err` qui dit lequel. Un
+ancien `.xls`, d'Excel avant 2007, est un autre format : enregistrez-le d'abord en `.xlsx`.
+
 ## Interroger une table
 
 [frame.WithColumn] ajoute une colonne calculée à partir de chaque ligne, [frame.Where] garde les lignes qu'une fonction
