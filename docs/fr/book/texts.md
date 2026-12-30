@@ -252,7 +252,31 @@ regex.Test("(?m)^b", "a\nb") -->
 
 Un pattern faux, comme `"(a"`, est un bug, et son message dit ce qui ne va pas : `Bad pattern: a parenthesis isn't
 closed.` (le pattern est faux : une parenthèse n'est pas fermée). Un nombre de répétitions vaut au plus 1 000, les
-groupes sont au plus 1 000, et un pattern a au plus 100 niveaux d'imbrication.
+groupes sont au plus 1 000, et un pattern a au plus 100 niveaux d'imbrication. Un pattern que quelqu'un
+tape, comme la recherche d'un éditeur le lit pendant qu'il s'allonge, se demande d'abord à [regex.Error], qui donne ce
+message, ou `missing` pour un pattern juste, sans arrêter le programme ; un pattern juste est alors compilé pour les
+appels suivants :
+
+```cesia
+regex.Error("(a") -->
+regex.Error("(a)") -->
+```
+
+### Depuis une position, en octets
+
+Un éditeur garde son texte en octets et y cherche depuis le curseur, en avant ou en arrière. [regex.ByteFind] donne la
+première correspondance qui commence à un octet ou après lui, [regex.ByteFindBefore] celle qui commence la dernière avant
+un octet, comme le `?` de Vim et le `re-search-backward` d'Emacs la trouvent, toutes deux avec `Start` et `Stop` en octets
+à partir de 1 : la recherche se fait dans le texte là où il est, sans copie et sans compter les caractères. [regex.Expand]
+fabrique le texte qui remplace une correspondance, comme le ferait [regex.Replace], pour un remplacement qui demande à
+chaque endroit :
+
+```cesia
+s = "x=1, y=22, z=333"
+regex.ByteFind("([a-z])=(\\d+)", 5, s) -->
+regex.ByteFindBefore("([a-z])=(\\d+)", 6, s).Text -->
+regex.Expand("$1 is $2", regex.ByteFind("([a-z])=(\\d+)", 5, s)) -->
+```
 
 ### Pourquoi aucun pattern ne peut bloquer un programme
 

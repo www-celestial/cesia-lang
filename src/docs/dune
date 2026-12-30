@@ -1,7 +1,8 @@
-; The documentation, cesia doc and the natives Doc, DocNames and DocEntry: a library whose plugin cesia_docs.cmxs the
-; binary loads at cesia doc or at the first call of one of those natives (src/bin/main.ml), so that a program's start never
-; pays for its code. The binary keeps their names (src/lib/tooling.ml) and the reader of the sources' documentation, which
-; cesia test and cesia.Definitions need (src/lib/docs.ml).
+; The documentation, cesia doc and the natives Doc, DocNames and DocEntry, and the readings of a source that tools ask for,
+; cesia.Uses, Reads and SameTree: a library whose plugin cesia_docs.cmxs the binary loads at cesia doc or at the first call
+; of one of those natives (src/bin/main.ml), so that a program's start never pays for its code. The binary keeps their
+; names (src/lib/tooling.ml) and the reader of the sources' documentation, which cesia test and cesia.Definitions need
+; (src/lib/docs.ml).
 
 (library
  (name cesia_docs)

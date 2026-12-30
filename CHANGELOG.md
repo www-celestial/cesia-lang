@@ -2,7 +2,7 @@
 
 ## 1.4.0 (unreleased)
 
-A function run in place, its panic a value: `fiber.Run`.
+A function run in place, its panic a value, `fiber.Run`; and patterns for an editor, `regex.Error` and `regex.ByteFind`.
 
 ### Fibers
 
@@ -11,10 +11,35 @@ A function run in place, its panic a value: `fiber.Run`.
   written after could lose what another fiber wrote. With `fiber.Run` no other fiber runs before f ends, unless f waits:
   [In place: Run](docs/book/fibers.md#in-place-run). The same in a page, where it needs no JSPI as long as f doesn't wait.
 
+### Texts
+
+- `regex.Error(pattern)` says why a pattern is wrong, in the words of the error a call with it stops at, or gives
+  `missing` for a right one, which it compiles for the calls after: a pattern typed by a person, as an editor's search
+  reads it while it grows, is checked without stopping the program.
+- `regex.ByteFind(pattern, from, s)` and `regex.ByteFindBefore(pattern, before, s)` search by bytes from a place, forward,
+  or back to the match that starts last before it as Vim's `?` does, with `Start` and `Stop` in bytes: an editor searches
+  its text where it is, with no copy. `regex.Expand(by, found)` makes the text that replaces one match, as
+  `regex.Replace` does, for a replace that asks at each place.
+- `regex.Replace` reserves the memory of each group it copies into a replacement, so a short template such as `$0$0$0`
+  can't make a text past `--limit memory` before it is counted.
+
+### Tools
+
+- `cesia.Uses`, `cesia.Reads` and `cesia.SameTree`, the readings of a source that tools ask for (`cesia pkg`, `cesia fmt`,
+  `std/cells`, an editor), are in the plugin of the documentation, `lib/cesia_docs.cmxs`, loaded at the first call of one
+  of them as for `cesia.Doc`: a program that never asks no longer carries their code. The first call pays the plugin's
+  load, about 0.1 ms, once.
+
 ### Fixes
 
 - In a program compiled to WebAssembly, the trace of an error in a fiber ends with the function that spawned it, as
   under `cesia run`.
+- A program whose library of C took TERM or INT before Cesia did, as SDL takes them to make them a quit event, quits as
+  the library makes it once it has started another program: the first `sys.Run` put Cesia's handler over the library's,
+  and TERM ended the program at once, exit 143, where a window asked it to quit (Cemacs ended without saving its
+  state). Cesia's handler now calls the library's in place of ending a program that doesn't serve, and passes the
+  signal on to the programs started as before; `sys.TakeStops` is unchanged. `tests/c/stop-chained` raises TERM twice
+  after a `sys.Run`, and the handler of the library hears both.
 
 ## 1.3.3 (2026-12-10)
 

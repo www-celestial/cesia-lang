@@ -1209,6 +1209,13 @@ use std/vips
 
       json.Pretty([1]) --> "[\n  1\n]" *)
 
+(** regex.Error(pattern)
+    Why a pattern is wrong, in the words of the error that a call with it stops at, or missing for a right one, which the
+    calls after it find compiled. An editor asks it of a pattern as it is typed, where a call would stop the program.
+
+      regex.Error("[a-z]+") --> missing
+      regex.Error("(a") --> "Bad pattern: a parenthesis isn't closed." *)
+
 (** regex.Test(pattern, s)
     Does the pattern match somewhere in the text?
 
@@ -1228,6 +1235,33 @@ use std/vips
     The text with every match replaced by another text, where $1 to $9 stand for the groups and $$ for a dollar.
 
       regex.Replace("(a)(b)", "$2$1", "abab") --> "baba" *)
+
+(** regex.ByteFind(pattern, from, s)
+    The first match that starts at byte from or after it, the bytes counted from 1, as a struct with Text, Start, the
+    byte where it starts, Stop, its last byte, Start - 1 for an empty match, and Groups, as regex.Find gives them; or
+    missing. A from inside a character starts at the next one. An editor keeps its text by bytes and searches it from
+    the cursor so, with no copy; regex.ByteFindBefore goes the other way.
+
+      regex.ByteFind("[0-9]+", 1, "ab12c34").Start --> 3
+      regex.ByteFind("[0-9]+", 5, "ab12c34").Text --> "34"
+      regex.ByteFind("é+", 1, "aéé").Stop --> 5 *)
+
+(** regex.ByteFindBefore(pattern, before, s)
+    The match that starts last before byte before, as regex.ByteFind gives one, or missing: a search backward, as Vim's
+    ? and Emacs's re-search-backward find one, whole even when it ends after before. It reads windows back from before,
+    each twice as wide as the one after it, so a match near costs what is near.
+
+      regex.ByteFindBefore("[0-9]+", 8, "ab12c34").Text --> "4"
+      regex.ByteFindBefore("[0-9]+", 6, "ab12c34").Text --> "2"
+      regex.ByteFindBefore("[0-9]+", 3, "ab12c34") --> missing *)
+
+(** regex.Expand(by, found)
+    The text that replaces found, a match of regex.Find or regex.ByteFind, as regex.Replace makes it: $1 to $9 its
+    groups, $0 the whole match, $$ a dollar; a group that took no part gives "". A replace that asks before each place,
+    as an editor's, makes its text so. In a Cesia text $$ is already one dollar: the template's $$ is written $$$$ there.
+
+      regex.Expand("$2-$1", regex.Find("([a-z]+)=([0-9]+)", "x=42")) --> "42-x"
+      regex.Expand("[$0] costs $$$$1", regex.Find("[0-9]+", "a 12")) --> "[12] costs $$1" *)
 
 (** regex.Split(pattern, s)
     The pieces of a text between the matches of the pattern.

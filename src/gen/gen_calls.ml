@@ -90,6 +90,8 @@ let fixture =
 #define EXPORT __declspec(dllexport)
 #else
 #include <errno.h>
+#include <signal.h>
+#include <string.h>
 #include <time.h>
 #define EXPORT
 #endif
@@ -166,6 +168,20 @@ EXPORT int64_t nap(int64_t ms) {
 #endif
   return ms;
 }
+/* A library's own handler of TERM, as SDL's, which makes the signal an event: term_heard counts the times it ran, and it
+   puts itself back when it runs, as SDL's does. raise_term sends TERM to the program. Windows has no such signal. */
+#ifndef _WIN32
+static volatile sig_atomic_t term_count;
+static void on_term(int s) { term_count++; signal(s, on_term); }
+EXPORT void take_term(void) {
+  struct sigaction a;
+  memset(&a, 0, sizeof a);
+  a.sa_handler = on_term;
+  sigaction(SIGTERM, &a, 0);
+}
+EXPORT void raise_term(void) { raise(SIGTERM); }
+EXPORT int64_t term_heard(void) { return term_count; }
+#endif
 EXPORT int64_t deep_stack(void) {
   volatile char bytes[256 * 1024];
   int64_t sum = 0;

@@ -1,4 +1,4 @@
-(* The plugin's entry: loaded at cesia doc, at the first call of Doc, DocNames, DocEntry or of std/program, at the load
+(* The plugin's entry: loaded at cesia doc, at the first call of Doc, DocNames, DocEntry, Uses, Reads, SameTree or of std/program, at the load
    of a module with annotations, by cesia check and cesia lsp, or when an error is shown, it gives the binary their code. *)
 open Types
 
@@ -52,7 +52,8 @@ let () =
   Tooling.docs :=
     Some
       { natives =
-          [ "Doc", Browse.doc; "DocNames", Browse.doc_names; "DocEntry", Browse.doc_entry; "Collected", Program.collected;
+          [ "Doc", Browse.doc; "DocNames", Browse.doc_names; "DocEntry", Browse.doc_entry; "Uses", Sources.uses; "Reads", Sources.reads;
+            "SameTree", Sources.same_tree; "Collected", Program.collected;
             "Notes", Program.notes; "Params", Program.params; "Packages", Program.packages; "Definitions", Definitions.definitions;
             "Code", code; "Explain", explain; "Codes", codes; "Near", near ];
         command = Browse.command;

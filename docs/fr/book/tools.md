@@ -27,7 +27,9 @@ fonction, [cesia.Reads] les noms qu'elle lit sans les définir, avec le resolver
 que désigne un nom) du compilateur lui-même, ce avec quoi [std/cells] relie les cellules d'un notebook ; [cesia.SameTree] dit si deux sources se lisent comme le même programme quels que soient leurs espaces et leurs
 commentaires, ce que `cesia fmt` demande avant d'écrire un fichier ; [cesia.Toml] lit un `cesia.toml` ou un
 `cesia.lock` sous forme de tables. [cesia.Doc], [cesia.DocNames] et [cesia.DocEntry] donnent la documentation telle que
-`cesia doc` et le site la lisent, et [cesia.Asset] les fichiers de l'apparence du site, gardés dans le binaire.
+`cesia doc` et le site la lisent, et [cesia.Asset] les fichiers de l'apparence du site, gardés dans le binaire. Le code
+de ces lectures et de la documentation est un plugin à côté du binaire, chargé au premier appel de l'une d'elles, environ
+0,1 ms une seule fois : un programme qui ne les demande jamais ne le porte pas.
 
 ```cesia
 cesia.Uses("use std/io\nuse src/shop\nio.Print(1)") -->

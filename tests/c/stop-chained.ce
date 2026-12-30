@@ -1,0 +1,21 @@
+(** A library of C that took TERM before Cesia did, as SDL takes it to make it a quit event, still hears of it once the
+    program has started another, which puts Cesia's handler on the stop signals: Cesia's calls the library's in place of
+    ending the program. Cesia's stays after, though the library's puts itself back when it runs, so the second TERM is
+    heard the same way. *)
+use std/c
+use std/io
+use std/result
+use std/sys
+
+lib = result.Unwrap(c.Open(sys.Args[1]))
+take = result.Unwrap(c.Fn("take_term", [], "void", lib))
+raise = result.Unwrap(c.Fn("raise_term", [], "void", lib))
+heard = result.Unwrap(c.Fn("term_heard", [], "i64", lib))
+take()
+io.Print(sys.Run("true") then result.MapOk(it.Code))
+raise()
+sys.Sleep(0.01)
+io.Print("heard $(heard())")
+raise()
+sys.Sleep(0.01)
+io.Print("heard $(heard())")

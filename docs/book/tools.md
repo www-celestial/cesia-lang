@@ -23,7 +23,9 @@ source, [cesia.Definitions] what it defines at its top, [cesia.Reads] the names 
 compiler's own resolver, which [std/cells] links the cells of a notebook with; [cesia.SameTree] tells whether two sources read as the same program
 whatever their spaces and comments, which `cesia fmt` asks before it writes a file; [cesia.Toml] reads a `cesia.toml` or a
 `cesia.lock` as tables. [cesia.Doc], [cesia.DocNames] and [cesia.DocEntry] give the documentation as `cesia doc` and the
-site read it, and [cesia.Asset] the files of the site's look held in the binary.
+site read it, and [cesia.Asset] the files of the site's look held in the binary. The code of the readings and of the
+documentation is a plugin beside the binary, loaded at the first call of one of them, about 0.1 ms once: a program that
+never asks doesn't carry it.
 
 ```cesia
 cesia.Uses("use std/io\nuse src/shop\nio.Print(1)") -->

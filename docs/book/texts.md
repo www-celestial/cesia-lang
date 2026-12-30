@@ -242,7 +242,29 @@ regex.Test("(?m)^b", "a\nb") -->
 ```
 
 A pattern that is wrong, as `"(a"`, is a bug, and its message says what is wrong: `Bad pattern: a parenthesis isn't
-closed.` A count is at most 1,000, groups at most 1,000, and a pattern at most 100 levels deep.
+closed.` A count is at most 1,000, groups at most 1,000, and a pattern at most 100 levels deep. A pattern that a person
+types, as an editor's search reads it while it grows, is asked first with [regex.Error], which gives that message, or
+`missing` for a right pattern, without stopping the program; a right one is then compiled for the calls after it:
+
+```cesia
+regex.Error("(a") -->
+regex.Error("(a)") -->
+```
+
+### From a place, by bytes
+
+An editor keeps its text by bytes and searches it from the cursor, forward or back. [regex.ByteFind] gives the first match
+that starts at a byte or after it, [regex.ByteFindBefore] the one that starts last before a byte, as Vim's `?` and Emacs's
+`re-search-backward` find it, both with `Start` and `Stop` in bytes from 1: the text is searched where it is, with no copy
+and no count of characters. [regex.Expand] makes the text that replaces one match, as [regex.Replace] would, for a replace
+that asks at each place:
+
+```cesia
+s = "x=1, y=22, z=333"
+regex.ByteFind("([a-z])=(\\d+)", 5, s) -->
+regex.ByteFindBefore("([a-z])=(\\d+)", 6, s).Text -->
+regex.Expand("$1 is $2", regex.ByteFind("([a-z])=(\\d+)", 5, s)) -->
+```
 
 ### Why no pattern can hang a program
 
