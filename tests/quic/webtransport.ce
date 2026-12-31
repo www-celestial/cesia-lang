@@ -34,8 +34,21 @@ defn connect(conn, port, path)
   result.Ok(st)
 end
 
-defn served(a, port, h3, webtransport)
-  fiber.Spawn(() -> http.Serve(a, listener = net.Listen(port, host = "127.0.0.1")!, wrap = tls.Server(sys.Args[1], sys.Args[2], tls.Open()!)!, http3 = h3, webtransport = webtransport))
+defn both(q)
+  (** A server of QUIC and a listener of TCP on the same port, free for both: other tests take ports at the same time. *)
+  got = result.Err(missing)
+  while result.IsErr(got)
+    listener = net.Listen(0, host = "127.0.0.1")!
+    got = http3.Server(sys.Args[1], sys.Args[2], q, port = net.Port(listener), validate = false)
+    if result.IsErr(got)
+      net.Close(listener)
+    end
+  end
+  {H3: got.Value, Tcp: listener}
+end
+
+defn served(a, listener, h3, webtransport)
+  fiber.Spawn(() -> http.Serve(a, listener = listener, wrap = tls.Server(sys.Args[1], sys.Args[2], tls.Open()!)!, http3 = h3, webtransport = webtransport))
   sys.Sleep(0.05)
 end
 
@@ -43,8 +56,9 @@ defn main()
   q = quic.Open()?
   acts = {pay: (s, args) -> result.Ok("paid $(args.Id)")}
   a = http.App() then live.Route("/live", s -> [], actions = acts)
-  h3 = http3.Server(sys.Args[1], sys.Args[2], q, port = 0, validate = false)?
-  served(a, h3.Port, h3, true)
+  h3Both = both(q)
+  h3 = h3Both.H3
+  served(a, h3Both.Tcp, h3, true)
   conn = quic.Dial("127.0.0.1", h3.Port, q, verify = false)?
   control = conn.Open(true)?
   control.Write("$(http3.Varint(0))$(http3.Frame(4, ""))")?
@@ -68,8 +82,9 @@ defn main()
   ticket = json.Parse(asked.Body)?.Ticket
   io.Print("ticket", head(connect(conn, h3.Port, "/live?ticket=$ticket")?), head(connect(conn, h3.Port, "/live?ticket=$ticket")?), head(connect(conn, h3.Port, "/live?ticket=forged")?))
   conn.Close(256)
-  plain = http3.Server(sys.Args[1], sys.Args[2], q, port = 0, validate = false)?
-  served(a, plain.Port, plain, false)
+  plainBoth = both(q)
+  plain = plainBoth.H3
+  served(a, plainBoth.Tcp, plain, false)
   other = quic.Dial("127.0.0.1", plain.Port, q, verify = false)?
   io.Print("without webtransport", head(connect(other, plain.Port, "/live")?))
   other.Close(256)
