@@ -1,6 +1,7 @@
 (** TLS through OpenSSL, with memory buffers: the sockets stay with net, so a fiber never blocks the others during a
     handshake. Run with --allow ffi=ssl,ffi=crypto. *)
 use std/c
+use std/fiber
 use std/net
 use std/list
 use std/result
@@ -46,22 +47,61 @@ end
 failed(message) = result.Err({Kind: "tls", Message: message})
 
 defn link(api, ctx, socket)
-  (** The state of one connection: its handles are C objects, so a copy of this value is the same connection. *)
+  (** The state of one connection: its handles are C objects, so a copy of this value is the same connection. Gate holds
+      one value, which the fiber that sends takes while it does: Outgoing is emptied in order, by one fiber at a time. It
+      is true while the connection can send: false once a write failed or Close came, and OpenSSL is then left alone.
+      Closed holds one once the connection is closed: OpenSSL's objects are then freed. After a wait, an Ok of net.Read or
+      net.Write says that the connection wasn't closed meanwhile: close frees them with the socket, in one go. *)
   ssl = api.SslNew(ctx)
   incoming = api.BioNew(api.BioMem())
   outgoing = api.BioNew(api.BioMem())
   api.SetBio(ssl, incoming, outgoing)
-  {Api: api, Ssl: ssl, Incoming: incoming, Outgoing: outgoing, Socket: socket, Block: c.Alloc(chunk)}
+  {Api: api, Ssl: ssl, Incoming: incoming, Outgoing: outgoing, Socket: socket, Block: c.Alloc(chunk),
+    Gate: gate(), Closed: fiber.Channel(size = 1)}
 end
 
+defn gate()
+  ch = fiber.Channel()
+  fiber.Send(true, ch)
+  ch
+end
+
+defn closed(t)
+  got = fiber.Receive(t.Closed, timeout = 0)
+  if result.IsOk(got)
+    fiber.Send(true, t.Closed)
+  end
+  result.IsOk(got)
+end
+
+ended() = failed("The connection is closed.")
+
 defn flush(t)
-  (** Sends what OpenSSL wrote. *)
+  (** Sends what OpenSSL wrote: called by the fiber that holds the gate, or during the handshake, by the only one. *)
   n = t.Api.BioRead(t.Outgoing, t.Block, chunk)
   while n > 0
     net.Write(t.Socket, c.Load(0, n, t.Block))?
     n = t.Api.BioRead(t.Outgoing, t.Block, chunk)
   end
   result.Ok(missing)
+end
+
+defn answer(t)
+  (** Sends what a read made OpenSSL write, a new key or an alert, without waiting: a fiber that reads must go on
+      reading, or two sides that both send would wait for each other for ever. When another fiber holds the gate, it
+      sends these bytes with its own. *)
+  got = fiber.Receive(t.Gate, timeout = 0)
+  if result.IsErr(got)
+    return missing
+  end
+  n = if got.Value t.Api.BioRead(t.Outgoing, t.Block, chunk) else 0 end
+  if n <= 0
+    fiber.Send(got.Value, t.Gate)
+    return missing
+  end
+  first = c.Load(0, n, t.Block)
+  fiber.Spawn(() -> fiber.Send(result.IsOk(net.Write(t.Socket, first)) and result.IsOk(flush(t)), t.Gate))
+  missing
 end
 
 defn feed(t)
@@ -95,6 +135,9 @@ defn shake(t)
 end
 
 defn read(t)
+  if closed(t)
+    return ended()
+  end
   while true
     t.Api.ClearErrors()
     n = t.Api.SslRead(t.Ssl, t.Block, chunk)
@@ -108,7 +151,7 @@ defn read(t)
     if e != 2
       return failed("A TLS read failed.")
     end
-    flush(t)?
+    answer(t)
     if not feed(t)?
       return failed("The connection ended without a TLS close.")
     end
@@ -116,6 +159,17 @@ defn read(t)
 end
 
 defn write(t, s)
+  (** Sends a whole text, in one piece whatever the other fibers send: they wait for the gate. *)
+  if not fiber.Receive(t.Gate).Value
+    fiber.Send(false, t.Gate)
+    return ended()
+  end
+  r = put(t, s)
+  fiber.Send(result.IsOk(r), t.Gate)
+  r
+end
+
+defn put(t, s)
   size = text.ByteLength(s)
   at = 0
   while at < size
@@ -138,11 +192,25 @@ defn release(t)
 end
 
 defn close(t)
-  t.Api.ClearErrors()
-  t.Api.Shutdown(t.Ssl)
-  _ = flush(t)
+  (** Says goodbye, unless a write is under way, for a second at most when the other side doesn't read, then frees all:
+      the fibers that read or write get an Err. A second Close does nothing. *)
+  if closed(t)
+    return missing
+  end
+  fiber.Send(true, t.Closed)
+  got = fiber.Receive(t.Gate, timeout = 0)
+  if result.IsOk(got) and got.Value
+    t.Api.ClearErrors()
+    t.Api.Shutdown(t.Ssl)
+    n = t.Api.BioRead(t.Outgoing, t.Block, chunk)
+    if n > 0
+      last = c.Load(0, n, t.Block)
+      _ = fiber.Wait(fiber.Spawn(() -> net.Write(t.Socket, last)), timeout = 1)
+    end
+  end
   release(t)
   net.Close(t.Socket)
+  fiber.Send(false, t.Gate)
 end
 
 defn shaken(t)

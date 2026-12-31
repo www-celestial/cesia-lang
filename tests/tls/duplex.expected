@@ -1,0 +1,7 @@
+duplex: 33554432 33554432
+lines: 2000
+closed: true
+close: true true
+again: true true
+Ok(missing)
+exit 0

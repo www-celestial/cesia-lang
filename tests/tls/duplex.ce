@@ -1,0 +1,123 @@
+(** One TLS connection read and written at once: 32 MB each way together, its sockets full most of the time; then two
+    fibers that write lines on the same side; then a Close while a read and a write wait. *)
+use std/tls
+use std/net
+use std/sys
+use std/fiber
+use std/io
+use std/list
+use std/math
+use std/result
+use std/text
+use std/value
+
+blocks = 512
+numbers = 16384
+
+(* Block k of the stream, 64 KB: the u32 that follow those of block k - 1. *)
+block(k) = text.FromNumbers("u32", [(k - 1) * numbers + j for j in 1..numbers])
+
+defn send(conn)
+  for k in 1..blocks
+    conn.Write(block(k))?
+  end
+  result.Ok(missing)
+end
+
+defn take(conn)
+  (** Reads the whole stream, with pauses that fill the sockets: its size, or what went wrong. *)
+  parts = []
+  held = 0
+  k = 1
+  reads = 0
+  while k <= blocks
+    piece = conn.Read()?
+    if piece == ""
+      return result.Err("ended at block $k")
+    end
+    reads += 1
+    if math.Mod(reads, 50) == 0
+      sys.Sleep(0.001)
+    end
+    parts = list.Append(piece, parts)
+    held += text.ByteLength(piece)
+    if held >= 4 * numbers
+      all = text.Join("", parts)
+      at = 1
+      while held >= 4 * numbers
+        if text.ByteSlice(at, at + 4 * numbers - 1, all) != block(k)
+          return result.Err("block $k is wrong")
+        end
+        at += 4 * numbers
+        held -= 4 * numbers
+        k += 1
+      end
+      parts = if held > 0 [text.ByteSlice(at, text.ByteLength(all), all)] else [] end
+    end
+  end
+  result.Ok(4 * numbers * blocks)
+end
+
+defn pair(api)
+  (** The two ends of a new connection, the server's first. *)
+  served = net.Listen(0)?
+  accept = tls.Server(sys.Args[1], sys.Args[2], api)?
+  server = fiber.Spawn(() -> accept(net.Accept(served)?))
+  client = tls.Client(api, verify = false)(net.Connect("127.0.0.1", net.Port(served))?, "127.0.0.1")?
+  result.Ok([fiber.Wait(server)??, client])
+end
+
+defn lines(conn, name)
+  for k in 1..1000
+    conn.Write("$name $k $(text.Repeat(300, name))\n")?
+  end
+  result.Ok(missing)
+end
+
+defn whole(conn)
+  (** How many of 2000 lines came whole. *)
+  parts = []
+  size = 0
+  found = 0
+  while found < 2000
+    piece = conn.Read()?
+    parts = list.Append(piece, parts)
+    found += text.Count("\n", piece)
+  end
+  rows = text.Split("\n", text.Join("", parts))
+  want = list.Concat(["a $k $(text.Repeat(300, "a"))" for k in 1..1000], ["b $k $(text.Repeat(300, "b"))" for k in 1..1000])
+  result.Ok(value.Len([r for r in [[r for r in rows if text.StartsWith("a", r)], [r for r in rows if text.StartsWith("b", r)]] if value.Equal(r, [w for w in want if text.StartsWith(text.ByteSlice(1, 1, r[1]), w)])]) * 1000)
+end
+
+shown(r) = if result.IsOk(r) "$(r.Value)" else "$(r.Error)" end
+
+defn main()
+  api = tls.Open()?
+  ends = pair(api)?
+  sends = [fiber.Spawn(() -> send(e)) for e in ends]
+  takes = [fiber.Spawn(() -> take(e)) for e in ends]
+  got = [fiber.Wait(t)? for t in takes]
+  io.Print("duplex:", shown(got[1]), shown(got[2]))
+  if result.IsErr(got[1]) or result.IsErr(got[2])
+    return result.Ok(missing)
+  end
+  for t in sends
+    fiber.Wait(t)??
+  end
+  for name in ["a", "b"]
+    fiber.Spawn(() -> lines(ends[1], name))
+  end
+  io.Print("lines:", shown(whole(ends[2])))
+  (* No one reads the other end: the write waits, as the read does. *)
+  reading = fiber.Spawn(() -> ends[1].Read())
+  writing = fiber.Spawn(() -> ends[1].Write(text.Repeat(30000000, "w")))
+  sys.Sleep(0.1)
+  closing = fiber.Spawn(() -> ends[1].Close())
+  io.Print("closed:", result.IsOk(fiber.Wait(closing, timeout = 3)))
+  io.Print("close:", result.IsErr(fiber.Wait(reading, timeout = 2)?), result.IsErr(fiber.Wait(writing, timeout = 2)?))
+  io.Print("again:", result.IsErr(ends[1].Read()), result.IsErr(ends[1].Write("x")))
+  ends[1].Close()
+  result.Ok(missing)
+end
+
+io.Print(main())
