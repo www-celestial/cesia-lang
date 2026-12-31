@@ -429,6 +429,9 @@ let alignment_of = function
   | Aggregate l -> l.alignment
   | ty -> width ty
 
+(* The state of the program that loaded libffi, for the calls of [direct]. *)
+let loaded = ref None
+
 (* Through libffi. It stays unloaded until a program needs it, and a program with no library has no use for it. *)
 let ready st ctx =
   if not st.opened then fail ctx Messages.c_no_open_library;
@@ -439,7 +442,8 @@ let ready st ctx =
     Callback.register "cesia callback outside" Messages.c_callback_outside.text;
     st.ffi <- ffi_load ()
   end;
-  if st.ffi = 0 then fail ctx Messages.c_no_ffi
+  if st.ffi = 0 then fail ctx Messages.c_no_ffi;
+  loaded := Some st
 
 let description st = function
   | Aggregate l -> l.description
@@ -644,6 +648,37 @@ let c_callback st ctx (a : Types.t array) : Types.t =
     | id ->
       Hashtbl.replace st.callbacks cif ((f, id) :: List.filteri (fun k _ -> k < 15) made);
       Handle { kind = "callback"; id; task = None }
+
+(* What a native of sys/ calls for each packet, with numbers and none of Cesia's values. The slots serve every call: C
+   copies the arguments first, and writes the result last. *)
+let direct ctx address args ret =
+  match !loaded with
+  | None -> fail ctx Messages.c_no_open_library
+  | Some st ->
+    let cif = signature st ctx args ret (-1) and n = Array.length args in
+    let slots = Bytes.make (8 * (n + 1)) '\000' in
+    fun numbers ->
+      Array.iteri (fun k x -> Bytes.set_int64_ne slots (8 * k) (Int64.of_int x)) numbers;
+      st.calling <- st.calling + 1;
+      ffi_invoke cif address slots 0 0;
+      st.calling <- st.calling - 1;
+      if st.calling = 0 then st.freed <- [];
+      rethrow st;
+      Int64.to_int (Bytes.get_int64_ne slots (8 * n))
+
+let direct_callback ctx args f =
+  match !loaded with
+  | None -> fail ctx Messages.c_no_open_library
+  | Some st ->
+    let entry arguments result =
+      let value k = Int64.to_int (peek (Int64.to_int (peek (arguments + (8 * k)) 8)) (width args.(k))) in
+      match f value with
+      | () -> poke result 0L
+      | exception e -> st.pending <- Some e; poke result 0L
+    in
+    (match ffi_closure (signature st ctx args I32 (-1)) entry with
+     | 0 -> fail ctx Messages.c_bad_signature
+     | id -> Types.Handle { kind = "callback"; id; task = None })
 
 let offset_arg ctx ty (b : block) (v : Types.t) =
   match v with

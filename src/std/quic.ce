@@ -37,6 +37,7 @@ errCrypto = -213
 errVersionNegotiation = -235
 flagMore = 1                (* NGTCP2_WRITE_STREAM_FLAG_MORE: more frames may go in the same packet *)
 flagFin = 2                 (* NGTCP2_WRITE_STREAM_FLAG_FIN *)
+turn = 16                   (* The datagrams that a stream sends before the next one of its connection has its turn. *)
 cidLength = 16              (* The bytes of the server's connection IDs, random: they say nothing of the connection. *)
 slot = 1536                 (* The bytes of a datagram read or written: we accept at most 1500 (max_udp_payload_size). *)
 most = 1048576              (* The bytes a connection may receive before its fibers read them, which ngtcp2 raises 16 times at most. *)
@@ -137,8 +138,6 @@ defn loaded()
     ServerNew: back("ngtcp2_conn_server_new_versioned", ["ptr", "ptr", "ptr", "ptr", "u32", "i32", "ptr", "i32", "ptr", "i32", "ptr", "ptr", "ptr"], "i32")?,
     ClientNew: back("ngtcp2_conn_client_new_versioned", ["ptr", "ptr", "ptr", "ptr", "u32", "i32", "ptr", "i32", "ptr", "i32", "ptr", "ptr", "ptr"], "i32")?,
     ConnDel: back("ngtcp2_conn_del", ["ptr"], "void")?,
-    ReadPacket: back("ngtcp2_conn_read_pkt_versioned", ["ptr", "ptr", "i32", "ptr", "ptr", "u64", "u64"], "i32")?,
-    WriteStream: back("ngtcp2_conn_writev_stream_versioned", ["ptr", "ptr", "i32", "ptr", "ptr", "u64", "ptr", "u32", "i64", "ptr", "u64", "u64"], "i64")?,
     Expire: back("ngtcp2_conn_handle_expiry", ["ptr", "u64"], "i32")?,
     Expiry: fn("ngtcp2_conn_get_expiry", ["ptr"], "i64")?,
     Paced: fn("ngtcp2_conn_update_pkt_tx_time", ["ptr", "u64"], "void")?,
@@ -197,7 +196,8 @@ defn loaded()
   if api.Init() != 0
     return failed("ngtcp2 couldn't set up OpenSSL ($named).")
   end
-  api.Events = fiber.Channel()
+  at(name) = c.Symbol(name, lib)
+  bind(at("ngtcp2_conn_read_pkt_versioned")?, at("ngtcp2_conn_writev_stream_versioned")?)
   api.Spare = c.Alloc(32)
   (* What a client keeps of the servers it met, for its next connections: the address validation tokens they gave
      (NEW_TOKEN, RFC 9000, section 8.1.3), which spare a Retry, and their TLS tickets with the transport parameters that
@@ -216,12 +216,9 @@ defn loaded()
   result.Ok(api)
 end
 
-defn told(events, event)
-  (** What a callback does: it puts what C gave it on the channel of events, which the engine reads once C returned, and
-      says that all went well. It never waits: Cesia may not switch fibers inside a call of C. *)
-  fiber.Send(event, events)
-  0
-end
+(* What a callback does: heard, ackedTo and note, in OCaml, keep what C gave it for the engine of its endpoint, which
+   takes it once C returned (taken), and say that all went well. It never waits: Cesia may not switch fibers inside a
+   call of C. *)
 
 (* The number of the connection whose user_data ngtcp2 gives: a block of its number, the endpoint's secret, then 1 when
    a client sent 0-RTT. *)
@@ -241,7 +238,7 @@ defn done(api, conn, u)
      allows (0: none), and what became of 0-RTT (SSL_EARLY_DATA_NOT_SENT, REJECTED, ACCEPTED). *)
   session = api.GetSession(ssl)
   most = if value.IsMissing(session) 0 else api.SessionEarly(session) end
-  told(api.Events, {K: "ready", Id: idOf(u), Rejected: rejected, Status: ["not sent", "rejected", "accepted"][status + 1], Resumed: api.Reused(ssl) == 1, Allows: most > 0})
+  note(u, {K: "ready", Id: idOf(u), Rejected: rejected, Status: ["not sent", "rejected", "accepted"][status + 1], Resumed: api.Reused(ssl) == 1, Allows: most > 0})
 end
 
 defn ticket(api, ssl, session)
@@ -252,7 +249,8 @@ defn ticket(api, ssl, session)
     box = c.Alloc(8)
     c.Set("ptr", 0, bytes, box)
     api.SessionToBytes(session, box)
-    told(api.Events, {K: "ticket", Id: c.Get("u64", 16, api.GetData(ssl, 0)), Bytes: c.Load(0, n, bytes), Early: api.SessionEarly(session) > 0})
+    u = c.Get("ptr", 24, api.GetData(ssl, 0))
+    note(u, {K: "ticket", Id: idOf(u), Bytes: c.Load(0, n, bytes), Early: api.SessionEarly(session) > 0})
     c.Free(box)
     c.Free(bytes)
   end
@@ -265,7 +263,7 @@ defn newCid(api, cid, token, n, u)
   api.RandBytes(api.Spare, n)
   api.CidInit(cid, api.Spare, n)
   api.ResetToken(token, c.Get("ptr", 8, u), 32, cid)
-  told(api.Events, {K: "cid", Id: idOf(u), Cid: c.Load(0, n, api.Spare)})
+  note(u, {K: "cid", Id: idOf(u), Cid: c.Load(0, n, api.Spare)})
 end
 
 defn callbacks(api, lib)
@@ -279,21 +277,20 @@ defn callbacks(api, lib)
     found = c.Symbol("ngtcp2_crypto_$(pair[2])_cb", lib) then result.MapErr(e -> {Kind: "quic", Message: e.Message})?
     c.Set("ptr", pair[1], found, table)
   end
-  ev = api.Events
   set(at, f, args) = c.Set("ptr", at, c.Callback(f, args, "i32"), table)
   set(24, (conn, u) -> done(api, conn, u), ["ptr", "ptr"])
-  set(64, (conn, flags, sid, offset, data, n, u, su) -> told(ev, {K: "data", Id: idOf(u), Sid: sid, Flags: flags, Bytes: if n == 0 "" else c.Load(0, n, data) end}), ["ptr", "u32", "i64", "u64", "ptr", "u64", "ptr", "ptr"])
-  set(72, (conn, sid, offset, n, u, su) -> told(ev, {K: "acked", Id: idOf(u), Sid: sid, Upto: offset + n}), ["ptr", "i64", "u64", "u64", "ptr", "ptr"])
-  set(80, (conn, sid, u) -> told(ev, {K: "open", Id: idOf(u), Sid: sid}), ["ptr", "i64", "ptr"])
-  set(88, (conn, flags, sid, code, u, su) -> told(ev, {K: "close", Id: idOf(u), Sid: sid}), ["ptr", "u32", "i64", "u64", "ptr", "ptr"])
-  set(112, (conn, n, u) -> told(ev, {K: "more", Id: idOf(u)}), ["ptr", "u64", "ptr"])
-  set(120, (conn, n, u) -> told(ev, {K: "more", Id: idOf(u)}), ["ptr", "u64", "ptr"])
+  c.Set("ptr", 64, heard(), table)
+  c.Set("ptr", 72, ackedTo(), table)
+  set(80, (conn, sid, u) -> note(u, {K: "open", Id: idOf(u), Sid: sid}), ["ptr", "i64", "ptr"])
+  set(88, (conn, flags, sid, code, u, su) -> note(u, {K: "close", Id: idOf(u), Sid: sid}), ["ptr", "u32", "i64", "u64", "ptr", "ptr"])
+  set(112, (conn, n, u) -> note(u, {K: "more", Id: idOf(u)}), ["ptr", "u64", "ptr"])
+  set(120, (conn, n, u) -> note(u, {K: "more", Id: idOf(u)}), ["ptr", "u64", "ptr"])
   c.Set("ptr", 128, c.Callback((dest, n, r) -> api.RandBytes(dest, n), ["ptr", "u64", "ptr"], "void"), table)
   set(136, (conn, cid, token, n, u) -> newCid(api, cid, token, n, u), ["ptr", "ptr", "ptr", "u64", "ptr"])
-  set(144, (conn, cid, u) -> told(ev, {K: "uncid", Id: idOf(u), Cid: c.Load(8, c.Get("u64", 0, cid), cid)}), ["ptr", "ptr", "ptr"])
-  set(176, (conn, sid, size, code, u, su) -> told(ev, {K: "reset", Id: idOf(u), Sid: sid}), ["ptr", "i64", "u64", "u64", "ptr", "ptr"])
-  set(200, (conn, sid, n, u, su) -> told(ev, {K: "credit", Id: idOf(u), Sid: sid}), ["ptr", "i64", "u64", "ptr", "ptr"])
-  set(224, (conn, token, n, u) -> told(ev, {K: "token", Id: idOf(u), Token: c.Load(0, n, token)}), ["ptr", "ptr", "u64", "ptr"])
+  set(144, (conn, cid, u) -> note(u, {K: "uncid", Id: idOf(u), Cid: c.Load(8, c.Get("u64", 0, cid), cid)}), ["ptr", "ptr", "ptr"])
+  set(176, (conn, sid, size, code, u, su) -> note(u, {K: "reset", Id: idOf(u), Sid: sid}), ["ptr", "i64", "u64", "u64", "ptr", "ptr"])
+  set(200, (conn, sid, n, u, su) -> note(u, {K: "credit", Id: idOf(u), Sid: sid}), ["ptr", "i64", "u64", "ptr", "ptr"])
+  set(224, (conn, token, n, u) -> note(u, {K: "token", Id: idOf(u), Token: c.Load(0, n, token)}), ["ptr", "ptr", "u64", "ptr"])
   result.Ok(table)
 end
 
@@ -369,15 +366,16 @@ end
 (** The state of one endpoint, a server or a client's connection, that its engine drives: Bio reads and writes the
     socket Fd; Ctx is OpenSSL's context; Ins and Outs the batches of datagrams read and sent; Wake a channel that says the
     socket may be read; Commands what the fibers of the streams ask; Closed a cell set once the endpoint closes; Secret
-    the random bytes of its tokens; Calls the blocks of the calls, one of each, since no fiber switch comes between a call
+    the random bytes of its tokens, and Told their address, by which its events are kept; Calls the blocks of the calls, one of each, since no fiber switch comes between a call
     and the read of what it wrote. *)
-struct Engine { Api, Bio, Fd, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Local, Base, Calls, Serve, Remote, Origin, Stats, Streams, Most }
+struct Engine { Api, Bio, Fd, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Local, Base, Calls, Serve, Remote, Origin, Stats, Streams, Most, Told }
 
 (** What the engine changes as it runs, passed from one of its functions to the next: Conns by number, Streams by
     key(conn, stream), Cids the number of the connection of each connection ID, Timers a heap of (time, connection),
     Dirty the connections to write, Deliver the streams whose bytes wait for their fiber, Fresh the streams to hand to
-    Accept, Out the datagrams in the batch to send, Now the time, Hs the handshakes under way, Again: more to write. *)
-struct State { Conns, Streams, Cids, Timers, Dirty, Deliver, Fresh, Next, Out, Now, Hs, Again }
+    Accept, Out the datagrams in the batch to send, Now the time, Hs the handshakes under way, Again: more to write; At
+    the next datagram of the batch to read. *)
+struct State { Conns, Streams, Cids, Timers, Dirty, Deliver, Fresh, Next, Out, Now, Hs, Again, At }
 
 (** A connection: Ptr is ngtcp2's, Ssl and Octx its TLS, User and Ref the blocks C reads (user_data, conn_ref); Peer the
     client's address; Accepted the streams for Accept, Gone a cell set once it ended, Wait a channel told when the
@@ -414,10 +412,13 @@ end
 
 key(id, sid) = id * 4294967296 + sid   (* A stream's key: its connection's number, then its own. *)
 
-defn addressOf(e, block)
-  (** The address of a block as a number, for C memory that points inside it, as ngtcp2_vec does. *)
-  c.Set("ptr", 0, block, e.Calls.Box)
-  c.Get("u64", 0, e.Calls.Box)
+addressOf(e, block) = placed(block, e.Calls.Box)
+
+defn placed(block, box)
+  (** The address of a block as a number, for C memory that points inside it, as ngtcp2_vec does, and for the natives
+      absorb and emit. box is a block of 8 bytes. *)
+  c.Set("ptr", 0, block, box)
+  c.Get("u64", 0, box)
 end
 
 defn batch(api, n, server)
@@ -442,7 +443,7 @@ defn engine(api, fd, ctx, alpn, server, validate, cc, remote, streams, buffer)
   end
   bio = api.NewDgram(fd, 0)
   at = local(api, fd)
-  ins = batch(api, if server 32 else 8 end, server)
+  ins = batch(api, 32, server)
   ins.Addrs = [api.AddrNew() for k in 1..ins.N]
   ins.Paths = [c.Alloc(40) for k in 1..ins.N]
   size = sizeOf(api, at.Addr)
@@ -468,9 +469,15 @@ defn engine(api, fd, ctx, alpn, server, validate, cc, remote, streams, buffer)
     Cid1: c.Alloc(32), Cid2: c.Alloc(32), Cid3: c.Alloc(32), Token: c.Alloc(128), Ccerr: c.Alloc(40), Box: c.Alloc(8),
     Settings: c.Alloc(168), Params: c.Alloc(344), Done: c.Alloc(8), Random: c.Alloc(32), Versions: c.Alloc(8), Early: c.Alloc(256)}
   c.Set("u32", 0, 1, calls.Versions)
-  c.Set("ptr", 0, outs.Msgs, calls.Box)
-  outs.At = c.Get("u64", 0, calls.Box)
-  e = Engine(api, bio, fd, ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, at, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer)
+  place(block) = placed(block, calls.Box)
+  ins.At = place(ins.Msgs)
+  ins.SlotsAt = [place(b) for b in ins.Slots]
+  ins.PathsAt = [place(b) for b in ins.Paths]
+  outs.At = place(outs.Msgs)
+  outs.SlotsAt = [place(b) for b in outs.Slots]
+  outs.PathsAt = [place(b) for b in outs.Paths]
+  outs.Given = [place(calls.Pi), slot, place(calls.Written), place(calls.Vec)]
+  e = Engine(api, bio, fd, ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, at, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer, place(secret))
   fiber.Spawn(() -> reading(e))
   result.Ok(e)
 end
@@ -493,7 +500,7 @@ end
 
 defn fresh()
   (** The state of an engine that begins. *)
-  State(dict.Dict(), dict.Dict(), dict.Dict(), heap.Empty(), dict.Dict(), dict.Dict(), [], 1, 0, 0, 0, false)
+  State(dict.Dict(), dict.Dict(), dict.Dict(), heap.Empty(), dict.Dict(), dict.Dict(), [], 1, 0, 0, 0, false, 1)
 end
 
 ccOf(name) = if name == "cubic" 1 else if name == "reno" 0 else 2 end   (* NGTCP2_CC_ALGO_*: BBR otherwise. *)
@@ -561,17 +568,18 @@ defn user(e, id)
   u
 end
 
-defn tls(e, ssl, ptr, id)
+defn tls(e, ssl, ptr, id, u)
   (** The TLS of a connection: OpenSSL's QUIC TLS through ngtcp2_crypto_ossl, and the conn_ref by which it finds ptr,
-      then the connection's number. *)
+      then the connection's number and its user_data. *)
   api = e.Api
   box = e.Calls.Box
   api.OsslNew(box, ssl)
   octx = c.Get("ptr", 0, box)
-  ref = c.Alloc(24)
+  ref = c.Alloc(32)
   c.Set("ptr", 0, api.GetConn, ref)
   c.Set("ptr", 8, ptr, ref)
   c.Set("u64", 16, id, ref)
+  c.Set("ptr", 24, u, ref)
   api.SetData(ssl, 0, ref)
   api.SetTls(ptr, octx)
   {Octx: octx, Ref: ref}
@@ -589,11 +597,9 @@ defn receive(e, s)
   while rounds < 16
     api.ClearErrors()
     got = if api.Receive(e.Bio, ins.Msgs, 40, ins.N, 0, e.Calls.Done) == 1 c.Get("u64", 0, e.Calls.Done) else 0 end
-    for k in 1..got
-      at = 40 * (k - 1) + 8
-      size = c.Get("u64", at, ins.Msgs)
-      c.Set("u64", at, slot, ins.Msgs)
-      s = datagram(e, s, k, size)
+    s.At = 1
+    while s.At <= got
+      s = datagram(e, s, s.At, got)
     end
     if got < ins.N
       return s
@@ -620,27 +626,38 @@ defn dcidOf(head)
   end
 end
 
-defn datagram(e, s, k, size)
-  (** One datagram: to the connection of its connection ID, or a new one. *)
+defn datagram(e, s, k, upto)
+  (** Datagram k of the batch: to the connection of its connection ID, with those after it for the same one, or to a new
+      one. s.At is then the next to read. *)
   data = e.Ins.Slots[k]
+  s.At = k + 1
   if not e.Server
-    return if dict.Has(1, s.Conns) packet(e, s, 1, k, size) else s end
+    return if dict.Has(1, s.Conns) packet(e, s, 1, k, upto, "") else s end
   end
+  size = c.Get("u64", 40 * (k - 1) + 8, e.Ins.Msgs)
   dcid = dcidOf(c.Load(0, list.Min(size, 64), data))
-  if value.IsMissing(dcid)
-    return s
+  id = if value.IsMissing(dcid) missing else dict.Get(dcid, s.Cids) end
+  if not value.IsMissing(id)
+    return packet(e, s, id, k, upto, dcid)
   end
-  id = dict.Get(dcid, s.Cids)
-  if value.IsMissing(id) incoming(e, s, k, size) else packet(e, s, id, k, size) end
+  if not value.IsMissing(dcid)
+    s = incoming(e, s, k, size)
+  end
+  c.Set("u64", 40 * (k - 1) + 8, slot, e.Ins.Msgs)
+  s
 end
 
-defn packet(e, s, id, k, size)
-  (** A datagram of a connection: ngtcp2 reads it, then its events change what the streams hold. *)
+defn packet(e, s, id, k, upto, cid)
+  (** Datagram k of the batch, and those after it up to upto that are for the same connection, by its ID cid: ngtcp2
+      reads them, then their events change what the streams hold. *)
   conn = s.Conns[id]
   if conn.Shut
+    c.Set("u64", 40 * (k - 1) + 8, slot, e.Ins.Msgs)
     return resend(e, s, conn)
   end
-  rv = e.Api.ReadPacket(conn.Ptr, e.Ins.Paths[k], 1, e.Calls.Pi, e.Ins.Slots[k], size, s.Now)
+  read = absorb(conn.Ptr, cid, e.Ins.SlotsAt, e.Ins.PathsAt, e.Ins.At, k, upto, slot, e.Outs.Given[1], s.Now)
+  s.At = read[1]
+  rv = read[2]
   s = drain(e, s)
   if rv == 0
     s.Dirty[id] = true
@@ -759,7 +776,7 @@ defn incoming(e, s, k, size)
   end
   ptr = c.Get("ptr", 0, box)
   ssl = api.SslNew(e.Ctx)
-  made = tls(e, ssl, ptr, id)
+  made = tls(e, ssl, ptr, id, u)
   api.ConfigureServer(ssl)
   api.AcceptState(ssl)
   api.EarlyData(ssl, 1)
@@ -771,7 +788,7 @@ defn incoming(e, s, k, size)
     conn.Cids = list.Append(cid, conn.Cids)
   end
   s.Conns[id] = conn
-  packet(e, s, id, k, size)
+  packet(e, s, id, k, k, "")
 end
 
 defn retry(e, s, k, hd, version, remote, rsize)
@@ -816,17 +833,44 @@ end
 (* What ngtcp2 told. *)
 
 defn drain(e, s)
-  (** The events that the callbacks of the last call of C put on the channel, applied to the state. *)
-  got = fiber.Receive(e.Api.Events, timeout = 0)
-  while result.IsOk(got)
-    s = event(e, s, got.Value)
-    got = fiber.Receive(e.Api.Events, timeout = 0)
+  (** The events of the callbacks of the last calls of C, applied to the state. *)
+  events = taken(e.Told)
+  while not value.IsMissing(events)
+    for ev in events
+      s = if value.IsArray(ev) moved(e, s, ev) else event(e, s, ev) end
+    end
+    events = taken(e.Told)
   end
   s
 end
 
+defn moved(e, s, ev)
+  (** Bytes read, [connection, stream, flags, bytes], or acknowledged, [connection, stream, offset]. *)
+  at = key(ev[1], ev[2])
+  t = dict.Get(at, s.Streams)
+  if value.IsMissing(t)
+    return s
+  end
+  if value.Len(ev) == 3
+    return acked(e, s, at, t, ev[3])
+  end
+  if ev[4] != ""
+    t.Pending = list.Append(ev[4], t.Pending)
+  end
+  if math.BitAnd(ev[3], 1) != 0
+    t.FinIn = true
+    t.Got = true
+  end
+  if math.BitAnd(ev[3], 2) != 0
+    t.Early = true
+  end
+  s.Streams[at] = t
+  s.Deliver[at] = true
+  s
+end
+
 defn event(e, s, ev)
-  (** One event of ngtcp2: bytes read, bytes acknowledged, a stream opened, closed or reset, room for more streams or
+  (** One other event of ngtcp2: a stream opened, closed or reset, room for more streams or
       more bytes, the handshake done, a connection ID made or retired. *)
   k = ev.K
   conn = dict.Get(ev.Id, s.Conns)
@@ -896,24 +940,6 @@ defn event(e, s, ev)
   t = dict.Get(at, s.Streams)
   if value.IsMissing(t)
     return s
-  end
-  if k == "data"
-    if ev.Bytes != ""
-      t.Pending = list.Append(ev.Bytes, t.Pending)
-    end
-    if math.BitAnd(ev.Flags, 1) != 0
-      t.FinIn = true
-      t.Got = true
-    end
-    if math.BitAnd(ev.Flags, 2) != 0
-      t.Early = true
-    end
-    s.Streams[at] = t
-    s.Deliver[at] = true
-    return s
-  end
-  if k == "acked"
-    return acked(e, s, at, t, ev.Upto)
   end
   if k == "credit"
     return ready(s, conn, t)
@@ -1045,7 +1071,7 @@ defn deliver(e, s)
     if not value.IsMissing(t)
       texts = [p for p in t.Pending if value.IsText(p)]
       if value.Len(texts) > 0
-        fiber.Send(text.Join("", texts), t.In)
+        fiber.Send(if value.Len(texts) == 1 texts[1] else text.Join("", texts) end, t.In)
       end
       for p in t.Pending
         if not value.IsText(p)
@@ -1302,7 +1328,8 @@ defn write(e, s, id)
       s.Conns[id] = conn
     end
     sid = -1
-    count = 0
+    first = 0
+    size = 0
     flags = flagMore
     fin = false
     if not value.IsMissing(t)
@@ -1314,9 +1341,8 @@ defn write(e, s, id)
         end
       end
       if not value.IsMissing(chunk)
-        c.Set("u64", 0, chunk.Addr + t.Sent - chunk.Start, calls.Vec)
-        c.Set("u64", 8, chunk.Start + chunk.Size - t.Sent, calls.Vec)
-        count = 1
+        first = chunk.Addr + t.Sent - chunk.Start
+        size = chunk.Start + chunk.Size - t.Sent
       end
       if t.Fin and (value.IsMissing(chunk) or chunk.Start + chunk.Size == t.Queued)
         flags += flagFin
@@ -1324,8 +1350,13 @@ defn write(e, s, id)
       end
     end
     (* Writing calls back only for random bytes and new connection IDs: their events wait for the end of the loop. *)
-    n = api.WriteStream(conn.Ptr, e.Outs.Paths[out], 1, calls.Pi, e.Outs.Slots[out], slot, calls.Written, flags, sid, calls.Vec, count, s.Now)
-    written = if sid >= 0 c.Get("i64", 0, calls.Written) else -1 end
+    outs = e.Outs
+    made = emit(conn.Ptr, outs.SlotsAt, outs.PathsAt, outs.At, outs.Given, out, list.Min(outs.N, out + turn - 1), flags, sid,
+      first, size, s.Now)
+    s.Out += made[1]
+    packets += made[1]
+    written = made[2]
+    n = made[3]
     if written >= 0 and not value.IsMissing(t) and dict.Has(key(id, sid), s.Streams)
       t = s.Streams[key(id, sid)]
       t.Sent += written
@@ -1356,9 +1387,6 @@ defn write(e, s, id)
       api.CcerrLibrary(ccerr, n, missing, 0)
       return shut(e, s, id, "The QUIC connection failed: $(api.Strerror(n)).")
     else if n > 0
-      c.Set("u64", 40 * (out - 1) + 8, n, e.Outs.Msgs)
-      s.Out = out
-      packets += 1
       (* Each stream in turn: the one that just sent goes after the others. *)
       if sid >= 0
         conn = s.Conns[id]
@@ -1373,7 +1401,7 @@ defn write(e, s, id)
   end
   api.Paced(s.Conns[id].Ptr, s.Now)
   s = drain(e, s)
-  if packets == 64
+  if packets >= 64
     s.Again = true
     s.Dirty[id] = true
   end
@@ -1665,6 +1693,7 @@ defn release(e)
   api.BioFree(e.Bio)
   api.CtxFree(e.Ctx)
   api.CloseSocket(e.Fd)
+  taken(e.Told)
   c.Free(e.Secret)
   c.Free(e.Alpn)
 end
@@ -1938,7 +1967,6 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   rv = api.ClientNew(box, dcid, scid, path, 1, 1, api.Callbacks, 1, st, 1, params(e), missing, u)
   c.Free(path)
   if rv != 0
-    _ = fiber.Receive(api.Events, timeout = 0)
     c.Free(u)
     close(e)
     release(e)
@@ -1946,7 +1974,7 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   end
   ptr = c.Get("ptr", 0, box)
   ssl = api.SslNew(ctx)
-  tied = tls(e, ssl, ptr, 1)
+  tied = tls(e, ssl, ptr, 1, u)
   api.ConfigureClient(ssl)
   api.ConnectState(ssl)
   api.AlpnProtos(ssl, protocols.Block, protocols.Size)
