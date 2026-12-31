@@ -85,9 +85,13 @@ end
 
 ended() = failed("The connection is closed.")
 
+(* TLS goes over a socket of net, or over any connection {Read, Write, End, Close}, as another TLS one or a QUIC stream. *)
+received(under) = if value.IsDict(under) under.Read() else net.Read(under) end
+written(under, bytes) = if value.IsDict(under) under.Write(bytes) else net.Write(under, bytes) end
+
 defn send(t, bytes)
   (** Sends what a native gave: missing for a connection closed meanwhile. *)
-  if value.IsMissing(bytes) ended() else if bytes == "" result.Ok(missing) else net.Write(t.Socket, bytes) end
+  if value.IsMissing(bytes) ended() else if bytes == "" result.Ok(missing) else written(t.Socket, bytes) end
 end
 
 defn answer(t)
@@ -102,7 +106,7 @@ defn answer(t)
   if value.IsMissing(bytes) or bytes == ""
     fiber.Send(got.Value, t.Gate)
   else
-    fiber.Spawn(() -> fiber.Send(result.IsOk(net.Write(t.Socket, bytes)), t.Gate))
+    fiber.Spawn(() -> fiber.Send(result.IsOk(written(t.Socket, bytes)), t.Gate))
   end
   missing
 end
@@ -132,7 +136,7 @@ defn shake(t)
     if done.Code != 2
       return failed("The TLS handshake failed.")
     end
-    got = net.Read(t.Socket)?
+    got = received(t.Socket)?
     if got == ""
       return failed("The connection closed during the TLS handshake.")
     end
@@ -166,7 +170,7 @@ forget(a, b, d, e, f, g, h, i) = missing
 
 defn more(t)
   (** What opened gives of the next bytes of the socket, or an Err. *)
-  got = net.Read(t.Socket)?
+  got = received(t.Socket)?
   if got == "" failed("The connection ended without a TLS close.") else opened(t.Id, got) end
 end
 
@@ -208,7 +212,7 @@ defn finish(t)
   end
   r = send(t, goodbye(t.Id, ""))
   if result.IsOk(r)
-    r = net.End(t.Socket)
+    r = if value.IsDict(t.Socket) t.Socket.End() else net.End(t.Socket) end
   end
   fiber.Send(if result.IsOk(r) "ended" else false end, t.Gate)
   r
@@ -223,7 +227,7 @@ defn close(t)
     _ = fiber.Wait(fiber.Spawn(() -> send(t, last)), timeout = 1)
   end
   if release(t.Id) or result.IsOk(got)
-    net.Close(t.Socket)
+    if value.IsDict(t.Socket) t.Socket.Close() else net.Close(t.Socket) end
     fiber.Send(false, t.Gate)
   end
   missing
@@ -251,7 +255,9 @@ defn Server(certificate, key, api, alpn = missing)
       7301): a client that offers none of them is refused, one that offers nothing goes on, and the connection's Alpn is
       the one agreed on, or missing. What Server gives also serves a socket of net.Accept, accept(socket, first = ""): an
       Ok of a connection {Alpn, Read(), Write(text), End(), Close()}, which are those of net, and which different fibers
-      may call at once; first is what the program already read from the socket, to choose by it. An Err when a file can't
+      may call at once; first is what the program already read from the socket, to choose by it. In place of a socket, it takes any
+      connection with these four functions, as a stream of std/quic or another TLS connection: TLS then goes inside it,
+      and its Close closes both. An Err when a file can't
       be read. The chapter
       [HTTP](https://www-celestial.github.io/cesia-lang/http.html#https) uses tls. *)
   ctx = api.CtxNew(api.ServerMethod())
@@ -296,7 +302,7 @@ defn Client(api, verify = true, ca = missing, alpn = missing)
       trusts, or, with ca, the path of a PEM file of authorities, by one of those instead, as a company's own; and it
       must name the host. With verify = false, any certificate passes: only for tests. alpn lists
       the protocols it offers (RFC 7301); the connection's Alpn is the server's choice, or missing. The connection is as
-      Server's. The chapter
+      Server's, and over a socket or another connection as there. The chapter
       [HTTP](https://www-celestial.github.io/cesia-lang/http.html#https) uses it. *)
   ctx = api.CtxNew(api.ClientMethod())
   modes(api, ctx)

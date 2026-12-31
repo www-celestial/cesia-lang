@@ -1,0 +1,50 @@
+(** TLS inside a connection that isn't a socket, here another TLS connection, as through a relay: what tls.Server and
+    tls.Client give takes any connection with Read, Write, End and Close. *)
+use std/tls
+use std/net
+use std/fiber
+use std/io
+use std/list
+use std/result
+use std/sys
+use std/text
+
+defn all(conn)
+  pieces = []
+  piece = conn.Read()?
+  while piece != ""
+    pieces = list.Append(piece, pieces)
+    piece = conn.Read()?
+  end
+  result.Ok(text.Join("", pieces))
+end
+
+defn serveOnce(listener, accept)
+  outer = accept(net.Accept(listener)?)?
+  first = outer.Read()?          (* What a relay reads to choose, given back with first. *)
+  c = accept(outer, first = first)?
+  asked = all(c)?
+  c.Write(text.Repeat(400000, "answer "))?
+  c.Close()
+  c.Close()
+  result.Ok([text.ByteLength(asked), result.IsErr(outer.Read())])
+end
+
+defn main()
+  api = tls.Open()?
+  accept = tls.Server(sys.Args[1], sys.Args[2], api)?
+  dial = tls.Client(api, verify = false)
+  listener = net.Listen(0)?
+  server = fiber.Spawn(() -> serveOnce(listener, accept))
+  outer = dial(net.Connect("127.0.0.1", net.Port(listener))?, "127.0.0.1")?
+  c = dial(outer, "127.0.0.1")?
+  c.Write(text.Repeat(300000, "ask "))?
+  c.End()?
+  io.Print("answer:", all(c)? == text.Repeat(400000, "answer "))
+  io.Print("asked, and the one under closed:", fiber.Wait(server))
+  c.Close()
+  io.Print("closed:", result.IsErr(c.Write("x")), result.IsErr(outer.Write("x")))
+  result.Ok(missing)
+end
+
+io.Print(main())
