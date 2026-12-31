@@ -14,7 +14,8 @@ defn main()
   dial() = quic.Dial("127.0.0.1", server.Port, api, alpn = ["shut"], verify = false)
   tasks = [fiber.Spawn(dial) for _ in 1..100]
   ends = [fiber.Wait(t) for t in tasks]
-  io.Print("panics:", value.Len([1 for e in ends if result.IsErr(e)]))
+  panics = [e.Error.Message for e in ends if result.IsErr(e)]
+  io.Print("panics:", value.Len(panics), if value.Len(panics) == 0 "" else panics[1] end)
   quic.Close(server)
   result.Ok(missing)
 end

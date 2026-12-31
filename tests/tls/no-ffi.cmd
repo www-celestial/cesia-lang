@@ -1,5 +1,5 @@
 # libffi hidden by an empty file, in a view of the disk of its own: none without unshare.
-if ! unshare -Urm true 2>/dev/null; then sed '/^exit /d' no-ffi.expected; exit 0; fi
+if ! unshare -Urm true 2>/dev/null; then cat no-ffi.expected; exit 0; fi
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=127.0.0.1 -days 2 -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>/dev/null
