@@ -1,7 +1,7 @@
 200 over tls
 200 100008
 kept: ["over tls", "over tls", "over tls"] TLS connections: 1
-Err("The TLS handshake failed.")
+Err("The TLS handshake failed: its certificate is refused, self-signed certificate.")
 Err("tls")
 Ok(missing)
 exit 0

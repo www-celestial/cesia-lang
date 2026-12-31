@@ -36,6 +36,9 @@ defn Open()
     GetError: c.Fn("SSL_get_error", ["ptr", "i32"], "i32", ssl)?,
     Control: c.Fn("SSL_ctrl", ["ptr", "i32", "i64", "text"], "i64", ssl)?,
     SetHost: c.Fn("SSL_set1_host", ["ptr", "text"], "i32", ssl)?,
+    VerifyMode: c.Fn("SSL_get_verify_mode", ["ptr"], "i32", ssl)?,
+    VerifyResult: c.Fn("SSL_get_verify_result", ["ptr"], "i64", ssl)?,
+    VerifyText: c.Fn("X509_verify_cert_error_string", ["i64"], "text", lib)?,
     ClearErrors: c.Fn("ERR_clear_error", [], "void", lib)?,
     BioNew: c.Fn("BIO_new", ["ptr"], "ptr", lib)?,
     BioMem: c.Fn("BIO_s_mem", [], "ptr", lib)?
@@ -111,6 +114,13 @@ defn answer(t)
   missing
 end
 
+defn refusal(t)
+  (** Why a handshake failed, when it is for the certificate of the other side: the words of OpenSSL, after a colon. *)
+  api = t.Api
+  why = if api.VerifyMode(t.Ssl) == 0 0 else api.VerifyResult(t.Ssl) end
+  if why == 0 "" else ": its certificate is refused, $(api.VerifyText(why))" end
+end
+
 defn step(t)
   (** One step of the handshake: 0 once it is done, with the protocol agreed on, or missing; else the number of
       SSL_get_error. *)
@@ -134,7 +144,7 @@ defn shake(t)
       return result.Ok(done.Alpn)
     end
     if done.Code != 2
-      return failed("The TLS handshake failed.")
+      return failed("The TLS handshake failed$(refusal(t)).")
     end
     got = received(t.Socket)?
     if got == ""

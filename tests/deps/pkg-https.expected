@@ -16,7 +16,7 @@ Can't read the list of the engines of file://TOP/repos/bob/db v1.2.0, https://HE
 Name = "db v1.1.0"
 == a server whose certificate the system doesn't trust: refused, nothing installed
 db: v1.1.0 to v1.3.0
-Can't read the list of the engines of file://TOP/repos/bob/db v1.3.0, https://HERE/files/v1.3.0/db-engines.txt: The TLS handshake failed.
+Can't read the list of the engines of file://TOP/repos/bob/db v1.3.0, https://HERE/files/v1.3.0/db-engines.txt: The TLS handshake failed: its certificate is refused, self-signed certificate.
 (** A database. *)
 Name = "db v1.1.0"
 == a release without its list: refused, nothing installed
