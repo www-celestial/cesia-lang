@@ -1,0 +1,41 @@
+(** net.End ends one way of a connection: the other side reads the end, and its answer still comes, whole. *)
+use std/net
+use std/fiber
+use std/io
+use std/result
+use std/text
+
+defn all(read)
+  (** Everything until the end: its size. *)
+  size = 0
+  piece = read()?
+  while piece != ""
+    size += text.ByteLength(piece)
+    piece = read()?
+  end
+  result.Ok(size)
+end
+
+defn serveOnce(listener)
+  c = net.Accept(listener)?
+  asked = all(() -> net.Read(c))?
+  net.Write(c, text.Repeat(200000, "x"))?
+  net.Close(c)
+  result.Ok(asked)
+end
+
+defn main()
+  listener = net.Listen(0)?
+  server = fiber.Spawn(() -> serveOnce(listener))
+  c = net.Connect("127.0.0.1", net.Port(listener))?
+  net.Write(c, "ask")?
+  io.Print("end:", net.End(c), net.End(c))
+  io.Print("write after:", result.IsErr(net.Write(c, "more")))
+  io.Print("answer:", all(() -> net.Read(c)))
+  io.Print("asked:", fiber.Wait(server))
+  net.Close(c)
+  io.Print("end after close:", result.IsErr(net.End(c)))
+  result.Ok(missing)
+end
+
+io.Print(main())

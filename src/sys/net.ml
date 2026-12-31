@@ -437,6 +437,15 @@ let write n ctx (a : Types.t array) =
   in
   go 0
 
+(* The end of what this side sends: the other reads it as the end of the stream, and may go on sending. *)
+let end_sending n ctx (a : Types.t array) =
+  match Ids.find_opt n.sockets (socket_arg ctx "End" a.(0)) with
+  | None -> closed ctx
+  | Some fd ->
+    (match Unix.shutdown fd Unix.SHUTDOWN_SEND with
+     | () | (exception Unix.Unix_error (Unix.ENOTCONN, _, _)) -> Value.ok ctx.w Missing
+     | exception Unix.Unix_error (e, _, _) -> Fs.failed ctx "end the sending of" "this socket" e)
+
 let release n id =
   match Ids.find_opt n.held id with
   | Some bytes ->
@@ -632,6 +641,7 @@ let natives n =
     "Connect", Native.nat ~result:true "Connect" 2 2 (connect n);
     "Read", Native.nat ~result:true "Read" 1 1 (read n);
     "Write", Native.nat ~result:true "Write" 2 2 (write n);
+    "End", Native.nat ~result:true "End" 1 1 (end_sending n);
     "Close", Native.nat "Close" 1 1 (close n) ]
 
 (* The parts of a path between its slashes, the empty ones left out: "/notes//12/" gives notes and 12. In one pass, because

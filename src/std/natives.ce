@@ -1793,6 +1793,19 @@ use std/vips
       client = net.Connect("127.0.0.1", net.Port(server)).Value
       net.Write(client, "ping") --> result.Ok(missing) *)
 
+(** net.End(socket)
+    Ends what this side sends, and keeps receiving: Ok(missing) or an Err. The other side reads an empty text once it has
+    read all that was sent, and can still answer, as a server that waits for the end of a request. A Write after it is an
+    Err. net.Close then closes the socket.
+
+      server = net.Listen(0).Value
+      client = net.Connect("127.0.0.1", net.Port(server)).Value
+      peer = net.Accept(server).Value
+      net.End(client)
+      net.Read(peer) --> result.Ok("")
+      net.Write(peer, "bye")
+      net.Read(client) --> result.Ok("bye") *)
+
 (** net.Close(socket)
     Closes a socket, which does nothing if it is already closed.
 

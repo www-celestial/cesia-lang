@@ -1,0 +1,45 @@
+(** End of a TLS connection ends one way: the other side reads the end, and its answer still comes, whole. A fiber that
+    already reads when End comes gets the answer too. *)
+use std/tls
+use std/net
+use std/fiber
+use std/io
+use std/result
+use std/sys
+use std/text
+
+defn all(conn)
+  size = 0
+  piece = conn.Read()?
+  while piece != ""
+    size += text.ByteLength(piece)
+    piece = conn.Read()?
+  end
+  result.Ok(size)
+end
+
+defn serveOnce(listener, accept)
+  c = accept(net.Accept(listener)?)?
+  asked = all(c)?
+  c.Write(text.Repeat(200000, "x"))?
+  c.Close()
+  result.Ok(asked)
+end
+
+defn main()
+  api = tls.Open()?
+  accept = tls.Server(sys.Args[1], sys.Args[2], api)?
+  listener = net.Listen(0)?
+  server = fiber.Spawn(() -> serveOnce(listener, accept))
+  c = tls.Client(api, verify = false)(net.Connect("127.0.0.1", net.Port(listener))?, "127.0.0.1")?
+  reading = fiber.Spawn(() -> all(c))
+  c.Write("ask")?
+  io.Print("end:", c.End(), c.End())
+  io.Print("write after:", result.IsErr(c.Write("more")))
+  io.Print("answer:", fiber.Wait(reading))
+  io.Print("asked:", fiber.Wait(server))
+  c.Close()
+  result.Ok(missing)
+end
+
+io.Print(main())

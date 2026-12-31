@@ -49,7 +49,8 @@ failed(message) = result.Err({Kind: "tls", Message: message})
 defn link(api, ctx, socket)
   (** The state of one connection: its handles are C objects, so a copy of this value is the same connection. Gate holds
       one value, which the fiber that sends takes while it does: Outgoing is emptied in order, by one fiber at a time. It
-      is true while the connection can send: false once a write failed or Close came, and OpenSSL is then left alone.
+      is true while the connection can send, "ended" after End, false once a write failed or Close came, and OpenSSL then
+      writes nothing more.
       Closed holds one once the connection is closed: OpenSSL's objects are then freed. After a wait, an Ok of net.Read or
       net.Write says that the connection wasn't closed meanwhile: close frees them with the socket, in one go. *)
   ssl = api.SslNew(ctx)
@@ -94,7 +95,7 @@ defn answer(t)
   if result.IsErr(got)
     return missing
   end
-  n = if got.Value t.Api.BioRead(t.Outgoing, t.Block, chunk) else 0 end
+  n = if got.Value == true t.Api.BioRead(t.Outgoing, t.Block, chunk) else 0 end
   if n <= 0
     fiber.Send(got.Value, t.Gate)
     return missing
@@ -160,9 +161,10 @@ end
 
 defn write(t, s)
   (** Sends a whole text, in one piece whatever the other fibers send: they wait for the gate. *)
-  if not fiber.Receive(t.Gate).Value
-    fiber.Send(false, t.Gate)
-    return ended()
+  state = fiber.Receive(t.Gate).Value
+  if state != true
+    fiber.Send(state, t.Gate)
+    return if state == "ended" failed("This side of the connection has ended.") else ended() end
   end
   r = put(t, s)
   fiber.Send(result.IsOk(r), t.Gate)
@@ -191,6 +193,23 @@ defn release(t)
   c.Free(t.Block)
 end
 
+defn finish(t)
+  (** Ends what this side sends, and keeps receiving (RFC 8446, section 6.1): a close_notify, then the socket's own end. *)
+  state = fiber.Receive(t.Gate).Value
+  if state != true
+    fiber.Send(state, t.Gate)
+    return if state == "ended" result.Ok(missing) else ended() end
+  end
+  t.Api.ClearErrors()
+  t.Api.Shutdown(t.Ssl)
+  r = flush(t)
+  if result.IsOk(r)
+    r = net.End(t.Socket)
+  end
+  fiber.Send(if result.IsOk(r) "ended" else false end, t.Gate)
+  r
+end
+
 defn close(t)
   (** Says goodbye, unless a write is under way, for a second at most when the other side doesn't read, then frees all:
       the fibers that read or write get an Err. A second Close does nothing. *)
@@ -199,7 +218,7 @@ defn close(t)
   end
   fiber.Send(true, t.Closed)
   got = fiber.Receive(t.Gate, timeout = 0)
-  if result.IsOk(got) and got.Value
+  if result.IsOk(got) and got.Value == true
     t.Api.ClearErrors()
     t.Api.Shutdown(t.Ssl)
     n = t.Api.BioRead(t.Outgoing, t.Block, chunk)
@@ -225,7 +244,7 @@ defn shaken(t)
 end
 
 defn io(t)
-  {Read: () -> read(t), Write: s -> write(t, s), Close: () -> close(t)}
+  {Read: () -> read(t), Write: s -> write(t, s), End: () -> finish(t), Close: () -> close(t)}
 end
 
 defn Server(certificate, key, api)
