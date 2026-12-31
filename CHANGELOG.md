@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed (security): `quic.Dial` could resume a TLS session begun with `verify = false`, or with another `ca`, and so accept a
+  server that it should have refused. It concerned one program that dials the same server with different trusts.
+
 ## 1.5.0 (2026-12-31)
 
 What a program that relays bytes asks of the network: TLS read and written at once, thousands of connections and of

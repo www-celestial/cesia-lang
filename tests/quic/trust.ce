@@ -1,0 +1,26 @@
+(** A session kept by a Dial that checked nothing, or trusted another authority, doesn't serve one that checks. *)
+use std/io
+use std/fiber
+use std/quic
+use std/result
+use std/sys
+
+defn main()
+  dir = sys.Args[1]
+  api = quic.Open()?
+  server = quic.Server("$dir/a.pem", "$dir/a.key", api, port = 0, alpn = ["trust"])?
+  fiber.Spawn(() -> quic.Serve(server, conn -> conn.Accept()))
+  dial(verify, ca) = quic.Dial("127.0.0.1", server.Port, api, alpn = ["trust"], verify = verify, ca = ca)
+  for one in [{Verify: false, Ca: missing}, {Verify: true, Ca: "$dir/a.pem"}]
+    conn = dial(one.Verify, one.Ca)?
+    io.Print("a ticket:", conn.Ticket(2))
+    io.Print("another authority:", result.IsOk(dial(true, "$dir/b.pem")), "the system's:", result.IsOk(dial(true, missing)))
+    again = dial(one.Verify, one.Ca)?
+    io.Print("the same trust resumes:", again.Early().Resumed)
+    again.Ticket(2)
+  end
+  quic.Close(server)
+  result.Ok(missing)
+end
+
+io.Print(main())

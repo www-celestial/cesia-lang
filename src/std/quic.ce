@@ -371,7 +371,7 @@ end
     socket may be read; Commands what the fibers of the streams ask; Closed a cell set once the endpoint closes; Secret
     the random bytes of its tokens, and Told their address, by which its events are kept; Calls the blocks of the calls, one of each, since no fiber switch comes between a call
     and the read of what it wrote. *)
-struct Engine { Api, Live, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Base, Calls, Serve, Remote, Origin, Stats, Streams, Most, Window, Told }
+struct Engine { Api, Live, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Base, Calls, Serve, Remote, Origin, Trust, Stats, Streams, Most, Window, Told }
 
 (** What the engine changes as it runs, passed from one of its functions to the next: Conns by number, Streams by
     key(conn, stream), Cids the number of the connection of each connection ID, Timers a heap of (time, connection),
@@ -481,7 +481,7 @@ defn engine(api, fd, ctx, alpn, server, validate, cc, remote, streams, buffer, w
   outs.SlotsAt = [place(b) for b in outs.Slots]
   outs.PathsAt = [place(b) for b in outs.Paths]
   outs.Given = [place(calls.Pi), slot, place(calls.Written), place(calls.Vec)]
-  e = Engine(api, cell({Fd: fd, Bio: bio, Local: at}), ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer, window, place(secret))
+  e = Engine(api, cell({Fd: fd, Bio: bio, Local: at}), ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, sys.Now() - 1, calls, missing, remote, missing, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer, window, place(secret))
   fiber.Spawn(() -> reading(e, bio))
   result.Ok(e)
 end
@@ -935,7 +935,7 @@ defn event(e, s, ev)
   if k == "ticket"
     n = e.Api.EncodeEarly(conn.Ptr, e.Calls.Early, 256)
     if n > 0
-      fiber.Remember(e.Origin, {Session: ev.Bytes, Params: c.Load(0, n, e.Calls.Early), Early: ev.Early}, sys.Now() + 3600, e.Api.Tickets)
+      fiber.Remember(e.Trust, {Session: ev.Bytes, Params: c.Load(0, n, e.Calls.Early), Early: ev.Early}, sys.Now() + 3600, e.Api.Tickets)
       put(true, conn.Ticket)
     end
     return s
@@ -2073,6 +2073,8 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   e = made.Value
   origin = "$host:$port"
   e.Origin = origin
+  (* A session resumed shows no certificate: it serves only a Dial that would trust the one it began with. *)
+  e.Trust = "$origin $verify $(if value.IsMissing(ca) "" else ca end)"
   s = fresh()
   s.Now = clock(e, 0)
   path = c.Alloc(40)
@@ -2112,7 +2114,7 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   if verify
     api.SetHost(ssl, host)
   end
-  resumed = resume(e, ssl, ptr, origin, early)
+  resumed = resume(e, ssl, ptr, early)
   if resumed.Early
     c.Set("u64", 16, 1, u)
   end
@@ -2146,16 +2148,16 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   result.Ok(handle)
 end
 
-defn resume(e, ssl, ptr, origin, early)
+defn resume(e, ssl, ptr, early)
   (** The ticket kept for this server, if any, given to OpenSSL to resume its TLS, and taken out: it serves once. With
       early, and a ticket that allows it, 0-RTT: the server's transport parameters of then bound the first bytes.
       {Early, Alpn}. *)
   api = e.Api
-  kept = fiber.Recall(origin, sys.Now(), api.Tickets)
+  kept = fiber.Recall(e.Trust, sys.Now(), api.Tickets)
   if value.IsMissing(kept)
     return {Early: false, Alpn: missing, Ticket: false, Allows: false}
   end
-  fiber.Forget(origin, api.Tickets)
+  fiber.Forget(e.Trust, api.Tickets)
   n = text.ByteLength(kept.Session)
   bytes = c.Alloc(n)
   c.Store(kept.Session, 0, bytes)
