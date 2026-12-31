@@ -1,0 +1,64 @@
+(** The far side of relay.ce: each connection says what it wants in its first line, then gets it: "down N", N bytes;
+    "echo", what it sends.
+      cesia run --allow net,ffi=ssl,ffi=crypto far.ce MODE CERTIFICATE KEY *)
+use std/fiber
+use std/io
+use std/list
+use std/net
+use std/quic
+use std/result
+use std/sys
+use std/text
+use std/tls
+
+bulk = text.Repeat(65536, "x")
+wire(s) = {Read: () -> net.Read(s), Write: b -> net.Write(s, b), End: () -> net.End(s), Close: () -> net.Close(s)}
+
+defn serve(w)
+  asked = w.Read()?
+  if text.StartsWith("down", asked)
+    left = text.Number(text.Trim(text.Split(" ", asked)[2]))
+    while left > 0
+      w.Write(if left >= 65536 bulk else text.Repeat(left, "x") end)?
+      left -= list.Min(left, 65536)
+    end
+    w.End()
+    w.Read()
+  else
+    w.Write("ready")?
+    piece = w.Read()?
+    while piece != ""
+      w.Write(piece)?
+      piece = w.Read()?
+    end
+  end
+  w.Close()
+  result.Ok(missing)
+end
+
+defn streams(conn)
+  got = conn.Accept()
+  while result.IsOk(got)
+    st = got.Value
+    fiber.Spawn(() -> serve({Read: st.Read, Write: st.Write, End: st.End, Close: () -> st.Free()}))
+    got = conn.Accept()
+  end
+end
+
+defn main(mode)
+  if mode == "quic"
+    server = quic.Server(sys.Args[2], sys.Args[3], quic.Open()!, port = 0, alpn = ["bench"], validate = false, streams = 20000, buffer = 262144)!
+    io.Print(server.Port)
+    return quic.Serve(server, streams)
+  end
+  accept = if mode == "tls" tls.Server(sys.Args[2], sys.Args[3], tls.Open()!)! else s -> result.Ok(wire(s)) end
+  listener = net.Listen(0)!
+  io.Print(net.Port(listener))
+  sys.Sleep(0)
+  while true
+    socket = net.Accept(listener)?
+    fiber.Spawn(() -> serve(accept(socket)?))
+  end
+end
+
+main(sys.Args[1])

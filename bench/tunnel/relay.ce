@@ -1,0 +1,74 @@
+(** A bare byte relay, to measure what the transports of std cost: each visitor's TCP connection goes on a connection of
+    its own to far.ce, over TCP (direct), TLS (tls) or a QUIC stream (quic).
+      cesia run --allow net,ffi=ssl,ffi=crypto relay.ce MODE FAR-PORT *)
+use std/fiber
+use std/io
+use std/net
+use std/quic
+use std/result
+use std/sys
+use std/text
+use std/tls
+
+wire(s) = {Read: () -> net.Read(s), Write: b -> net.Write(s, b), End: () -> net.End(s), Close: () -> net.Close(s)}
+
+forget(a, b, d, e, f, g, h, i) = missing   (* What pass left on the stack, which the fiber would hold while it waits. *)
+
+defn pass(from, to)
+  (** One piece from a side to the other: false at the end. *)
+  got = from.Read()
+  if result.IsErr(got)
+    from.Close()
+    to.Close()
+    return false
+  end
+  if got.Value == ""
+    to.End()
+    return false
+  end
+  result.IsOk(to.Write(got.Value))
+end
+
+defn pump(from, to)
+  while pass(from, to)
+    forget(missing, missing, missing, missing, missing, missing, missing, missing)
+  end
+end
+
+defn join(a, b)
+  back = fiber.Spawn(() -> pump(b, a))
+  pump(a, b)
+  fiber.Wait(back)
+  a.Close()
+  b.Close()
+end
+
+defn stream(conn)
+  st = conn.Open(false)!
+  {Read: st.Read, Write: st.Write, End: st.End, Close: () -> st.Free()}
+end
+
+defn dialer(mode, port)
+  if mode == "direct"
+    return () -> wire(net.Connect("127.0.0.1", port)!)
+  end
+  if mode == "tls"
+    dial = tls.Client(tls.Open()!, verify = false)
+    return () -> dial(net.Connect("127.0.0.1", port)!, "127.0.0.1")!
+  end
+  conn = quic.Dial("127.0.0.1", port, quic.Open()!, alpn = ["bench"], verify = false, streams = 20000, buffer = 262144)!
+  () -> stream(conn)
+end
+
+defn main()
+  dial = dialer(sys.Args[1], text.Number(sys.Args[2]))
+  listener = net.Listen(0)!
+  io.Print(net.Port(listener))
+  sys.Sleep(0)
+  while true
+    visitor = net.Accept(listener)?
+    fiber.Spawn(() -> join(wire(visitor), dial()))
+  end
+end
+
+main()
