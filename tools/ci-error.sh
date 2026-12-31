@@ -15,5 +15,8 @@ for file in "$@"; do
   # Without the names of tools/golden.sh's GOLDEN_TRACE: those of tests/errors/ would fill the annotation.
   failures=$(grep -E 'FAILED|[1-9][0-9]* failed|rror|^[-+][^-+]' "$file" | grep -v '^golden: tests/' | head -c 3000)
   [ -n "$failures" ] && annotate "$file: failures" "$failures"
+  # The tests that began and never ended: a test that hangs, when the step ran out of time.
+  waiting=$(awk '/^golden: tests\/[^ ]*$/ { on[$2] = 1 } /^golden: tests\/[^ ]* ended$/ { delete on[$2] } END { for (t in on) print t }' "$file" | sort | head -c 3000)
+  [ -n "$waiting" ] && annotate "$file: tests without an end" "$waiting"
   annotate "$file: end" "$(tail -c 3000 "$file")"
 done

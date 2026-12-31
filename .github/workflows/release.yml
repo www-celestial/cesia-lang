@@ -120,6 +120,8 @@ jobs:
       - name: Tests
         if: runner.os != 'Windows'
         timeout-minutes: 15
+        env:
+          GOLDEN_TRACE: 1
         run: |
           opam exec -- tools/test.sh 2>&1 | tee test.log
           if grep '^tests/image skipped' test.log; then exit 1; fi

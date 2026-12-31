@@ -9,7 +9,7 @@
 # the other as --no-spec does, in the same job, so that a test's ports never meet. A name.slow file marks a test slow by
 # nature (a compiler, git, every core): --quick leaves those out, for the change loop, and --slow runs only them.
 # The tests run side by side, the slowest of the last run first, so that none starts last and keeps the others waiting.
-# GOLDEN_TRACE=1 names each test as it starts: a test that hangs would otherwise leave no trace. GOLDEN_CACHE: below.
+# GOLDEN_TRACE=1 names each test as it starts and as it ends: a test that hangs would otherwise leave no trace. GOLDEN_CACHE: below.
 set -u
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -119,6 +119,7 @@ run_one() {
   esac
   clock
   echo "$((ms - start)) $dir/$name" > "$out.time"
+  [ -z "${GOLDEN_TRACE:-}" ] || echo "golden: $dir/$name ended"
 }
 
 # Every test to run, the slowest of the last run first.
