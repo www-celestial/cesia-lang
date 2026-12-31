@@ -1,0 +1,11 @@
+wrong: 0
+long: true
+store-load.ce:28:29: Offset 99996 is outside this block of 100003 bytes for a text. [E1008]
+  28 |   io.Print(fiber.Run(() -> c.Store("12345678", 99996, long)) then result.MapErr(it.Message))
+     |                             ^
+  in <anonymous> (store-load.ce:28)
+  called from main (store-load.ce:28)
+Err("Offset 99996 is outside this block of 100003 bytes for a text.")
+true
+0
+exit 0

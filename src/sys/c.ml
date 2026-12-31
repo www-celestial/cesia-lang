@@ -27,6 +27,8 @@ external get32 : memory -> int -> int32 = "%caml_bigstring_get32"
 external get64 : memory -> int -> int64 = "%caml_bigstring_get64"
 external set16 : memory -> int -> int -> unit = "%caml_bigstring_set16"
 external set32 : memory -> int -> int32 -> unit = "%caml_bigstring_set32"
+external word_of : string -> int -> int64 = "%caml_string_get64u"
+external put_word : memory -> int -> int64 -> unit = "%caml_bigstring_set64u"
 external set64 : memory -> int -> int64 -> unit = "%caml_bigstring_set64"
 
 type ty = I8 | U8 | I16 | U16 | I32 | U32 | I64 | U64 | F32 | F64 | Bool | Ptr | Text | Void | Callback | Aggregate of layout
@@ -720,7 +722,10 @@ let store st ctx (a : Types.t array) : Types.t =
   let at = Arrays.whole_index ctx a.(1) and n = String.length s in
   if at < 0 || at > b.size - n then fail ctx (Messages.c_offset at b.size "text");
   Runtime.pay_bytes ctx n;
-  String.iteri (fun k ch -> b.data.{at + k} <- ch) s;
+  (* Eight bytes at a time, the whole length checked above: a byte at a time, the 64 KB of a TLS read took 250 us. *)
+  let words = n / 8 in
+  for k = 0 to words - 1 do put_word b.data (at + (8 * k)) (word_of s (8 * k)) done;
+  for k = 8 * words to n - 1 do b.data.{at + k} <- s.[k] done;
   Missing
 
 let load st ctx (a : Types.t array) : Types.t =
@@ -732,7 +737,7 @@ let load st ctx (a : Types.t array) : Types.t =
   let _, b = block_arg st ctx "Load" a.(2) in
   if n < 0 || at < 0 || at > b.size - n then fail ctx (Messages.c_offset at b.size "text");
   Runtime.pay_bytes ctx n;
-  Types.Text (String.init n (fun k -> b.data.{at + k}))
+  Types.Text (bytes_at (b.address + at) n)
 
 let text st ctx (a : Types.t array) : Types.t =
   if not st.opened then fail ctx Messages.c_no_open_library;

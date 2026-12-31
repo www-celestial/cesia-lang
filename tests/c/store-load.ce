@@ -1,0 +1,33 @@
+(** Texts of every small size at every small offset, and a long one, go into a block and come back as they were, their
+    neighbours untouched; a text that goes past the block writes nothing. *)
+use std/c
+use std/fiber
+use std/io
+use std/math
+use std/result
+use std/text
+bytes(n) = text.FromBytes([math.Mod(k * 37, 251) + 1 for k in 1..n])
+defn main()
+  wrong = 0
+  for n in 1..40
+    for at in 0..17
+      b = c.Alloc(64)
+      c.Store(text.Repeat(64, "."), 0, b)
+      c.Store(bytes(n), at, b)
+      want = "$(text.Repeat(at, "."))$(bytes(n))$(text.Repeat(64 - at - n, "."))"
+      if c.Load(0, 64, b) != want or c.Load(at, n, b) != bytes(n)
+        wrong += 1
+      end
+      c.Free(b)
+    end
+  end
+  io.Print("wrong:", wrong)
+  long = c.Alloc(100003)
+  c.Store(bytes(100003), 0, long)
+  io.Print("long:", c.Load(0, 100003, long) == bytes(100003))
+  io.Print(fiber.Run(() -> c.Store("12345678", 99996, long)) then result.MapErr(it.Message))
+  io.Print(c.Load(99990, 13, long) == text.ByteSlice(99991, 100003, bytes(100003)))
+  io.Print(text.ByteLength(c.Load(100003, 0, long)))
+  c.Free(long)
+end
+main()
