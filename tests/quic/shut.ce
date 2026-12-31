@@ -4,6 +4,7 @@ use std/quic
 use std/sys
 use std/fiber
 use std/io
+use std/list
 use std/result
 use std/value
 
@@ -12,8 +13,12 @@ defn main()
   server = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, alpn = ["shut"], validate = false)?
   fiber.Spawn(() -> quic.Serve(server, conn -> conn.Close(7)))
   dial() = quic.Dial("127.0.0.1", server.Port, api, alpn = ["shut"], verify = false)
-  tasks = [fiber.Spawn(dial) for _ in 1..100]
-  ends = [fiber.Wait(t) for t in tasks]
+  (* Twenty at a time: 64 may wait for the address of a host at once, past which a call panics. *)
+  ends = []
+  for _ in 1..5
+    tasks = [fiber.Spawn(dial) for _ in 1..20]
+    ends = list.Concat(ends, [fiber.Wait(t) for t in tasks])
+  end
   panics = [e.Error.Message for e in ends if result.IsErr(e)]
   io.Print("panics:", value.Len(panics), if value.Len(panics) == 0 "" else panics[1] end)
   quic.Close(server)
