@@ -1983,6 +1983,21 @@ end
 
 Close(server) = close(server.Engine)   (** Stops a listener: Serve returns at its next pass. *)
 
+defn Local(host, port, api)
+  (** The address that this machine has now on the way to a host, as "192.0.2.7": an Ok, or an Err when there is no way.
+      Nothing is sent, except to find the address of a host given by its name. A program that keeps a connection learns
+      so that its network changed. It needs OpenSSL, so it has no example here. *)
+  at = address(api, host, port, false)?
+  made = joined(api, at.Address)
+  api.InfoFree(at.Info)
+  if result.IsErr(made)
+    return failed("This machine has no way to $host now.")
+  end
+  name = made.Value.Local.Name
+  leave(api, made.Value)
+  result.Ok(name)
+end
+
 defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout = 10, peer = missing, congestion = "bbr", early = false, streams = 100, buffer = 1048576, window = missing)
   (** Connects to a QUIC server and makes the handshake within timeout seconds: an Ok of the connection, as Serve gives
       one to a server, or an Err. The server's certificate is checked as tls.Client checks it, against the system's

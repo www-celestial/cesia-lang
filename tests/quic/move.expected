@@ -1,10 +1,12 @@
+this machine, for the server: Ok("10.9.0.1")
 the same address: Ok(false) Ok(true)
 another, in a download of 19 MB: Ok([Ok(true), true])
+this machine now: Ok("10.9.0.2")
 then the same: Ok(false) Ok(true)
 forced: Ok(true) Ok(true)
 cut for 3 s: Ok([missing, true])
 cut for 3 s, moved in it: Ok([Ok(true), true])
-no way there: true
+no way there: true true
 back: Ok(true)
 closed: true
 Ok(missing)

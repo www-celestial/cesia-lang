@@ -10,6 +10,7 @@ streams, and a QUIC connection that follows its machine from a network to anothe
 - A QUIC client changes network without a cut: `conn.Move()`, on what `quic.Dial` gives, takes the connection and its
   streams to the address that the machine has now. `Move(force = true)` takes a new port at the same address:
   [The client](docs/book/http.md#the-client).
+- `quic.Local(host, port, api)` gives the address that the machine has now on the way to a host, and sends nothing.
 - `quic.Server` and `quic.Dial` take `streams`, how many streams the other side may have open at once (100 unless told),
   and `buffer`, the bytes of a stream sent and not yet acknowledged past which its `Write` waits (a megabyte).
 - They take `window` too, the most bytes of a stream received and not yet read: with it a stream that nobody reads holds
@@ -28,6 +29,8 @@ streams, and a QUIC connection that follows its machine from a network to anothe
 
 ### C
 
+- Fixed: `cesia test` waited for ever at a call bound with `slow = true` once as many tests as the machine has cores had
+  ended during such a call.
 - `c.Store` and `c.Load` copy by words, not by bytes: 64 KB in 15 us instead of 250.
 
 ## 1.4.0 (2026-12-30)

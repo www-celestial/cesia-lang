@@ -1,0 +1,27 @@
+(** Tests that end while a slow call of C still runs: each gives its place back. *)
+use std/c
+use std/fiber
+use std/result
+use std/sys
+
+defn nap()
+  libc = c.Open("c", version = 6)!
+  c.Fn("usleep", ["u32"], "i32", libc, slow = true)!
+end
+
+defn isLeft()
+  sleep = nap()
+  for _ in 1..64
+    fiber.Spawn(() -> sleep(30000))
+  end
+  sys.Sleep(0.01)
+  true
+end
+
+isLeftAgain() = isLeft()
+
+defn isPlaceThere()
+  sleep = nap()
+  sys.Sleep(0.1)
+  result.IsOk(fiber.Wait(fiber.Spawn(() -> sleep(1000)), timeout = 2))
+end

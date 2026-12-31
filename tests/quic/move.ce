@@ -97,14 +97,16 @@ defn main()
   server = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, host = "10.9.0.9", alpn = ["echo"])?
   fiber.Spawn(() -> quic.Serve(server, conn -> each(conn, body)))
   conn = quic.Dial("10.9.0.9", server.Port, api, alpn = ["echo"], verify = false)?
+  io.Print("this machine, for the server:", quic.Local("10.9.0.9", server.Port, api))
   io.Print("the same address:", conn.Move(), echo(conn, "a"))
   io.Print("another, in a download of $(math.Div(text.ByteLength(body), 1000000)) MB:", during(conn, body, () -> moved(conn)))
+  io.Print("this machine now:", quic.Local("10.9.0.9", server.Port, api))
   io.Print("then the same:", conn.Move(), echo(conn, "b"))
   io.Print("forced:", conn.Move(force = true), echo(conn, "c"))
   io.Print("cut for 3 s:", during(conn, body, () -> cut(conn, false)))
   io.Print("cut for 3 s, moved in it:", during(conn, body, () -> cut(conn, true)))
   ip("route del table local local 10.9.0.9 dev lo")?
-  io.Print("no way there:", result.IsErr(conn.Move()))
+  io.Print("no way there:", result.IsErr(conn.Move()), result.IsErr(quic.Local("10.9.0.9", server.Port, api)))
   from("10.9.0.2")?
   io.Print("back:", echo(conn, "d"))
   conn.Close(0)

@@ -234,15 +234,14 @@ let c_function st name address args ret =
 type waiter = { mutable resume : unit -> unit; mutable granted : bool; mutable gone : bool }
 
 let running = ref 0  (* the places taken: calls on their domain, and waiters given a place who haven't run yet *)
-let in_flight = ref 0  (* the calls on their domain *)
 let waiting : waiter Queue.t = Queue.create ()
 
-(* A test ended, and its fibers with it: those in line never come back, and those given a place leave it. The calls on
-   their domain leave theirs as they end. *)
+(* A test ended, and its fibers with it: those in line never come back, and those given a place leave it. Nor does the end
+   of a call still on its domain: Poll.reset drops the wakes of the test, so its place is given back here. *)
 let reset () =
   Queue.iter (fun w -> w.gone <- true) waiting;
   Queue.clear waiting;
-  running := !in_flight
+  running := 0
 
 (* A place is free again: the first in line who is still there takes it. *)
 let rec leave () =
@@ -275,11 +274,9 @@ let away ctx address id slots texts mask keep =
         ctx.w.remote (fun () ->
             ignore (Sys.opaque_identity keep);
             Par.pace ();
-            decr in_flight;
             leave ();
             wake ())
       in
-      incr in_flight;
       if not (Pool.run work finish) then (work (); finish ()));
   Option.iter raise !failed
 
