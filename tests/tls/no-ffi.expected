@@ -1,0 +1,4 @@
+hello
+with a protocol: This needs libffi, which isn't installed.
+Ok(missing)
+exit 0

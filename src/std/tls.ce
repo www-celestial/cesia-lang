@@ -20,7 +20,6 @@ defn Open()
     ClientMethod: c.Fn("TLS_client_method", [], "ptr", ssl)?,
     CtxNew: c.Fn("SSL_CTX_new", ["ptr"], "ptr", ssl)?,
     CtxControl: c.Fn("SSL_CTX_ctrl", ["ptr", "i32", "i64", "ptr"], "i64", ssl)?,
-    AlpnSelect: c.Fn("SSL_CTX_set_alpn_select_cb", ["ptr", "callback", "ptr"], "void", ssl)?,
     AlpnProtos: c.Fn("SSL_CTX_set_alpn_protos", ["ptr", "ptr", "u32"], "i32", ssl)?,
     Alpn: c.Fn("SSL_get0_alpn_selected", ["ptr", "ptr", "ptr"], "void", ssl)?,
     UseChain: c.Fn("SSL_CTX_use_certificate_chain_file", ["ptr", "text"], "i32", ssl)?,
@@ -32,7 +31,7 @@ defn Open()
     SetBio: c.Fn("SSL_set_bio", ["ptr", "ptr", "ptr"], "void", ssl)?,
     AcceptState: c.Fn("SSL_set_accept_state", ["ptr"], "void", ssl)?,
     ConnectState: c.Fn("SSL_set_connect_state", ["ptr"], "void", ssl)?,
-    Handshake: c.Fn("SSL_do_handshake", ["ptr"], "i32", ssl, callsBack = true)?,
+    Handshake: c.Fn("SSL_do_handshake", ["ptr"], "i32", ssl)?,
     GetError: c.Fn("SSL_get_error", ["ptr", "i32"], "i32", ssl)?,
     Control: c.Fn("SSL_ctrl", ["ptr", "i32", "i64", "text"], "i64", ssl)?,
     SetHost: c.Fn("SSL_set1_host", ["ptr", "text"], "i32", ssl)?,
@@ -43,16 +42,12 @@ defn Open()
     BioNew: c.Fn("BIO_new", ["ptr"], "ptr", lib)?,
     BioMem: c.Fn("BIO_s_mem", [], "ptr", lib)?
   }
+  api.Ssl = ssl
   api.Box = c.Alloc(8)
   api.Size = c.Alloc(8)
   at(name, from) = c.Symbol(name, from)
   bind(at("ERR_clear_error", lib)?, at("SSL_read", ssl)?, at("SSL_write", ssl)?, at("SSL_get_error", ssl)?, at("SSL_shutdown", ssl)?,
     at("SSL_free", ssl)?, at("BIO_read", lib)?, at("BIO_write", lib)?, at("BIO_ctrl", lib)?, at("BUF_MEM_new", lib)?)
-  (* The server picks the first protocol of its own list that the client offers (RFC 7301), during the handshake; arg is
-     that list, ended by a zero. *)
-  pick = c.Fn("SSL_select_next_proto", ["ptr", "ptr", "ptr", "u32", "ptr", "u32"], "i32", ssl)?
-  chosen(out, outLength, given, givenLength, arg) = if pick(out, outLength, arg, listLength(arg, 0), given, givenLength) == 1 0 else 2 end
-  api.Choose = c.Callback((s, out, outLength, given, givenLength, arg) -> chosen(out, outLength, given, givenLength, arg), ["ptr", "ptr", "ptr", "ptr", "u32", "ptr"], "i32")
   result.Ok(api)
 end
 
@@ -258,6 +253,19 @@ defn io(t, alpn)
   {Alpn: alpn, Read: () -> read(t), Write: s -> write(t, s), End: () -> finish(t), Close: () -> close(t)}
 end
 
+defn agreeing(api)
+  (** The api of a server that agrees on a protocol: its handshake calls back into Cesia, which needs libffi; the others
+      do without, as on Windows, which has none. *)
+  (* The server picks the first protocol of its own list that the client offers (RFC 7301), during the handshake; arg is
+     that list, ended by a zero. *)
+  pick = c.Fn("SSL_select_next_proto", ["ptr", "ptr", "ptr", "u32", "ptr", "u32"], "i32", api.Ssl)?
+  chosen(out, outLength, given, givenLength, arg) = if pick(out, outLength, arg, listLength(arg, 0), given, givenLength) == 1 0 else 2 end
+  api.Choose = c.Callback((s, out, outLength, given, givenLength, arg) -> chosen(out, outLength, given, givenLength, arg), ["ptr", "ptr", "ptr", "ptr", "u32", "ptr"], "i32")
+  api.AlpnSelect = c.Fn("SSL_CTX_set_alpn_select_cb", ["ptr", "callback", "ptr"], "void", api.Ssl)?
+  api.Handshake = c.Fn("SSL_do_handshake", ["ptr"], "i32", api.Ssl, callsBack = true)?
+  result.Ok(api)
+end
+
 defn Server(certificate, key, api, alpn = missing)
   (** What http.Serve takes as wrap to serve https: http.Serve(app, wrap = tls.Server(certificate, key, api)?). certificate
       is the path of a PEM file of the server's certificate and the chain of those that signed it, key the path of its
@@ -279,6 +287,7 @@ defn Server(certificate, key, api, alpn = missing)
   end
   modes(api, ctx)
   if not value.IsMissing(alpn)
+    api = agreeing(api)?
     api.AlpnSelect(ctx, api.Choose, wire(alpn).Block)
   end
   result.Ok((socket, first = "") -> accept(api, ctx, socket, first))

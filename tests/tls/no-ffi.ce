@@ -1,0 +1,22 @@
+(** TLS on a machine without libffi, as Windows is: a server and a client talk; only a server that agrees on a protocol
+    needs it, and says so. *)
+use std/fiber
+use std/io
+use std/net
+use std/result
+use std/sys
+use std/tls
+
+defn main()
+  api = tls.Open()?
+  l = net.Listen(0)?
+  accept = tls.Server(sys.Args[1], sys.Args[2], api)?
+  fiber.Spawn(() -> accept(net.Accept(l)?)?.Write("hello"))
+  conn = tls.Client(api, verify = false)(net.Connect("127.0.0.1", net.Port(l))?, "127.0.0.1")?
+  io.Print(conn.Read()?)
+  got = fiber.Run(() -> tls.Server(sys.Args[1], sys.Args[2], api, alpn = ["x"]))
+  io.Print("with a protocol:", if result.IsErr(got) got.Error.Message else "agreed" end)
+  result.Ok(missing)
+end
+
+io.Print(main())
