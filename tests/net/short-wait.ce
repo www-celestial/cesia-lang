@@ -1,0 +1,26 @@
+(** A wait shorter than a millisecond while a socket is watched, as between two bursts of QUIC: it isn't rounded up to a
+    whole millisecond, which is how epoll counts. *)
+use std/io
+use std/list
+use std/net
+use std/result
+use std/sys
+use std/fiber
+
+defn waited()
+  began = sys.Now()
+  sys.Sleep(0.0002)
+  sys.Now() - began
+end
+
+defn main()
+  listener = net.Listen(0)?
+  fiber.Spawn(() -> net.Accept(listener))
+  sys.Sleep(0.01)
+  best = list.Reduce((a, b) -> list.Min(a, b), 1, [waited() for k in 1..100])
+  io.PrintError("the shortest:", best)
+  io.Print("0.2 ms asked:", if best < 0.0002 "too short" else if best < 0.0009 "less than 0.9 ms" else "$best s" end)
+  result.Ok(missing)
+end
+
+io.Print(main())

@@ -1,0 +1,71 @@
+(** Thousands of streams of one connection closed at once: the time grows as their number, not as its square, which kept
+    every other stream waiting. *)
+use std/quic
+use std/sys
+use std/fiber
+use std/io
+use std/list
+use std/result
+
+defn echo(st)
+  piece = st.Read()?
+  while piece != ""
+    st.Write(piece)?
+    piece = st.Read()?
+  end
+  st.End()?
+  st.Free()
+  result.Ok(missing)
+end
+
+defn each(conn)
+  got = conn.Accept()
+  while result.IsOk(got)
+    st = got.Value
+    fiber.Spawn(() -> echo(st))
+    got = conn.Accept()
+  end
+end
+
+defn opened(conn)
+  st = conn.Open(false)!
+  st.Write("hello")!
+  st.Read()!
+  st
+end
+
+defn left(st)
+  st.End()
+  st.Free()
+end
+
+defn storm(conn, count)
+  (** The seconds before a new stream is answered, once count streams ended together. *)
+  held = [opened(conn) for k in 1..count]
+  began = sys.Now()
+  for st in held
+    fiber.Spawn(() -> left(st))
+  end
+  last = opened(conn)
+  took = sys.Now() - began
+  last.Free()
+  sys.Sleep(0.3)
+  took
+end
+
+defn main()
+  api = quic.Open()?
+  server = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, alpn = ["echo"], validate = false, streams = 20000)?
+  fiber.Spawn(() -> quic.Serve(server, each))
+  conn = quic.Dial("127.0.0.1", server.Port, api, alpn = ["echo"], verify = false)?
+  storm(conn, 500)
+  few = list.Min(storm(conn, 1000), storm(conn, 1000))
+  many = list.Min(storm(conn, 6000), storm(conn, 6000))
+  io.PrintError("1000:", few, "s, 6000:", many, "s, times", many / few)
+  io.Print("six times the streams:", if many / few < 14 "less than 14 times the time" else "$(many / few) times the time" end)
+  conn.Close(0)
+  quic.Close(server)
+  result.Ok(missing)
+end
+
+io.Print(main())

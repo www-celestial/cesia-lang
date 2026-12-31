@@ -13,6 +13,7 @@ use std/fiber
 use std/heap
 use std/list
 use std/math
+use std/queue
 use std/result
 use std/sys
 use std/text
@@ -380,7 +381,7 @@ struct State { Conns, Streams, Cids, Timers, Dirty, Deliver, Fresh, Next, Out, N
 
 (** A connection: Ptr is ngtcp2's, Ssl and Octx its TLS, User and Ref the blocks C reads (user_data, conn_ref); Peer the
     client's address; Accepted the streams for Accept, Gone a cell set once it ended, Wait a channel told when the
-    handshake ends (a client's); Ready the streams with bytes to send; Opens the fibers that wait for one more stream;
+    handshake ends (a client's); Ready the queue of those with bytes to send; Opens the fibers that wait for one more stream;
     Closing the asked close; Shut once closed; Kept the close packet sent, again to each packet of the peer; Sids its
     streams; Cids its connection IDs; Due its time in the heap. *)
 struct Conn { Id, Ptr, Ssl, Octx, User, Ref, Peer, Accepted, Gone, Wait, Alpn, Spawned, Hs, Ready, Opens, Closing, Shut, Kept, Sids, Cids, Due, Told, Ticket, Early }
@@ -388,8 +389,8 @@ struct Conn { Id, Ptr, Ssl, Octx, User, Ref, Peer, Accepted, Gone, Wait, Alpn, S
 (** A stream: In the channel of what it read, Chunks the blocks of what it sends until acknowledged, each {Block, Addr,
     Start, Size}; Queued, Sent and Acked offsets of its sending side; Fin asked, FinSent; Waiters the writes waiting
     for acknowledgments; Pending bytes read for its fiber; FinIn; Closed by ngtcp2; Freed by its fiber; Remote opened by
-    the peer; Early bytes came in 0-RTT. *)
-struct Stream { Sid, Conn, In, Chunks, Queued, Sent, Acked, Fin, FinSent, Shut, Waiters, Pending, FinIn, Closed, Freed, Remote, Early, Delivered, Got }
+    the peer; Early bytes came in 0-RTT; Listed in its connection's Ready. *)
+struct Stream { Sid, Conn, In, Chunks, Queued, Sent, Acked, Fin, FinSent, Shut, Waiters, Pending, FinIn, Closed, Freed, Remote, Early, Delivered, Got, Listed }
 
 defn cell(v)
   (** A value that fibers share: a channel that always holds one. *)
@@ -546,7 +547,7 @@ cidBytes(block) = c.Load(8, c.Get("u64", 0, block), block)   (* The bytes of an 
 defn newConn(e, s, ptr, ssl, octx, user, ref, peer)
   (** The record of a connection just made, and its first time in the heap. *)
   id = c.Get("u64", 0, user)
-  conn = Conn(id, ptr, ssl, octx, user, ref, peer, fiber.Channel(), cell(false), fiber.Channel(size = 1), missing, false, false, [], [], missing, false, missing, dict.Dict(), [], -1, false, fiber.Channel(size = 1), cell({Ticket: false, Allows: false, Sent: false, Status: "pending", Resumed: false}))
+  conn = Conn(id, ptr, ssl, octx, user, ref, peer, fiber.Channel(), cell(false), fiber.Channel(size = 1), missing, false, false, queue.Empty(), [], missing, false, missing, dict.Dict(), [], -1, false, fiber.Channel(size = 1), cell({Ticket: false, Allows: false, Sent: false, Status: "pending", Resumed: false}))
   s.Conns[id] = conn
   s.Hs += 1
   s
@@ -884,7 +885,7 @@ defn event(e, s, ev)
     return opens(e, s, ev.Id)
   end
   if k == "open"
-    t = Stream(ev.Sid, ev.Id, fiber.Channel(), [], 0, 0, 0, false, false, false, [], [], false, false, false, true, false, false, false)
+    t = Stream(ev.Sid, ev.Id, fiber.Channel(), [], 0, 0, 0, false, false, false, [], [], false, false, false, true, false, false, false, false)
     s.Streams[key(ev.Id, ev.Sid)] = t
     conn.Sids[ev.Sid] = true
     s.Conns[ev.Id] = conn
@@ -987,8 +988,10 @@ end
 
 defn ready(s, conn, t)
   (** A stream that may have bytes to send: among its connection's, and the connection written at the next pass. *)
-  if value.IsMissing(list.IndexOf(t.Sid, conn.Ready))
-    conn.Ready = list.Append(t.Sid, conn.Ready)
+  if not t.Listed
+    t.Listed = true
+    s.Streams[key(conn.Id, t.Sid)] = t
+    conn.Ready = queue.Push(t.Sid, conn.Ready)
     s.Conns[conn.Id] = conn
   end
   s.Dirty[conn.Id] = true
@@ -1027,7 +1030,7 @@ defn opened(e, s, id, uni)
     return missing
   end
   sid = c.Get("i64", 0, box)
-  t = Stream(sid, id, fiber.Channel(), [], 0, 0, 0, false, false, false, [], [], false, false, false, false, false, true, false)
+  t = Stream(sid, id, fiber.Channel(), [], 0, 0, 0, false, false, false, [], [], false, false, false, false, false, true, false, false)
   s.Streams[key(id, sid)] = t
   conn.Sids[sid] = true
   s.Conns[id] = conn
@@ -1213,7 +1216,6 @@ defn discard(e, s, at)
   conn = dict.Get(t.Conn, s.Conns)
   if not value.IsMissing(conn)
     conn.Sids = dict.Drop(t.Sid, conn.Sids)
-    conn.Ready = [x for x in conn.Ready if x != t.Sid]
     s.Conns[t.Conn] = conn
     if t.Remote and not conn.Shut
       if math.BitAnd(t.Sid, 2) == 0 e.Api.MoreBidi(conn.Ptr, 1) else e.Api.MoreUni(conn.Ptr, 1) end
@@ -1284,10 +1286,14 @@ defn write(e, s, id)
     conn = s.Conns[id]
     t = missing
     dropped = false
-    while value.Len(conn.Ready) > 0 and value.IsMissing(t)
-      t = dict.Get(key(id, conn.Ready[1]), s.Streams)
+    while not queue.IsEmpty(conn.Ready) and value.IsMissing(t)
+      t = dict.Get(key(id, queue.First(conn.Ready)), s.Streams)
       if value.IsMissing(t) or not sendable(t)
-        conn.Ready = list.Skip(1, conn.Ready)
+        if not value.IsMissing(t)
+          t.Listed = false
+          s.Streams[key(id, t.Sid)] = t
+        end
+        conn.Ready = queue.Pop(conn.Ready)
         dropped = true
         t = missing
       end
@@ -1329,13 +1335,18 @@ defn write(e, s, id)
       s.Streams[key(id, sid)] = t
     end
     if n == errStreamDataBlocked or n == errStreamShutWr or n == errStreamNotFound
+      (* The stream written is the first of the queue. *)
       conn = s.Conns[id]
-      conn.Ready = [x for x in conn.Ready if x != sid]
+      conn.Ready = queue.Pop(conn.Ready)
       s.Conns[id] = conn
       t = dict.Get(key(id, sid), s.Streams)
-      if n != errStreamDataBlocked and not value.IsMissing(t)
-        t.Shut = true
-        s.Streams[key(id, sid)] = failWaiters(t, "A QUIC write failed: the stream was reset or the connection ended.")
+      if not value.IsMissing(t)
+        t.Listed = false
+        if n != errStreamDataBlocked
+          t.Shut = true
+          t = failWaiters(t, "A QUIC write failed: the stream was reset or the connection ended.")
+        end
+        s.Streams[key(id, sid)] = t
       end
     else if n == 0
       break
@@ -1351,8 +1362,9 @@ defn write(e, s, id)
       (* Each stream in turn: the one that just sent goes after the others. *)
       if sid >= 0
         conn = s.Conns[id]
-        if value.Len(conn.Ready) > 1
-          conn.Ready = list.Append(sid, [x for x in conn.Ready if x != sid])
+        rest = queue.Pop(conn.Ready)
+        if not queue.IsEmpty(rest)
+          conn.Ready = queue.Push(sid, rest)
           s.Conns[id] = conn
         end
       end
@@ -1593,13 +1605,6 @@ defn run(e, s)
       s = stops(s)
     end
     wait = if s.Again 0 else if heap.IsEmpty(s.Timers) missing else list.Max(0, heap.Peek(s.Timers).Key - clock(e, s.Now)) / 1000000000.0 end
-    if not value.IsMissing(wait) and wait > 0 and wait < 0.001
-      (* The loop of sockets counts its timers in milliseconds: a timer sooner than that, as the pacing of a fast link
-         between two bursts, would wait a whole millisecond. The engine gives the other fibers their turn and comes
-         back. *)
-      wait = 0
-      s.Again = true
-    end
     if e.Server and not stopped
       (* The stop signal is looked at four times a second at least. *)
       wait = if value.IsMissing(wait) 0.25 else list.Min(wait, 0.25) end
@@ -1609,7 +1614,9 @@ defn run(e, s)
     end
     got = if value.IsMissing(wait) fiber.Select([e.Wake, e.Commands]) else fiber.Select([e.Wake, e.Commands], timeout = wait) end
     first = missing
-    heard = false
+    (* With more to do at once, the engine looks at its socket itself: the loop of sockets, while fibers are ready, does
+       it only now and then. *)
+    heard = s.Again
     if result.IsOk(got)
       if value.Equal(got.Value.Channel, e.Commands)
         first = got.Value.Value
