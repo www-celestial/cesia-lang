@@ -1,0 +1,76 @@
+(** 500 TLS connections at rest hold little memory, both sides counted, and still work: at rest from the start, then
+    after 100 KB each way (some of it is what the collector hasn't taken back yet). They took 240 and 550 KB when each
+    held a block of 64 KB and OpenSSL's buffers. *)
+use std/tls
+use std/net
+use std/fiber
+use std/io
+use std/list
+use std/math
+use std/result
+use std/sys
+use std/text
+use std/value
+
+count = 500
+
+defn once(c)
+  (** Echoes what comes next: false at the end. *)
+  piece = c.Read()?
+  if piece != ""
+    c.Write(piece)?
+  end
+  result.Ok(piece != "")
+end
+
+forget(a, b, d, e, f, g) = missing   (* What once left on the stack, which it would hold while it waits again. *)
+
+defn echo(c)
+  while once(c)?
+    forget(missing, missing, missing, missing, missing, missing)
+  end
+  result.Ok(missing)
+end
+
+defn asked(c, s)
+  (** Is s echoed whole? *)
+  fiber.Spawn(() -> c.Write(s))
+  parts = []
+  size = 0
+  while size < text.ByteLength(s)
+    piece = c.Read()?
+    parts = list.Append(piece, parts)
+    size += text.ByteLength(piece)
+  end
+  result.Ok(text.Join("", parts) == s)
+end
+
+used() = sys.Usage().Memory
+
+defn main()
+  api = tls.Open()?
+  listener = net.Listen(0)?
+  accept = tls.Server(sys.Args[1], sys.Args[2], api)?
+  fiber.Spawn() do
+    while true
+      socket = net.Accept(listener)?
+      fiber.Spawn(() -> echo(accept(socket)?))
+    end
+  end
+  dial = tls.Client(api, verify = false)
+  warm = dial(net.Connect("127.0.0.1", net.Port(listener))?, "127.0.0.1")?
+  asked(warm, text.Repeat(100000, "x"))?
+  before = used()
+  open = [dial(net.Connect("127.0.0.1", net.Port(listener))?, "127.0.0.1")? for k in 1..count]
+  fresh = (used() - before) / count / 1024
+  small = [asked(c, "hello")? for c in open]
+  long = text.Repeat(100000, "y")
+  big = [asked(c, long)? for c in open]
+  after = (used() - before) / count / 1024
+  io.Print("right:", value.Len([1 for x in small if x]), value.Len([1 for x in big if x]))
+  io.Print("at rest:", if fresh <= 120 "120 KB at most" else math.Round(fresh) end)
+  io.Print("after traffic:", if after <= 320 "320 KB at most" else math.Round(after) end)
+  result.Ok(missing)
+end
+
+io.Print(main())

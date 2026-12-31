@@ -1,0 +1,46 @@
+(** The protocol two sides agree on (ALPN, RFC 7301): the server's first that the client offers; none in common refuses
+    the handshake; a side that names none agrees on none. And a server that read the first bytes itself, to choose by
+    them, gives them back with first. *)
+use std/tls
+use std/net
+use std/fiber
+use std/io
+use std/result
+use std/sys
+use std/text
+
+defn met(api, offered, spoken, peek = false)
+  (** The protocol each side sees, and what an echo gives, or the Err of the client. *)
+  listener = net.Listen(0)?
+  accept = tls.Server(sys.Args[1], sys.Args[2], api, alpn = spoken)?
+  server = fiber.Spawn() do
+    socket = net.Accept(listener)?
+    first = if peek net.Read(socket)? else "" end
+    c = accept(socket, first = first)?
+    c.Write("$(c.Alpn) $(c.Read()?)")?
+    c.Close()
+    result.Ok(text.ByteLength(first) > 100)
+  end
+  client = tls.Client(api, verify = false, alpn = offered)(net.Connect("127.0.0.1", net.Port(listener))?, "127.0.0.1")
+  if result.IsErr(client)
+    return result.Ok([client.Error.Kind, result.IsErr(fiber.Wait(server)?)])
+  end
+  c = client.Value
+  c.Write("hello")?
+  said = c.Read()?
+  c.Close()
+  result.Ok([c.Alpn, said, fiber.Wait(server)??])
+end
+
+defn main()
+  api = tls.Open()?
+  io.Print(met(api, ["tunnelia/1"], ["x", "tunnelia/1"])?)
+  io.Print(met(api, ["b", "a"], ["a", "b"])?)
+  io.Print(met(api, ["b"], missing)?)
+  io.Print(met(api, missing, ["a"])?)
+  io.Print(met(api, ["tunnelia/1"], ["tunnelia/1"], peek = true)?)
+  io.Print(met(api, ["b"], ["a"])?)
+  result.Ok(missing)
+end
+
+io.Print(main())

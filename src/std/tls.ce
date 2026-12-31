@@ -15,76 +15,79 @@ defn Open()
       no example here: the chapter [HTTP](https://www-celestial.github.io/cesia-lang/http.html#https) uses it. *)
   ssl = c.Open("ssl", version = 3)?
   lib = c.Open("crypto", version = 3)?
-  result.Ok({
+  api = {
     ServerMethod: c.Fn("TLS_server_method", [], "ptr", ssl)?,
     ClientMethod: c.Fn("TLS_client_method", [], "ptr", ssl)?,
     CtxNew: c.Fn("SSL_CTX_new", ["ptr"], "ptr", ssl)?,
+    CtxControl: c.Fn("SSL_CTX_ctrl", ["ptr", "i32", "i64", "ptr"], "i64", ssl)?,
+    AlpnSelect: c.Fn("SSL_CTX_set_alpn_select_cb", ["ptr", "callback", "ptr"], "void", ssl)?,
+    AlpnProtos: c.Fn("SSL_CTX_set_alpn_protos", ["ptr", "ptr", "u32"], "i32", ssl)?,
+    Alpn: c.Fn("SSL_get0_alpn_selected", ["ptr", "ptr", "ptr"], "void", ssl)?,
     UseChain: c.Fn("SSL_CTX_use_certificate_chain_file", ["ptr", "text"], "i32", ssl)?,
     UseKey: c.Fn("SSL_CTX_use_PrivateKey_file", ["ptr", "text", "i32"], "i32", ssl)?,
     DefaultPaths: c.Fn("SSL_CTX_set_default_verify_paths", ["ptr"], "i32", ssl)?,
     LoadCa: c.Fn("SSL_CTX_load_verify_locations", ["ptr", "text", "ptr"], "i32", ssl)?,
     SetVerify: c.Fn("SSL_CTX_set_verify", ["ptr", "i32", "ptr"], "void", ssl)?,
     SslNew: c.Fn("SSL_new", ["ptr"], "ptr", ssl)?,
-    SslFree: c.Fn("SSL_free", ["ptr"], "void", ssl)?,
     SetBio: c.Fn("SSL_set_bio", ["ptr", "ptr", "ptr"], "void", ssl)?,
     AcceptState: c.Fn("SSL_set_accept_state", ["ptr"], "void", ssl)?,
     ConnectState: c.Fn("SSL_set_connect_state", ["ptr"], "void", ssl)?,
-    Handshake: c.Fn("SSL_do_handshake", ["ptr"], "i32", ssl)?,
-    SslRead: c.Fn("SSL_read", ["ptr", "ptr", "i32"], "i32", ssl)?,
-    SslWrite: c.Fn("SSL_write", ["ptr", "ptr", "i32"], "i32", ssl)?,
+    Handshake: c.Fn("SSL_do_handshake", ["ptr"], "i32", ssl, callsBack = true)?,
     GetError: c.Fn("SSL_get_error", ["ptr", "i32"], "i32", ssl)?,
-    Shutdown: c.Fn("SSL_shutdown", ["ptr"], "i32", ssl)?,
     Control: c.Fn("SSL_ctrl", ["ptr", "i32", "i64", "text"], "i64", ssl)?,
     SetHost: c.Fn("SSL_set1_host", ["ptr", "text"], "i32", ssl)?,
     ClearErrors: c.Fn("ERR_clear_error", [], "void", lib)?,
     BioNew: c.Fn("BIO_new", ["ptr"], "ptr", lib)?,
-    BioMem: c.Fn("BIO_s_mem", [], "ptr", lib)?,
-    BioRead: c.Fn("BIO_read", ["ptr", "ptr", "i32"], "i32", lib)?,
-    BioWrite: c.Fn("BIO_write", ["ptr", "ptr", "i32"], "i32", lib)?
-  })
+    BioMem: c.Fn("BIO_s_mem", [], "ptr", lib)?
+  }
+  api.Box = c.Alloc(8)
+  api.Size = c.Alloc(8)
+  at(name, from) = c.Symbol(name, from)
+  bind(at("ERR_clear_error", lib)?, at("SSL_read", ssl)?, at("SSL_write", ssl)?, at("SSL_get_error", ssl)?, at("SSL_shutdown", ssl)?,
+    at("SSL_free", ssl)?, at("BIO_read", lib)?, at("BIO_write", lib)?, at("BIO_ctrl", lib)?, at("BUF_MEM_new", lib)?)
+  (* The server picks the first protocol of its own list that the client offers (RFC 7301), during the handshake; arg is
+     that list, ended by a zero. *)
+  pick = c.Fn("SSL_select_next_proto", ["ptr", "ptr", "ptr", "u32", "ptr", "u32"], "i32", ssl)?
+  chosen(out, outLength, given, givenLength, arg) = if pick(out, outLength, arg, listLength(arg, 0), given, givenLength) == 1 0 else 2 end
+  api.Choose = c.Callback((s, out, outLength, given, givenLength, arg) -> chosen(out, outLength, given, givenLength, arg), ["ptr", "ptr", "ptr", "ptr", "u32", "ptr"], "i32")
+  result.Ok(api)
 end
 
 failed(message) = result.Err({Kind: "tls", Message: message})
 
+defn listLength(protocols, at)
+  (** The bytes of a list of protocols in C memory, each its length then its name, up to the zero that ends it. *)
+  n = c.Get("u8", at, protocols)
+  if n == 0 at else listLength(protocols, at + n + 1) end
+end
+
+defn wire(protocols)
+  (** A list of protocols as ALPN sends it (RFC 7301, section 3.1), in a block that ends with a zero, and its length. *)
+  bytes = text.Join("", ["$(text.FromBytes([text.ByteLength(p)]))$p" for p in protocols])
+  block = c.Alloc(text.ByteLength(bytes) + 1)
+  c.Store(bytes, 0, block)
+  {Block: block, Size: text.ByteLength(bytes)}
+end
+
 defn link(api, ctx, socket)
-  (** The state of one connection: its handles are C objects, so a copy of this value is the same connection. Gate holds
-      one value, which the fiber that sends takes while it does: Outgoing is emptied in order, by one fiber at a time. It
-      is true while the connection can send, "ended" after End, false once a write failed or Close came, and OpenSSL then
-      writes nothing more.
-      Closed holds one once the connection is closed: OpenSSL's objects are then freed. After a wait, an Ok of net.Read or
-      net.Write says that the connection wasn't closed meanwhile: close frees them with the socket, in one go. *)
+  (** The state of one connection. Id is its number for the natives (src/sys/tls.ml), which hold its OpenSSL objects,
+      freed by release. Gate holds one value, which the fiber that sends takes while it does, so that what OpenSSL wrote
+      goes in order, by one fiber at a time: true while the connection can send, "ended" after End, false once a write
+      failed or Close came. *)
   ssl = api.SslNew(ctx)
   incoming = api.BioNew(api.BioMem())
   outgoing = api.BioNew(api.BioMem())
   api.SetBio(ssl, incoming, outgoing)
-  {Api: api, Ssl: ssl, Incoming: incoming, Outgoing: outgoing, Socket: socket, Block: c.Alloc(chunk),
-    Gate: gate(), Closed: fiber.Channel(size = 1)}
-end
-
-defn gate()
-  ch = fiber.Channel()
-  fiber.Send(true, ch)
-  ch
-end
-
-defn closed(t)
-  got = fiber.Receive(t.Closed, timeout = 0)
-  if result.IsOk(got)
-    fiber.Send(true, t.Closed)
-  end
-  result.IsOk(got)
+  gate = fiber.Channel()
+  fiber.Send(true, gate)
+  {Api: api, Ssl: ssl, Id: hold(ssl, incoming, outgoing), Socket: socket, Gate: gate}
 end
 
 ended() = failed("The connection is closed.")
 
-defn flush(t)
-  (** Sends what OpenSSL wrote: called by the fiber that holds the gate, or during the handshake, by the only one. *)
-  n = t.Api.BioRead(t.Outgoing, t.Block, chunk)
-  while n > 0
-    net.Write(t.Socket, c.Load(0, n, t.Block))?
-    n = t.Api.BioRead(t.Outgoing, t.Block, chunk)
-  end
-  result.Ok(missing)
+defn send(t, bytes)
+  (** Sends what a native gave: missing for a connection closed meanwhile. *)
+  if value.IsMissing(bytes) ended() else if bytes == "" result.Ok(missing) else net.Write(t.Socket, bytes) end
 end
 
 defn answer(t)
@@ -95,68 +98,76 @@ defn answer(t)
   if result.IsErr(got)
     return missing
   end
-  n = if got.Value == true t.Api.BioRead(t.Outgoing, t.Block, chunk) else 0 end
-  if n <= 0
+  bytes = if got.Value == true drained(t.Id, "") else "" end
+  if value.IsMissing(bytes) or bytes == ""
     fiber.Send(got.Value, t.Gate)
-    return missing
+  else
+    fiber.Spawn(() -> fiber.Send(result.IsOk(net.Write(t.Socket, bytes)), t.Gate))
   end
-  first = c.Load(0, n, t.Block)
-  fiber.Spawn(() -> fiber.Send(result.IsOk(net.Write(t.Socket, first)) and result.IsOk(flush(t)), t.Gate))
   missing
 end
 
-defn feed(t)
-  (** Gives OpenSSL what the other side sent. False at the end of the connection. *)
-  got = net.Read(t.Socket)?
-  n = text.ByteLength(got)
-  if n == 0
-    return result.Ok(false)
+defn step(t)
+  (** One step of the handshake: 0 once it is done, with the protocol agreed on, or missing; else the number of
+      SSL_get_error. *)
+  api = t.Api
+  api.ClearErrors()
+  r = api.Handshake(t.Ssl)
+  if r != 1
+    return {Code: api.GetError(t.Ssl, r), Alpn: missing}
   end
-  c.Store(got, 0, t.Block)
-  t.Api.BioWrite(t.Incoming, t.Block, n)
-  result.Ok(true)
+  api.Alpn(t.Ssl, api.Box, api.Size)
+  n = c.Get("u32", 0, api.Size)
+  {Code: 0, Alpn: if n == 0 missing else c.Load(0, n, c.Get("ptr", 0, api.Box)) end}
 end
 
 defn shake(t)
   while true
-    t.Api.ClearErrors()
-    r = t.Api.Handshake(t.Ssl)
-    flush(t)?
-    if r == 1
-      return result.Ok(missing)
+    (* In one turn: another fiber's calls may not come between those of a step. *)
+    done = fiber.Run(() -> step(t)).Value
+    send(t, drained(t.Id, ""))?
+    if done.Code == 0
+      return result.Ok(done.Alpn)
     end
-    e = t.Api.GetError(t.Ssl, r)
-    if e != 2
+    if done.Code != 2
       return failed("The TLS handshake failed.")
     end
-    if not feed(t)?
+    got = net.Read(t.Socket)?
+    if got == ""
       return failed("The connection closed during the TLS handshake.")
     end
+    feed(t.Id, got)
   end
 end
 
 defn read(t)
-  if closed(t)
-    return ended()
-  end
-  while true
-    t.Api.ClearErrors()
-    n = t.Api.SslRead(t.Ssl, t.Block, chunk)
-    if n > 0
-      return result.Ok(c.Load(0, n, t.Block))
-    end
-    e = t.Api.GetError(t.Ssl, n)
-    if e == 6
-      return result.Ok("")
-    end
-    if e != 2
-      return failed("A TLS read failed.")
-    end
+  r = opened(t.Id, "")
+  while r == 2
     answer(t)
-    if not feed(t)?
-      return failed("The connection ended without a TLS close.")
-    end
+    forget(missing, missing, missing, missing, missing, missing, missing, missing)
+    r = more(t)
   end
+  if value.IsText(r)
+    result.Ok(r)
+  else if value.IsMissing(r)
+    ended()
+  else if r == 6
+    result.Ok("")
+  else if value.IsInt(r)
+    failed("A TLS read failed.")
+  else
+    r
+  end
+end
+
+(* A function that waits still holds, in the variables it hasn't set yet, what the last one called from the same place left
+   there: this call sets them, so that a connection at rest doesn't keep the last 64 KB it read. *)
+forget(a, b, d, e, f, g, h, i) = missing
+
+defn more(t)
+  (** What opened gives of the next bytes of the socket, or an Err. *)
+  got = net.Read(t.Socket)?
+  if got == "" failed("The connection ended without a TLS close.") else opened(t.Id, got) end
 end
 
 defn write(t, s)
@@ -173,24 +184,19 @@ end
 
 defn put(t, s)
   size = text.ByteLength(s)
+  if size == 0
+    return result.Ok(missing)
+  end
+  if size <= chunk
+    return send(t, sealed(t.Id, s))
+  end
   at = 0
   while at < size
-    piece = text.ByteSlice(at + 1, list.Min(at + chunk, size), s)
-    c.Store(piece, 0, t.Block)
-    t.Api.ClearErrors()
-    n = t.Api.SslWrite(t.Ssl, t.Block, text.ByteLength(piece))
-    if n <= 0
-      return failed("A TLS write failed.")
-    end
-    at += n
-    flush(t)?
+    upto = list.Min(at + chunk, size)
+    send(t, sealed(t.Id, text.ByteSlice(at + 1, upto, s)))?
+    at = upto
   end
   result.Ok(missing)
-end
-
-defn release(t)
-  t.Api.SslFree(t.Ssl)
-  c.Free(t.Block)
 end
 
 defn finish(t)
@@ -200,9 +206,7 @@ defn finish(t)
     fiber.Send(state, t.Gate)
     return if state == "ended" result.Ok(missing) else ended() end
   end
-  t.Api.ClearErrors()
-  t.Api.Shutdown(t.Ssl)
-  r = flush(t)
+  r = send(t, goodbye(t.Id, ""))
   if result.IsOk(r)
     r = net.End(t.Socket)
   end
@@ -213,44 +217,42 @@ end
 defn close(t)
   (** Says goodbye, unless a write is under way, for a second at most when the other side doesn't read, then frees all:
       the fibers that read or write get an Err. A second Close does nothing. *)
-  if closed(t)
-    return missing
-  end
-  fiber.Send(true, t.Closed)
   got = fiber.Receive(t.Gate, timeout = 0)
   if result.IsOk(got) and got.Value == true
-    t.Api.ClearErrors()
-    t.Api.Shutdown(t.Ssl)
-    n = t.Api.BioRead(t.Outgoing, t.Block, chunk)
-    if n > 0
-      last = c.Load(0, n, t.Block)
-      _ = fiber.Wait(fiber.Spawn(() -> net.Write(t.Socket, last)), timeout = 1)
-    end
+    last = goodbye(t.Id, "")
+    _ = fiber.Wait(fiber.Spawn(() -> send(t, last)), timeout = 1)
   end
-  release(t)
-  net.Close(t.Socket)
-  fiber.Send(false, t.Gate)
+  if release(t.Id) or result.IsOk(got)
+    net.Close(t.Socket)
+    fiber.Send(false, t.Gate)
+  end
+  missing
 end
 
 defn shaken(t)
   (** The handshake, and what it took back if it fails: a client that talks nonsense leaves nothing behind. *)
   r = shake(t)
   if result.IsErr(r)
-    release(t)
+    release(t.Id)
     r
   else
-    result.Ok(io(t))
+    result.Ok(io(t, r.Value))
   end
 end
 
-defn io(t)
-  {Read: () -> read(t), Write: s -> write(t, s), End: () -> finish(t), Close: () -> close(t)}
+defn io(t, alpn)
+  {Alpn: alpn, Read: () -> read(t), Write: s -> write(t, s), End: () -> finish(t), Close: () -> close(t)}
 end
 
-defn Server(certificate, key, api)
+defn Server(certificate, key, api, alpn = missing)
   (** What http.Serve takes as wrap to serve https: http.Serve(app, wrap = tls.Server(certificate, key, api)?). certificate
       is the path of a PEM file of the server's certificate and the chain of those that signed it, key the path of its
-      private key in PEM, and api what Open gave. An Err when either can't be read. The chapter
+      private key in PEM, and api what Open gave. alpn lists the protocols it speaks, in the order it prefers them (RFC
+      7301): a client that offers none of them is refused, one that offers nothing goes on, and the connection's Alpn is
+      the one agreed on, or missing. What Server gives also serves a socket of net.Accept, accept(socket, first = ""): an
+      Ok of a connection {Alpn, Read(), Write(text), End(), Close()}, which are those of net, and which different fibers
+      may call at once; first is what the program already read from the socket, to choose by it. An Err when a file can't
+      be read. The chapter
       [HTTP](https://www-celestial.github.io/cesia-lang/http.html#https) uses tls. *)
   ctx = api.CtxNew(api.ServerMethod())
   if api.UseChain(ctx, certificate) != 1
@@ -259,11 +261,23 @@ defn Server(certificate, key, api)
   if api.UseKey(ctx, key, 1) != 1
     return failed("Can't read the key $key.")
   end
-  result.Ok(socket -> accept(api, ctx, socket))
+  modes(api, ctx)
+  if not value.IsMissing(alpn)
+    api.AlpnSelect(ctx, api.Choose, wire(alpn).Block)
+  end
+  result.Ok((socket, first = "") -> accept(api, ctx, socket, first))
 end
 
-defn accept(api, ctx, socket)
+defn modes(api, ctx)
+  (** A connection at rest gives back OpenSSL's own buffers: SSL_CTX_set_mode(SSL_MODE_RELEASE_BUFFERS). *)
+  api.CtxControl(ctx, 33, 16, missing)
+end
+
+defn accept(api, ctx, socket, first)
   t = link(api, ctx, socket)
+  if first != ""
+    feed(t.Id, first)
+  end
   api.AcceptState(t.Ssl)
   shaken(t)
 end
@@ -277,12 +291,19 @@ defn system(api, ctx)
   api.ClearErrors()
 end
 
-defn Client(api, verify = true, ca = missing)
+defn Client(api, verify = true, ca = missing, alpn = missing)
   (** For http.Fetch: secure = tls.Client(api). The server's certificate must be signed by an authority the system
       trusts, or, with ca, the path of a PEM file of authorities, by one of those instead, as a company's own; and it
-      must name the host. With verify = false, any certificate passes: only for tests. The chapter
+      must name the host. With verify = false, any certificate passes: only for tests. alpn lists
+      the protocols it offers (RFC 7301); the connection's Alpn is the server's choice, or missing. The connection is as
+      Server's. The chapter
       [HTTP](https://www-celestial.github.io/cesia-lang/http.html#https) uses it. *)
   ctx = api.CtxNew(api.ClientMethod())
+  modes(api, ctx)
+  if not value.IsMissing(alpn)
+    offered = wire(alpn)
+    api.AlpnProtos(ctx, offered.Block, offered.Size)
+  end
   if verify
     if value.IsMissing(ca)
       system(api, ctx)

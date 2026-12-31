@@ -19,3 +19,15 @@ val candidates : string -> string option -> string list
 (** [call_ints address args]: the int that the C function at [address] gives for up to 6 int arguments; for a function
     of no result, what its register holds. *)
 val call_ints : int -> int array -> int
+
+(** [call_text address first s last]: the same for the arguments [first], the address of [s]'s bytes and [last]. *)
+val call_text : int -> int -> string -> int -> int
+
+(** The address of a new block of this many bytes, which is never freed. *)
+val room : int -> int
+
+(** A text of the bytes at an address. *)
+val bytes_at : int -> int -> string
+
+(** The address that a pointer from C holds, as c.Symbol gives one, or a panic. *)
+val address_of : Cesia.Types.ctx -> Cesia.Types.t -> int

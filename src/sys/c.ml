@@ -104,6 +104,20 @@ let call_ints address args =
   call address (shape_id (Array.map (fun _ -> I64) args) I64) slots (Array.make max_args "") 0;
   Int64.to_int (Bytes.get_int64_ne slots result_offset)
 
+let call_text address first s last =
+  let slots = Bytes.make 56 '\000' and texts = Array.make max_args "" in
+  Bytes.set_int64_ne slots 0 (Int64.of_int first);
+  Bytes.set_int64_ne slots 16 (Int64.of_int last);
+  texts.(1) <- s;
+  call address (shape_id [| I64; I64; I64 |] I64) slots texts 2;
+  Int64.to_int (Bytes.get_int64_ne slots result_offset)
+
+let room n = strdup (String.make (n - 1) ' ')
+
+let address_of ctx : Types.t -> int = function
+  | Handle { kind = "pointer"; id; _ } -> id
+  | v -> Runtime.fail ctx Type (Messages.c_need_pointer (Value.describe v))
+
 let int_range = function
   | I8 -> -0x80, 0x7F
   | U8 -> 0, 0xFF
