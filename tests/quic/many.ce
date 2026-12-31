@@ -1,0 +1,75 @@
+(** Many streams at once on one connection, as Server's streams allows, and a stream that holds little, by buffer: a
+    write past it waits for a reader. *)
+use std/quic
+use std/sys
+use std/fiber
+use std/io
+use std/result
+use std/text
+use std/value
+
+defn echo(st)
+  piece = st.Read()?
+  while piece != ""
+    st.Write(piece)?
+    piece = st.Read()?
+  end
+  st.End()?
+  st.Free()
+  result.Ok(missing)
+end
+
+defn each(conn)
+  got = conn.Accept()
+  while result.IsOk(got)
+    st = got.Value
+    fiber.Spawn(() -> echo(st))
+    got = conn.Accept()
+  end
+end
+
+defn asked(st, message)
+  st.Last(message)?
+  said = st.Read()?
+  last = st.Read()?
+  st.Free()
+  result.Ok(said == message and last == "")
+end
+
+defn main()
+  api = quic.Open()?
+  server = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, alpn = ["echo"], validate = false, streams = 2000)?
+  fiber.Spawn(() -> quic.Serve(server, each))
+  conn = quic.Dial("127.0.0.1", server.Port, api, alpn = ["echo"], verify = false, buffer = 65536)?
+  for count in [500, 1500]
+    open = [conn.Open(false)? for k in 1..count]
+    began = sys.Now()
+    tasks = [fiber.Spawn(() -> asked(open[k], "message $k")) for k in 1..count]
+    done = [fiber.Wait(t)? for t in tasks]
+    io.PrintError(count, "streams:", sys.Now() - began, "s")
+    io.Print(count, "at once:", value.Len([1 for d in done if value.Equal(d, result.Ok(true))]))
+  end
+  conn.Close(0)
+  quic.Close(server)
+  few = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, alpn = ["echo"], validate = false)?
+  held = fiber.Channel()
+  fiber.Spawn(() -> quic.Serve(few, c -> fiber.Send(c, held)))
+  conn = quic.Dial("127.0.0.1", few.Port, api, alpn = ["echo"], verify = false, buffer = 65536)?
+  open = [conn.Open(false)? for k in 1..100]
+  more = fiber.Spawn(() -> conn.Open(false))
+  io.Print("past 100:", result.IsErr(fiber.Wait(more, timeout = 0.2)))
+  (* The window of a stream takes 256 KB: the write waits past it and its own buffer, until the other side reads. *)
+  writing = fiber.Spawn(() -> open[1].Write(text.Repeat(400000, "w")))
+  io.Print("write waits:", result.IsErr(fiber.Wait(writing, timeout = 0.2)))
+  st = fiber.Receive(held)?.Accept()?
+  size = 0
+  while size < 400000
+    size += text.ByteLength(st.Read()?)
+  end
+  io.Print("then goes on:", size, fiber.Wait(writing, timeout = 2)?)
+  conn.Close(0)
+  quic.Close(few)
+  result.Ok(missing)
+end
+
+io.Print(main())

@@ -38,7 +38,7 @@ flagMore = 1                (* NGTCP2_WRITE_STREAM_FLAG_MORE: more frames may go
 flagFin = 2                 (* NGTCP2_WRITE_STREAM_FLAG_FIN *)
 cidLength = 16              (* The bytes of the server's connection IDs, random: they say nothing of the connection. *)
 slot = 1536                 (* The bytes of a datagram read or written: we accept at most 1500 (max_udp_payload_size). *)
-most = 1048576              (* The bytes a stream holds that its peer hasn't acknowledged before a write waits. *)
+most = 1048576              (* The bytes a connection may receive before its fibers read them, which ngtcp2 raises 16 times at most. *)
 handshakes = 1000           (* Handshakes at once on a server; one more Initial is dropped, and its client sends again. *)
 second = 1000000000         (* A second in ngtcp2's time, nanoseconds. *)
 
@@ -370,7 +370,7 @@ end
     socket may be read; Commands what the fibers of the streams ask; Closed a cell set once the endpoint closes; Secret
     the random bytes of its tokens; Calls the blocks of the calls, one of each, since no fiber switch comes between a call
     and the read of what it wrote. *)
-struct Engine { Api, Bio, Fd, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Local, Base, Calls, Serve, Remote, Origin, Stats }
+struct Engine { Api, Bio, Fd, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Local, Base, Calls, Serve, Remote, Origin, Stats, Streams, Most }
 
 (** What the engine changes as it runs, passed from one of its functions to the next: Conns by number, Streams by
     key(conn, stream), Cids the number of the connection of each connection ID, Timers a heap of (time, connection),
@@ -432,7 +432,7 @@ defn batch(api, n, server)
   {Msgs: msgs, N: n, Slots: slots}
 end
 
-defn engine(api, fd, ctx, alpn, server, validate, cc, remote)
+defn engine(api, fd, ctx, alpn, server, validate, cc, remote, streams, buffer)
   (** The engine of a socket, and the fiber that wakes it when a datagram comes. A client's socket is connected to
       remote, the server's address: its datagrams come from there alone, and go there (OpenSSL then says no peer). *)
   connected = not value.IsMissing(remote)
@@ -469,7 +469,7 @@ defn engine(api, fd, ctx, alpn, server, validate, cc, remote)
   c.Set("u32", 0, 1, calls.Versions)
   c.Set("ptr", 0, outs.Msgs, calls.Box)
   outs.At = c.Get("u64", 0, calls.Box)
-  e = Engine(api, bio, fd, ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, at, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}))
+  e = Engine(api, bio, fd, ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, at, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer)
   fiber.Spawn(() -> reading(e))
   result.Ok(e)
 end
@@ -512,16 +512,16 @@ end
 
 defn params(e)
   (** ngtcp2_transport_params of version 1 (RFC 9000, section 18.2): what the peer may send before it hears more,
-      100 streams each way at once, 30 s of silence before the connection ends, datagrams of at most 1500 bytes, 8
-      connection IDs of the peer kept for its new paths. *)
+      the streams each way at once that Server or Dial was given, 30 s of silence before the connection ends, datagrams
+      of at most 1500 bytes, 8 connection IDs of the peer kept for its new paths. *)
   tp = e.Calls.Params
   e.Api.ParamsDefault(1, tp)
   c.Set("u64", 192, 256 * 1024, tp)
   c.Set("u64", 200, 256 * 1024, tp)
   c.Set("u64", 208, 256 * 1024, tp)
   c.Set("u64", 216, most, tp)
-  c.Set("u64", 224, 100, tp)
-  c.Set("u64", 232, 100, tp)
+  c.Set("u64", 224, e.Streams, tp)
+  c.Set("u64", 232, e.Streams, tp)
   c.Set("u64", 240, 30 * second, tp)
   c.Set("u64", 248, 1500, tp)
   c.Set("u64", 256, 8, tp)
@@ -912,7 +912,7 @@ defn event(e, s, ev)
     return s
   end
   if k == "acked"
-    return acked(s, at, t, ev.Upto)
+    return acked(e, s, at, t, ev.Upto)
   end
   if k == "credit"
     return ready(s, conn, t)
@@ -964,7 +964,7 @@ defn again(e, s, id)
   s
 end
 
-defn acked(s, at, t, upto)
+defn acked(e, s, at, t, upto)
   (** Bytes acknowledged up to an offset: the chunks wholly before it are freed, and the writes that waited for room go
       on. *)
   t.Acked = list.Max(t.Acked, upto)
@@ -974,7 +974,7 @@ defn acked(s, at, t, upto)
   end
   still = []
   for w in t.Waiters
-    if t.Queued - t.Acked <= most or t.Acked >= w.Upto
+    if t.Queued - t.Acked <= e.Most or t.Acked >= w.Upto
       fiber.Send(result.Ok(missing), w.Reply)
     else
       still = list.Append(w, still)
@@ -1181,10 +1181,10 @@ defn command(e, s, m)
   if dict.Has("End", m)
     t.Fin = true
   end
-  if t.Queued - t.Acked <= most
+  if t.Queued - t.Acked <= e.Most
     fiber.Send(result.Ok(missing), m.Reply)
   else
-    t.Waiters = list.Append({Reply: m.Reply, Upto: t.Queued - most}, t.Waiters)
+    t.Waiters = list.Append({Reply: m.Reply, Upto: t.Queued - e.Most}, t.Waiters)
   end
   s.Streams[at] = t
   ready(s, conn, t)
@@ -1730,7 +1730,7 @@ end
 defn stream(e, t)
   (** The functions of one stream: Id, its number (RFC 9000, section 2.1: its two low bits say who opened it and
       whether it goes both ways); Read(), an Ok of the next bytes, of "" at its end, or an Err when it was reset or the
-      connection ended; Write(bytes), which waits while a megabyte the peer hasn't acknowledged is on its way; End(), the
+      connection ended; Write(bytes), which waits while more than buffer, a megabyte unless told, is on its way unacknowledged; End(), the
       end of what this side sends; Last(bytes), Write then End in one call, the end in the same packets as the bytes;
       Reset(code), which abandons it both ways; Free(), once done with it; Early, true when its first bytes came in
       0-RTT, before the handshake ended (a request that an attacker may send again). *)
@@ -1764,7 +1764,7 @@ end
 
 (* Servers and clients. *)
 
-defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"], validate = true, congestion = "bbr")
+defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"], validate = true, congestion = "bbr", streams = 100, buffer = 1048576)
   (** A QUIC listener on a UDP port, for Serve: certificate and key are the paths of PEM files, as tls.Server takes, api
       what Open gave, and alpn the protocols it speaks, in the order it prefers them (RFC 7301): a client that offers
       none of them is refused during the handshake. port 0 lets the system choose one: Port gives it. With validate, a
@@ -1772,7 +1772,9 @@ defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"]
       section 8.1): a Retry packet, which costs a round trip, spared to a client that comes back with the token it was
       given; validate = false saves it, only for tests. congestion is how fast it sends as the path allows: "bbr" (BBR,
       version 3, which measures the path and doesn't take each loss for congestion), "cubic" (RFC 9438) or "reno" (RFC
-      9002); BBR was the fastest on every link measured (the chapter HTTP). Its Stats() counts what its handshakes did:
+      9002); BBR was the fastest on every link measured (the chapter HTTP). streams is how many streams the other side may
+      have open at once, each way; buffer, the bytes of one stream sent and not yet acknowledged past which its Write
+      waits: a server of many streams lowers it to hold less memory, at the cost of speed on a long path. Its Stats() counts what its handshakes did:
       {Handshakes, Resumed, Accepted, Rejected, NotSent, Retries, Tokens}, 0-RTT accepted, rejected or not sent, the
       Retry packets sent and the clients that came with a token of NEW_TOKEN. An Err when a file can't be read or the
       port is taken. It needs OpenSSL, so it has no example here. *)
@@ -1809,7 +1811,7 @@ defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"]
     return failed("Can't listen on UDP $host:$port.")
   end
   api.NonBlocking(fd, 1)
-  e = engine(api, fd, ctx, protocols.Block, true, validate, congestion, missing)?
+  e = engine(api, fd, ctx, protocols.Block, true, validate, congestion, missing, streams, buffer)?
   result.Ok({Port: e.Local.Port, Engine: e, Stats: () -> peek(e.Stats)})
 end
 
@@ -1837,12 +1839,12 @@ end
 
 Close(server) = close(server.Engine)   (** Stops a listener: Serve returns at its next pass. *)
 
-defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout = 10, peer = missing, congestion = "bbr", early = false)
+defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout = 10, peer = missing, congestion = "bbr", early = false, streams = 100, buffer = 1048576)
   (** Connects to a QUIC server and makes the handshake within timeout seconds: an Ok of the connection, as Serve gives
       one to a server, or an Err. The server's certificate is checked as tls.Client checks it, against the system's
       authorities or those of the PEM file ca, and must name host; verify = false takes any, only for tests. peer is
       as http.Fetch takes it: a function of the address found, which may refuse it before any packet is sent.
-      congestion is as Server takes it. A server met before (within an hour, by this program) is reached without a
+      congestion, streams and buffer are as Server takes them. A server met before (within an hour, by this program) is reached without a
       Retry, by the token it gave, and its handshake resumes TLS; with early, when it gave a ticket for 0-RTT, Dial
       gives the connection at once, before the handshake ends, and the streams' first bytes go with it, in 0-RTT: a
       server may then refuse a request that changes something (425 Too Early, RFC 8470), and when it takes no 0-RTT
@@ -1896,7 +1898,7 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   remote = api.AddrDup(at.Address)
   api.InfoFree(at.Info)
   protocols = wire(alpn)
-  made = engine(api, fd, ctx, protocols.Block, false, false, congestion, remote)
+  made = engine(api, fd, ctx, protocols.Block, false, false, congestion, remote, streams, buffer)
   if result.IsErr(made)
     api.AddrFree(remote)
     api.CloseSocket(fd)
