@@ -1,0 +1,116 @@
+(** A client whose network changes under a connection: Move takes it to the new address, and its streams go on. The test
+    runs in a network of its own (move.cmd): the route to 10.9.0.9, the server, says the client's address. *)
+use std/quic
+use std/sys
+use std/fiber
+use std/list
+use std/math
+use std/io
+use std/result
+use std/text
+
+defn ip(line)
+  got = sys.Run("ip", args = text.Split(" ", line))?
+  if got.Code != 0
+    io.PrintError("ip", line, got.Err)
+  end
+  result.Ok(missing)
+end
+
+shape(rule) = sys.Run("tc", args = text.Split(" ", "qdisc replace dev lo root netem $rule"))
+
+defn from(client)
+  (** The address that a connection to the server takes from now on. *)
+  ip("route replace table local local 10.9.0.9 dev lo src $client")
+end
+
+lines(n) = text.Join("", ["line $k of the download\n" for k in 1..n])
+
+defn serve(st, body)
+  asked = st.Read()?
+  st.Last(if asked == "down" body else asked end)?
+  st.Free()
+  result.Ok(missing)
+end
+
+defn each(conn, body)
+  got = conn.Accept()
+  while result.IsOk(got)
+    st = got.Value
+    fiber.Spawn(() -> serve(st, body))
+    got = conn.Accept()
+  end
+end
+
+defn whole(st)
+  pieces = []
+  piece = st.Read()?
+  while piece != ""
+    pieces = list.Append(piece, pieces)
+    piece = st.Read()?
+  end
+  st.Free()
+  result.Ok(text.Join("", pieces))
+end
+
+defn echo(conn, message)
+  st = conn.Open(false)?
+  st.Last(message)?
+  result.Ok(whole(st)? == message)
+end
+
+defn during(conn, body, change)
+  (** A download that change interrupts once its first bytes came: what change gave, and is the whole of it right? *)
+  st = conn.Open(false)?
+  st.Last("down")?
+  first = st.Read()?
+  changed = change()
+  rest = whole(st)?
+  result.Ok([changed, "$first$rest" == body])
+end
+
+defn moved(conn)
+  from("10.9.0.2")?
+  ip("addr del 10.9.0.1/32 dev lo")?
+  conn.Move()
+end
+
+defn cut(conn, move)
+  (** Three seconds without a network, and a move in the middle of them if asked. *)
+  shape("loss 100%")?
+  sys.Sleep(1.5)
+  got = if move conn.Move(force = true) else missing end
+  sys.Sleep(1.5)
+  shape("rate 200mbit")?
+  got
+end
+
+defn main()
+  ip("link set lo up")?
+  for address in ["10.9.0.1", "10.9.0.2", "10.9.0.9"]
+    ip("addr add $address/32 dev lo")?
+  end
+  from("10.9.0.1")?
+  shape("rate 200mbit")?
+  body = lines(700000)
+  api = quic.Open()?
+  server = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, host = "10.9.0.9", alpn = ["echo"])?
+  fiber.Spawn(() -> quic.Serve(server, conn -> each(conn, body)))
+  conn = quic.Dial("10.9.0.9", server.Port, api, alpn = ["echo"], verify = false)?
+  io.Print("the same address:", conn.Move(), echo(conn, "a"))
+  io.Print("another, in a download of $(math.Div(text.ByteLength(body), 1000000)) MB:", during(conn, body, () -> moved(conn)))
+  io.Print("then the same:", conn.Move(), echo(conn, "b"))
+  io.Print("forced:", conn.Move(force = true), echo(conn, "c"))
+  io.Print("cut for 3 s:", during(conn, body, () -> cut(conn, false)))
+  io.Print("cut for 3 s, moved in it:", during(conn, body, () -> cut(conn, true)))
+  ip("route del table local local 10.9.0.9 dev lo")?
+  io.Print("no way there:", result.IsErr(conn.Move()))
+  from("10.9.0.2")?
+  io.Print("back:", echo(conn, "d"))
+  conn.Close(0)
+  io.Print("closed:", result.IsErr(conn.Move(force = true)))
+  quic.Close(server)
+  result.Ok(missing)
+end
+
+io.Print(main())

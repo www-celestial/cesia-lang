@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.5.0 (unreleased)
+
+What a program that relays bytes asks of the network: TLS read and written at once, thousands of connections and of
+streams, and a QUIC connection that follows its machine from a network to another.
+
+### Network
+
+- A QUIC client changes network without a cut: `conn.Move()`, on what `quic.Dial` gives, takes the connection and its
+  streams to the address that the machine has now. `Move(force = true)` takes a new port at the same address:
+  [The client](docs/book/http.md#the-client).
+- `quic.Server` and `quic.Dial` take `streams`, how many streams the other side may have open at once (100 unless told),
+  and `buffer`, the bytes of a stream sent and not yet acknowledged past which its `Write` waits (a megabyte).
+- A QUIC endpoint reads and writes its datagrams in bursts, for less than half the processor time, and a wait under 10 ms
+  lasts what was asked: a round trip takes 0.4 ms instead of 1.
+- `net.End(socket)`, and `End()` of a TLS connection, end what is sent and keep receiving.
+- `tls.Server` and `tls.Client` take `alpn`, the protocols to agree on, which the connection gives as `Alpn`; the function
+  of `tls.Server` takes `first`, bytes already read from the socket.
+- A TLS connection holds no buffer at rest: a pair of them takes 92 KB instead of 240.
+- Fixed: a TLS connection may be read and written at once by different fibers, and closed while they wait. When both sides
+  sent a lot at the same time, it could stop for ever.
+
+### C
+
+- `c.Store` and `c.Load` copy by words, not by bytes: 64 KB in 15 us instead of 250.
+
 ## 1.4.0 (2026-12-30)
 
 A function run in place, its panic a value, `fiber.Run`; the workbooks of Excel, `std/xlsx`; and patterns for

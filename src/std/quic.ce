@@ -35,6 +35,8 @@ errIdleClose = -238
 errHandshakeTimeout = -236
 errCrypto = -213
 errVersionNegotiation = -235
+errInvalidState = -204
+errNoConnectionId = -227       (* NGTCP2_ERR_CONN_ID_BLOCKED *)
 flagMore = 1                (* NGTCP2_WRITE_STREAM_FLAG_MORE: more frames may go in the same packet *)
 flagFin = 2                 (* NGTCP2_WRITE_STREAM_FLAG_FIN *)
 turn = 16                   (* The datagrams that a stream sends before the next one of its connection has its turn. *)
@@ -158,6 +160,7 @@ defn loaded()
     Alert: fn("ngtcp2_conn_get_tls_alert", ["ptr"], "u8")?,
     Pto: fn("ngtcp2_conn_get_pto", ["ptr"], "u64")?,
     SetTls: fn("ngtcp2_conn_set_tls_native_handle", ["ptr", "ptr"], "void")?,
+    Migrate: back("ngtcp2_conn_initiate_immediate_migration", ["ptr", "ptr", "u64"], "i32")?,
     PathOf: fn("ngtcp2_conn_get_path", ["ptr"], "ptr")?,
     Accept: fn("ngtcp2_accept", ["ptr", "ptr", "u64"], "i32")?,
     VersionCid: fn("ngtcp2_pkt_decode_version_cid", ["ptr", "ptr", "u64", "u64"], "i32")?,
@@ -360,15 +363,15 @@ defn local(api, fd)
   c.Set("ptr", 0, addr, info)
   ok = api.SockInfo(fd, 0, info)
   c.Free(info)
-  {Addr: addr, Port: if ok == 1 hostOrder(api.AddrPort(addr)) else 0 end}
+  {Addr: addr, Name: nameOf(api, addr), Port: if ok == 1 hostOrder(api.AddrPort(addr)) else 0 end}
 end
 
-(** The state of one endpoint, a server or a client's connection, that its engine drives: Bio reads and writes the
-    socket Fd; Ctx is OpenSSL's context; Ins and Outs the batches of datagrams read and sent; Wake a channel that says the
+(** The state of one endpoint, a server or a client's connection, that its engine drives: Live a cell of its socket,
+    {Fd, Bio, Local}, which a client's Move changes, Bio to read and write it and Local its address; Ctx is OpenSSL's context; Ins and Outs the batches of datagrams read and sent; Wake a channel that says the
     socket may be read; Commands what the fibers of the streams ask; Closed a cell set once the endpoint closes; Secret
     the random bytes of its tokens, and Told their address, by which its events are kept; Calls the blocks of the calls, one of each, since no fiber switch comes between a call
     and the read of what it wrote. *)
-struct Engine { Api, Bio, Fd, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Local, Base, Calls, Serve, Remote, Origin, Stats, Streams, Most, Told }
+struct Engine { Api, Live, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Base, Calls, Serve, Remote, Origin, Stats, Streams, Most, Told }
 
 (** What the engine changes as it runs, passed from one of its functions to the next: Conns by number, Streams by
     key(conn, stream), Cids the number of the connection of each connection ID, Timers a heap of (time, connection),
@@ -477,15 +480,19 @@ defn engine(api, fd, ctx, alpn, server, validate, cc, remote, streams, buffer)
   outs.SlotsAt = [place(b) for b in outs.Slots]
   outs.PathsAt = [place(b) for b in outs.Paths]
   outs.Given = [place(calls.Pi), slot, place(calls.Written), place(calls.Vec)]
-  e = Engine(api, bio, fd, ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, at, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer, place(secret))
-  fiber.Spawn(() -> reading(e))
+  e = Engine(api, cell({Fd: fd, Bio: bio, Local: at}), ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer, place(secret))
+  fiber.Spawn(() -> reading(e, bio))
   result.Ok(e)
 end
 
-defn reading(e)
-  (** Waits for the socket to be readable, and wakes the engine, until the endpoint closes. *)
+defn reading(e, bio)
+  (** Waits for the socket of bio to be readable, and wakes the engine, until the endpoint closes or moves to another. *)
   while not peek(e.Closed)
-    readable(e.Fd)
+    live = peek(e.Live)
+    if not value.Equal(live.Bio, bio)
+      break
+    end
+    readable(live.Fd)
     put(true, e.Wake)
   end
 end
@@ -593,10 +600,11 @@ defn receive(e, s)
       had a turn. *)
   api = e.Api
   ins = e.Ins
+  bio = peek(e.Live).Bio
   rounds = 0
   while rounds < 16
     api.ClearErrors()
-    got = if api.Receive(e.Bio, ins.Msgs, 40, ins.N, 0, e.Calls.Done) == 1 c.Get("u64", 0, e.Calls.Done) else 0 end
+    got = if api.Receive(bio, ins.Msgs, 40, ins.N, 0, e.Calls.Done) == 1 c.Get("u64", 0, e.Calls.Done) else 0 end
     s.At = 1
     while s.At <= got
       s = datagram(e, s, s.At, got)
@@ -1143,6 +1151,9 @@ defn command(e, s, m)
     s.Dirty[m.Id] = true
     return s
   end
+  if k == "move"
+    return move(e, s, m)
+  end
   at = key(m.Id, m.Sid)
   t = dict.Get(at, s.Streams)
   if value.IsMissing(t)
@@ -1219,6 +1230,80 @@ defn command(e, s, m)
   ready(s, conn, t)
 end
 
+defn joined(api, remote)
+  (** A new socket to the server, with the address that the system gives this machine now to reach it. *)
+  fd = api.Socket(api.AddrFamily(remote), dgram, udp, 0)
+  if fd < 0 or api.SocketConnect(fd, remote, 0) != 1
+    if fd >= 0
+      api.CloseSocket(fd)
+    end
+    api.ClearErrors()
+    return failed("The QUIC connection has no way to its server now.")
+  end
+  api.NonBlocking(fd, 1)
+  result.Ok({Fd: fd, Bio: api.NewDgram(fd, 0), Local: local(api, fd)})
+end
+
+defn leave(api, live)
+  (** Gives back a socket. *)
+  api.BioFree(live.Bio)
+  api.CloseSocket(live.Fd)
+  api.AddrFree(live.Local.Addr)
+end
+
+defn move(e, s, m)
+  (** Takes a client's connection to a new socket (RFC 9000, section 9), unless its address is that of the one it has and
+      the move isn't forced. The reply: an Ok of true once moved, of false for the same address, of missing when ngtcp2
+      can't yet, before the handshake is confirmed or without a connection ID that the server never saw. *)
+  api = e.Api
+  made = joined(api, e.Remote)
+  if result.IsErr(made)
+    fiber.Send(made, m.Reply)
+    return s
+  end
+  to = made.Value
+  if not m.Force and to.Local.Name == peek(e.Live).Local.Name
+    leave(api, to)
+    fiber.Send(result.Ok(false), m.Reply)
+    return s
+  end
+  (* What the old socket still holds is read first: the server would have to send it again. *)
+  s = receive(e, s)
+  conn = dict.Get(m.Id, s.Conns)
+  if value.IsMissing(conn) or conn.Shut
+    leave(api, to)
+    fiber.Send(failed("The connection ended."), m.Reply)
+    return s
+  end
+  size = sizeOf(api, e.Remote)
+  path = c.Alloc(40)
+  c.Set("ptr", 0, to.Local.Addr, path)
+  c.Set("u32", 8, size, path)
+  c.Set("ptr", 16, e.Remote, path)
+  c.Set("u32", 24, size, path)
+  rv = api.Migrate(conn.Ptr, path, s.Now)
+  c.Free(path)
+  s = drain(e, s)
+  if rv != 0
+    leave(api, to)
+    later = rv == errNoConnectionId or rv == errInvalidState
+    fiber.Send(if later result.Ok(missing) else failed("The QUIC connection can't move: $(api.Strerror(rv)).") end, m.Reply)
+    return s
+  end
+  old = peek(e.Live)
+  watch(to.Fd)
+  put(to, e.Live)
+  for p in e.Ins.Paths
+    c.Set("ptr", 0, to.Local.Addr, p)
+  end
+  forget(old.Fd)
+  leave(api, old)
+  fiber.Spawn(() -> reading(e, to.Bio))
+  s.Dirty[m.Id] = true
+  fiber.Send(result.Ok(true), m.Reply)
+  s
+end
+
 defn failWaiters(t, why)
   (** A stream that can no longer send: the writes that waited fail, and its chunks are kept until it is forgotten. *)
   for w in t.Waiters
@@ -1263,9 +1348,10 @@ defn sent(e, s)
       sends one a call, and the next calls send the others. A datagram the socket had no room for is lost, as on the
       way, and the batch's others with it: ngtcp2 sends again what they carried. *)
   at = 0
+  bio = peek(e.Live).Bio
   while at < s.Out
     e.Api.ClearErrors()
-    n = if e.Api.Send(e.Bio, e.Outs.At + 40 * at, 40, s.Out - at, 0, e.Calls.Done) == 1 c.Get("u64", 0, e.Calls.Done) else 0 end
+    n = if e.Api.Send(bio, e.Outs.At + 40 * at, 40, s.Out - at, 0, e.Calls.Done) == 1 c.Get("u64", 0, e.Calls.Done) else 0 end
     if n == 0
       break
     end
@@ -1686,13 +1772,11 @@ defn release(e)
   for b in dict.Values(e.Calls)
     c.Free(b)
   end
-  api.AddrFree(e.Local.Addr)
   if not value.IsMissing(e.Remote)
     api.AddrFree(e.Remote)
   end
-  api.BioFree(e.Bio)
   api.CtxFree(e.Ctx)
-  api.CloseSocket(e.Fd)
+  leave(api, peek(e.Live))
   taken(e.Told)
   c.Free(e.Secret)
   c.Free(e.Alpn)
@@ -1702,7 +1786,7 @@ defn close(e)
   (** Closes an endpoint: its engine stops at its next pass, and the reader at once. *)
   if not peek(e.Closed)
     put(true, e.Closed)
-    forget(e.Fd)
+    forget(peek(e.Live).Fd)
     kick(e)
   end
 end
@@ -1848,7 +1932,7 @@ defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"]
   end
   api.NonBlocking(fd, 1)
   e = engine(api, fd, ctx, protocols.Block, true, validate, congestion, missing, streams, buffer)?
-  result.Ok({Port: e.Local.Port, Engine: e, Stats: () -> peek(e.Stats)})
+  result.Ok({Port: peek(e.Live).Local.Port, Engine: e, Stats: () -> peek(e.Stats)})
 end
 
 defn tls13(api, ctx)
@@ -1885,7 +1969,9 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
       gives the connection at once, before the handshake ends, and the streams' first bytes go with it, in 0-RTT: a
       server may then refuse a request that changes something (425 Too Early, RFC 8470), and when it takes no 0-RTT
       at all, the streams' bytes are sent again after the handshake, unseen. Each ticket is used once; a connection's
-      Ticket(timeout) waits until the server gave the one of the next connection. It needs OpenSSL and a server, so it
+      Ticket(timeout) waits until the server gave the one of the next connection. Its Move(force = false) takes it, streams
+      and all, to the address that this machine has now, after a change of network: an Ok of true once moved, of false
+      when the address is the same, unless force asks for a new port all the same, or an Err. It needs OpenSSL and a server, so it
       has no example here. *)
   ctx = api.CtxNew(api.ClientMethod())
   if value.IsMissing(ctx)
@@ -1948,7 +2034,7 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   s.Now = clock(e, 0)
   path = c.Alloc(40)
   size = sizeOf(api, remote)
-  c.Set("ptr", 0, e.Local.Addr, path)
+  c.Set("ptr", 0, peek(e.Live).Local.Addr, path)
   c.Set("u32", 8, size, path)
   c.Set("ptr", 16, remote, path)
   c.Set("u32", 24, size, path)
@@ -1999,6 +2085,7 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
     handle = connection(e, conn)
     handle.Close = code -> ending(e, code, conn.Gone, task)
     handle.Ticket = timeout -> ticketed(conn.Ticket, timeout)
+    handle.Move = (force = false) -> moving(e, force)
     return result.Ok(handle)
   end
   waited = fiber.Receive(conn.Wait, timeout = timeout)
@@ -2012,6 +2099,7 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   handle = connection(e, conn)
   handle.Close = code -> ending(e, code, conn.Gone, task)
   handle.Ticket = timeout -> ticketed(conn.Ticket, timeout)
+  handle.Move = (force = false) -> moving(e, force)
   result.Ok(handle)
 end
 
@@ -2064,6 +2152,24 @@ defn ticketed(kept, timeout)
   end
   fiber.Send(got.Value, kept)
   got.Value
+end
+
+defn moving(e, force)
+  (** A client's Move(force = false), for a program that sees its network change, or that hears nothing more from the
+      server: the connection goes on from the address that this machine has now, its streams with it (RFC 9000, section
+      9). An Ok of true once it moved, of false when the address is still the same, unless force asks for a new port all
+      the same, which passes a NAT that forgot the old one; an Err without a way to the server, or when the connection
+      ended or the server allows no move, after a second. What was lost on the way is sent again. *)
+  until = sys.Now() + 1
+  got = ask(e, {K: "move", Id: 1, Force: force})
+  while result.IsOk(got) and value.IsMissing(got.Value)
+    if sys.Now() >= until
+      return failed("The QUIC connection can't move now: the server gave no new connection ID, or allows no move.")
+    end
+    sys.Sleep(0.02)
+    got = ask(e, {K: "move", Id: 1, Force: force})
+  end
+  got
 end
 
 defn ending(e, code, gone, task)

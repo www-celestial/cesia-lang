@@ -1202,6 +1202,25 @@ elle-même, dont l'aller-retour se compte en microsecondes, le handshake peut fi
 conn = quic.Dial("example.com", 443, quic.Open()!, early = true)!   (* at once, with a ticket of before *)
 ```
 
+Un ordinateur qui passe du câble au wifi, ou qui sort de veille, change d'adresse, et ce qu'il envoyait par TCP est
+coupé. Une connexion QUIC a son propre numéro, quelle que soit l'adresse : `conn.Move()` la fait passer à l'adresse que
+la machine a maintenant (la *connection migration*, RFC 9000, section 9), et ses streams continuent où ils en étaient, un
+téléchargement en plein milieu compris (`tests/quic/move.ce`). Il donne `Ok(true)` une fois passée, `Ok(false)` quand
+l'adresse n'a pas changé : un programme peut donc le demander toutes les quelques secondes, rien n'est envoyé dans ce
+cas. Avec `force = true`, il prend un nouveau port même à la même adresse, pour un *NAT* (le routeur qui partage une
+adresse entre plusieurs machines) qui a oublié l'ancien. Sans chemin vers le serveur, c'est un Err, et la connexion reste
+comme elle était, 30 secondes de silence au plus.
+
+```cesia norun
+conn = quic.Dial("example.com", 443, quic.Open()!)!
+moved = conn.Move()                (* Ok(false): the same address, nothing sent *)
+again = conn.Move(force = true)    (* Ok(true): a new port, the same connection *)
+```
+
+Une connexion prend 100 streams de l'autre côté à la fois, et un stream garde jusqu'à un mégaoctet d'octets pas encore
+confirmés. `streams` et `buffer`, de [quic.Server] et [quic.Dial], changent les deux : un relais de beaucoup de petits
+streams demande `streams = 10000, buffer = 262144`.
+
 ### WebTransport
 
 *WebTransport* (draft-ietf-webtrans-http3, un projet de norme de l'IETF) donne à une page ce que donne une WebSocket,

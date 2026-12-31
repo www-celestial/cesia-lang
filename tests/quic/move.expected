@@ -1,0 +1,11 @@
+the same address: Ok(false) Ok(true)
+another, in a download of 19 MB: Ok([Ok(true), true])
+then the same: Ok(false) Ok(true)
+forced: Ok(true) Ok(true)
+cut for 3 s: Ok([missing, true])
+cut for 3 s, moved in it: Ok([Ok(true), true])
+no way there: true
+back: Ok(true)
+closed: true
+Ok(missing)
+exit 0

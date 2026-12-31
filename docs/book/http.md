@@ -1137,6 +1137,24 @@ after it.
 conn = quic.Dial("example.com", 443, quic.Open()!, early = true)!   (* at once, with a ticket of before *)
 ```
 
+A computer that goes from its cable to the wifi, or comes out of sleep, has another address, and what it sent over TCP is
+cut. A QUIC connection has a number of its own, whatever the address: `conn.Move()` takes it to the address the machine
+has now (*connection migration*, RFC 9000, section 9), and its streams go on where they were, a download in its middle
+included (`tests/quic/move.ce`). It gives `Ok(true)` once moved, `Ok(false)` when the address hasn't changed, so that a
+program may ask every few seconds: nothing is sent then. With `force = true` it takes a new port even at the same
+address, for a *NAT* (the router that shares one address between several machines) that forgot the old one. Without a
+way to the server it is an Err, and the connection stays as it was, for 30 seconds of silence at most.
+
+```cesia norun
+conn = quic.Dial("example.com", 443, quic.Open()!)!
+moved = conn.Move()                (* Ok(false): the same address, nothing sent *)
+again = conn.Move(force = true)    (* Ok(true): a new port, the same connection *)
+```
+
+A connection takes 100 streams of the other side at once, and a stream holds up to a megabyte of bytes not yet
+acknowledged. `streams` and `buffer`, of [quic.Server] and [quic.Dial], change both: a relay of many small streams asks
+for `streams = 10000, buffer = 262144`.
+
 ### WebTransport
 
 *WebTransport* (draft-ietf-webtrans-http3) gives a page what WebSocket gives, over HTTP/3: a *session* that a page opens
