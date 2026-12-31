@@ -1,0 +1,79 @@
+(** Streams that nobody reads, on a connection that others use: with window, each holds its own bytes back and no other
+    stream's. Free of a stream wakes the fibers that wait on it, and a stream freed unread takes nothing of the others. *)
+use std/quic
+use std/sys
+use std/fiber
+use std/io
+use std/result
+use std/text
+use std/value
+
+defn pour(st)
+  size = text.Number(st.Read()?)
+  if value.IsMissing(size)
+    return st.Read()   (* Given up before its size came: nothing to send. *)
+  end
+  st.Write(text.Repeat(size, "x"))?
+  st.End()?
+  st.Free()
+  result.Ok(missing)
+end
+
+defn each(conn)
+  got = conn.Accept()
+  while result.IsOk(got)
+    st = got.Value
+    fiber.Spawn(() -> pour(st))
+    got = conn.Accept()
+  end
+end
+
+defn asked(conn, size)
+  st = conn.Open(false)?
+  st.Write("$size")?
+  result.Ok(st)
+end
+
+defn all(st)
+  size = 0
+  piece = st.Read()?
+  while piece != ""
+    size += text.ByteLength(piece)
+    piece = st.Read()?
+  end
+  result.Ok(size)
+end
+
+defn main()
+  api = quic.Open()?
+  server = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, alpn = ["pour"], validate = false)?
+  fiber.Spawn(() -> quic.Serve(server, each))
+  conn = quic.Dial("127.0.0.1", server.Port, api, alpn = ["pour"], verify = false, window = 262144)?
+  slow = [asked(conn, 3000000)? for k in 1..40]
+  sys.Sleep(0.3)
+  quick = asked(conn, 5000000)?
+  io.Print("one that is read, past 40 that aren't:", fiber.Wait(fiber.Spawn(() -> all(quick)), timeout = 5))
+  io.Print("then one of them:", fiber.Wait(fiber.Spawn(() -> all(slow[7])), timeout = 5))
+  st = conn.Open(false)?
+  reading = fiber.Spawn(() -> st.Read())
+  writing = fiber.Spawn(() -> st.Write(text.Repeat(9000000, "w")))
+  sys.Sleep(0.05)
+  st.Free()
+  io.Print("freed, its read ends:", fiber.Wait(reading, timeout = 1) then result.MapOk(result.IsErr(it)))
+  io.Print("and its write:", fiber.Wait(writing, timeout = 1) then result.MapOk(result.IsErr(it)))
+  conn.Close(0)
+  conn = quic.Dial("127.0.0.1", server.Port, api, alpn = ["pour"], verify = false)?
+  for _ in 1..8
+    st = asked(conn, 3000000)?
+    st.Read()?
+    sys.Sleep(0.05)
+    st.Free()
+  end
+  quick = asked(conn, 2000000)?
+  io.Print("one that is read, after 8 given up:", fiber.Wait(fiber.Spawn(() -> all(quick)), timeout = 5))
+  conn.Close(0)
+  quic.Close(server)
+  result.Ok(missing)
+end
+
+io.Print(main())

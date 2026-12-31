@@ -371,7 +371,7 @@ end
     socket may be read; Commands what the fibers of the streams ask; Closed a cell set once the endpoint closes; Secret
     the random bytes of its tokens, and Told their address, by which its events are kept; Calls the blocks of the calls, one of each, since no fiber switch comes between a call
     and the read of what it wrote. *)
-struct Engine { Api, Live, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Base, Calls, Serve, Remote, Origin, Stats, Streams, Most, Told }
+struct Engine { Api, Live, Ctx, Server, Alpn, Secret, Ins, Outs, Wake, Commands, Closed, Validate, Cc, Base, Calls, Serve, Remote, Origin, Stats, Streams, Most, Window, Told }
 
 (** What the engine changes as it runs, passed from one of its functions to the next: Conns by number, Streams by
     key(conn, stream), Cids the number of the connection of each connection ID, Timers a heap of (time, connection),
@@ -390,8 +390,9 @@ struct Conn { Id, Ptr, Ssl, Octx, User, Ref, Peer, Accepted, Gone, Wait, Alpn, S
 (** A stream: In the channel of what it read, Chunks the blocks of what it sends until acknowledged, each {Block, Addr,
     Start, Size}; Queued, Sent and Acked offsets of its sending side; Fin asked, FinSent; Waiters the writes waiting
     for acknowledgments; Pending bytes read for its fiber; FinIn; Closed by ngtcp2; Freed by its fiber; Remote opened by
-    the peer; Early bytes came in 0-RTT; Listed in its connection's Ready. *)
-struct Stream { Sid, Conn, In, Chunks, Queued, Sent, Acked, Fin, FinSent, Shut, Waiters, Pending, FinIn, Closed, Freed, Remote, Early, Delivered, Got, Listed }
+    the peer; Early bytes came in 0-RTT; Listed in its connection's Ready; Owed the bytes received that its connection's
+    window hasn't been given back. *)
+struct Stream { Sid, Conn, In, Chunks, Queued, Sent, Acked, Fin, FinSent, Shut, Waiters, Pending, FinIn, Closed, Freed, Remote, Early, Delivered, Got, Listed, Owed }
 
 defn cell(v)
   (** A value that fibers share: a channel that always holds one. *)
@@ -437,7 +438,7 @@ defn batch(api, n, server)
   {Msgs: msgs, N: n, Slots: slots}
 end
 
-defn engine(api, fd, ctx, alpn, server, validate, cc, remote, streams, buffer)
+defn engine(api, fd, ctx, alpn, server, validate, cc, remote, streams, buffer, window)
   (** The engine of a socket, and the fiber that wakes it when a datagram comes. A client's socket is connected to
       remote, the server's address: its datagrams come from there alone, and go there (OpenSSL then says no peer). *)
   connected = not value.IsMissing(remote)
@@ -480,7 +481,7 @@ defn engine(api, fd, ctx, alpn, server, validate, cc, remote, streams, buffer)
   outs.SlotsAt = [place(b) for b in outs.Slots]
   outs.PathsAt = [place(b) for b in outs.Paths]
   outs.Given = [place(calls.Pi), slot, place(calls.Written), place(calls.Vec)]
-  e = Engine(api, cell({Fd: fd, Bio: bio, Local: at}), ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer, place(secret))
+  e = Engine(api, cell({Fd: fd, Bio: bio, Local: at}), ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, sys.Now() - 1, calls, missing, remote, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer, window, place(secret))
   fiber.Spawn(() -> reading(e, bio))
   result.Ok(e)
 end
@@ -520,7 +521,7 @@ defn settings(e, s, timeout)
   c.Set("u32", 8, ccOf(e.Cc), st)
   c.Set("u64", 16, s.Now, st)
   c.Set("u64", 80, 16 * most, st)
-  c.Set("u64", 88, 6 * most, st)
+  c.Set("u64", 88, if value.IsMissing(e.Window) 6 * most else e.Window end, st)
   c.Set("u64", 112, timeout * second, st)
   st
 end
@@ -530,10 +531,11 @@ defn params(e)
       the streams each way at once that Server or Dial was given, 30 s of silence before the connection ends, datagrams
       of at most 1500 bytes, 8 connection IDs of the peer kept for its new paths. *)
   tp = e.Calls.Params
+  each = if value.IsMissing(e.Window) 256 * 1024 else list.Min(256 * 1024, e.Window) end
   e.Api.ParamsDefault(1, tp)
-  c.Set("u64", 192, 256 * 1024, tp)
-  c.Set("u64", 200, 256 * 1024, tp)
-  c.Set("u64", 208, 256 * 1024, tp)
+  c.Set("u64", 192, each, tp)
+  c.Set("u64", 200, each, tp)
+  c.Set("u64", 208, each, tp)
   c.Set("u64", 216, most, tp)
   c.Set("u64", 224, e.Streams, tp)
   c.Set("u64", 232, e.Streams, tp)
@@ -864,6 +866,11 @@ defn moved(e, s, ev)
   end
   if ev[4] != ""
     t.Pending = list.Append(ev[4], t.Pending)
+    if value.IsMissing(e.Window)
+      t.Owed += text.ByteLength(ev[4])
+    else
+      e.Api.MoreData(s.Conns[ev[1]].Ptr, text.ByteLength(ev[4]))
+    end
   end
   if math.BitAnd(ev[3], 1) != 0
     t.FinIn = true
@@ -937,7 +944,7 @@ defn event(e, s, ev)
     return opens(e, s, ev.Id)
   end
   if k == "open"
-    t = Stream(ev.Sid, ev.Id, fiber.Channel(), [], 0, 0, 0, false, false, false, [], [], false, false, false, true, false, false, false, false)
+    t = Stream(ev.Sid, ev.Id, fiber.Channel(), [], 0, 0, 0, false, false, false, [], [], false, false, false, true, false, false, false, false, 0)
     s.Streams[key(ev.Id, ev.Sid)] = t
     conn.Sids[ev.Sid] = true
     s.Conns[ev.Id] = conn
@@ -1064,7 +1071,7 @@ defn opened(e, s, id, uni)
     return missing
   end
   sid = c.Get("i64", 0, box)
-  t = Stream(sid, id, fiber.Channel(), [], 0, 0, 0, false, false, false, [], [], false, false, false, false, false, true, false, false)
+  t = Stream(sid, id, fiber.Channel(), [], 0, 0, 0, false, false, false, [], [], false, false, false, false, false, true, false, false, 0)
   s.Streams[key(id, sid)] = t
   conn.Sids[sid] = true
   s.Conns[id] = conn
@@ -1166,7 +1173,11 @@ defn command(e, s, m)
     (* The new credit (MAX_STREAM_DATA, MAX_DATA) is written at once after a read of a kilobyte or more, which a peer
        whose window ran out waits for; a smaller one, as a request's head, goes with the next packet. *)
     e.Api.MoreStreamData(conn.Ptr, m.Sid, m.N)
-    e.Api.MoreData(conn.Ptr, m.N)
+    if value.IsMissing(e.Window)
+      e.Api.MoreData(conn.Ptr, m.N)
+      t.Owed -= m.N
+      s.Streams[at] = t
+    end
     if m.N >= 1024
       s.Dirty[m.Id] = true
     end
@@ -1176,6 +1187,12 @@ defn command(e, s, m)
     t.Freed = true
     s.Streams[at] = t
     if not t.Closed
+      (* The fibers that still wait on it hear it. *)
+      fiber.Send({Err: "The stream was closed."}, t.In)
+      if not t.Fin
+        t = failWaiters(t, "The stream was closed.")
+        s.Streams[at] = t
+      end
       (* Given back before its end: the peer is told to stop sending, and what wasn't ended is abandoned. *)
       if not t.Got and (t.Remote or math.BitAnd(t.Sid, 2) == 0)
         e.Api.ShutdownRead(conn.Ptr, 0, t.Sid, 0)
@@ -1328,6 +1345,10 @@ defn discard(e, s, at)
   if not value.IsMissing(conn)
     conn.Sids = dict.Drop(t.Sid, conn.Sids)
     s.Conns[t.Conn] = conn
+    if t.Owed > 0 and not conn.Shut
+      e.Api.MoreData(conn.Ptr, t.Owed)   (* What nobody read is given back to the other streams. *)
+      s.Dirty[t.Conn] = true
+    end
     if t.Remote and not conn.Shut
       if math.BitAnd(t.Sid, 2) == 0 e.Api.MoreBidi(conn.Ptr, 1) else e.Api.MoreUni(conn.Ptr, 1) end
       s.Dirty[t.Conn] = true
@@ -1884,7 +1905,7 @@ end
 
 (* Servers and clients. *)
 
-defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"], validate = true, congestion = "bbr", streams = 100, buffer = 1048576)
+defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"], validate = true, congestion = "bbr", streams = 100, buffer = 1048576, window = missing)
   (** A QUIC listener on a UDP port, for Serve: certificate and key are the paths of PEM files, as tls.Server takes, api
       what Open gave, and alpn the protocols it speaks, in the order it prefers them (RFC 7301): a client that offers
       none of them is refused during the handshake. port 0 lets the system choose one: Port gives it. With validate, a
@@ -1894,7 +1915,10 @@ defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"]
       version 3, which measures the path and doesn't take each loss for congestion), "cubic" (RFC 9438) or "reno" (RFC
       9002); BBR was the fastest on every link measured (the chapter HTTP). streams is how many streams the other side may
       have open at once, each way; buffer, the bytes of one stream sent and not yet acknowledged past which its Write
-      waits: a server of many streams lowers it to hold less memory, at the cost of speed on a long path. Its Stats() counts what its handshakes did:
+      waits: a server of many streams lowers it to hold less memory, at the cost of speed on a long path. window is the
+      most bytes of one stream received and not yet read: given, a stream that nobody reads holds back itself alone;
+      missing, all the streams of a connection share a window of a megabyte, raised as they are read, and those that nobody
+      reads may stop the others. Its Stats() counts what its handshakes did:
       {Handshakes, Resumed, Accepted, Rejected, NotSent, Retries, Tokens}, 0-RTT accepted, rejected or not sent, the
       Retry packets sent and the clients that came with a token of NEW_TOKEN. An Err when a file can't be read or the
       port is taken. It needs OpenSSL, so it has no example here. *)
@@ -1931,7 +1955,7 @@ defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"]
     return failed("Can't listen on UDP $host:$port.")
   end
   api.NonBlocking(fd, 1)
-  e = engine(api, fd, ctx, protocols.Block, true, validate, congestion, missing, streams, buffer)?
+  e = engine(api, fd, ctx, protocols.Block, true, validate, congestion, missing, streams, buffer, window)?
   result.Ok({Port: peek(e.Live).Local.Port, Engine: e, Stats: () -> peek(e.Stats)})
 end
 
@@ -1959,12 +1983,12 @@ end
 
 Close(server) = close(server.Engine)   (** Stops a listener: Serve returns at its next pass. *)
 
-defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout = 10, peer = missing, congestion = "bbr", early = false, streams = 100, buffer = 1048576)
+defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout = 10, peer = missing, congestion = "bbr", early = false, streams = 100, buffer = 1048576, window = missing)
   (** Connects to a QUIC server and makes the handshake within timeout seconds: an Ok of the connection, as Serve gives
       one to a server, or an Err. The server's certificate is checked as tls.Client checks it, against the system's
       authorities or those of the PEM file ca, and must name host; verify = false takes any, only for tests. peer is
       as http.Fetch takes it: a function of the address found, which may refuse it before any packet is sent.
-      congestion, streams and buffer are as Server takes them. A server met before (within an hour, by this program) is reached without a
+      congestion, streams, buffer and window are as Server takes them. A server met before (within an hour, by this program) is reached without a
       Retry, by the token it gave, and its handshake resumes TLS; with early, when it gave a ticket for 0-RTT, Dial
       gives the connection at once, before the handshake ends, and the streams' first bytes go with it, in 0-RTT: a
       server may then refuse a request that changes something (425 Too Early, RFC 8470), and when it takes no 0-RTT
@@ -2020,7 +2044,7 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
   remote = api.AddrDup(at.Address)
   api.InfoFree(at.Info)
   protocols = wire(alpn)
-  made = engine(api, fd, ctx, protocols.Block, false, false, congestion, remote, streams, buffer)
+  made = engine(api, fd, ctx, protocols.Block, false, false, congestion, remote, streams, buffer, window)
   if result.IsErr(made)
     api.AddrFree(remote)
     api.CloseSocket(fd)

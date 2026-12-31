@@ -1,0 +1,7 @@
+one that is read, past 40 that aren't: Ok(Ok(5000000))
+then one of them: Ok(Ok(3000000))
+freed, its read ends: Ok(true)
+and its write: Ok(true)
+one that is read, after 8 given up: Ok(Ok(2000000))
+Ok(missing)
+exit 0

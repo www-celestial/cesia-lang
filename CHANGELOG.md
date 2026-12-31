@@ -12,6 +12,10 @@ streams, and a QUIC connection that follows its machine from a network to anothe
   [The client](docs/book/http.md#the-client).
 - `quic.Server` and `quic.Dial` take `streams`, how many streams the other side may have open at once (100 unless told),
   and `buffer`, the bytes of a stream sent and not yet acknowledged past which its `Write` waits (a megabyte).
+- They take `window` too, the most bytes of a stream received and not yet read: with it a stream that nobody reads holds
+  back itself alone, not the others of its connection.
+- Fixed: `Free()` of a QUIC stream wakes the fibers that still read or write it, and a stream freed before all of it was
+  read gives its room back to its connection, which could stop after a few of them.
 - A QUIC endpoint reads and writes its datagrams in bursts, for less than half the processor time, and a wait under 10 ms
   lasts what was asked: a round trip takes 0.4 ms instead of 1.
 - `net.End(socket)`, and `End()` of a TLS connection, end what is sent and keep receiving.
