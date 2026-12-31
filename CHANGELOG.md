@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.0 (unreleased)
+## 1.5.0 (2026-12-31)
 
 What a program that relays bytes asks of the network: TLS read and written at once, thousands of connections and of
 streams, and a QUIC connection that follows its machine from a network to another.
@@ -27,7 +27,8 @@ streams, and a QUIC connection that follows its machine from a network to anothe
 - `net.End(socket)`, and `End()` of a TLS connection, end what is sent and keep receiving.
 - `tls.Server` and `tls.Client` take `alpn`, the protocols to agree on, which the connection gives as `Alpn`; the function
   of `tls.Server` takes `first`, bytes already read from the socket. Both go over any connection with `Read`, `Write`,
-  `End` and `Close` as over a socket, such as a QUIC stream or another TLS connection.
+  `End` and `Close` as over a socket, such as a QUIC stream or another TLS connection. A server with `alpn` needs libffi,
+  which Windows lacks.
 - A TLS connection holds no buffer at rest: a pair of them takes 92 KB instead of 240.
 - Fixed: a TLS connection may be read and written at once by different fibers, and closed while they wait. When both sides
   sent a lot at the same time, it could stop for ever.
