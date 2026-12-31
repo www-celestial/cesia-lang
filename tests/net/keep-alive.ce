@@ -1,0 +1,25 @@
+(** The other side vanishes without a word: a connection watched by KeepAlive ends, one that isn't waits on. In a network of
+    its own (keep-alive.cmd), where every packet is then lost. *)
+use std/fiber
+use std/io
+use std/net
+use std/result
+use std/sys
+use std/text
+
+shape(rule) = sys.Run("tc", args = text.Split(" ", "qdisc replace dev lo root netem $rule"))!
+
+sys.Run("ip", args = ["link", "set", "lo", "up"])!
+server = net.Listen(0)!
+watched = net.Connect("127.0.0.1", net.Port(server))!
+net.KeepAlive(watched, 1)
+other = net.Connect("127.0.0.1", net.Port(server))!
+kept = [net.Accept(server)!, net.Accept(server)!]
+reads = [fiber.Spawn(() -> net.Read(s)) for s in [watched, other]]
+sys.Sleep(2.5)
+io.Print("both there after a silence:", [result.IsErr(fiber.Wait(t, timeout = 0)) for t in reads])
+shape("loss 100%")
+got = fiber.Wait(reads[1], timeout = 8)
+io.Print("watched, it ends:", got then result.MapOk(result.IsErr(it)))
+io.Print("not watched, it waits:", result.IsErr(fiber.Wait(reads[2], timeout = 0)))
+sys.Exit(0)

@@ -1,0 +1,4 @@
+both there after a silence: [true, true]
+watched, it ends: Ok(true)
+not watched, it waits: true
+exit 0

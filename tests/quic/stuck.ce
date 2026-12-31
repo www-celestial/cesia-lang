@@ -1,0 +1,31 @@
+(** A connection closed while its peer reads nothing: the bytes that wait hold the close back 1.5 s at most, then the
+    peer hears it, though nothing else is on its way. *)
+use std/quic
+use std/sys
+use std/fiber
+use std/io
+use std/result
+use std/text
+
+defn main()
+  api = quic.Open()?
+  conns = fiber.Channel()
+  server = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, alpn = ["stuck"], validate = false)?
+  fiber.Spawn(() -> quic.Serve(server, conn -> fiber.Send(conn, conns)))
+  client = quic.Dial("127.0.0.1", server.Port, api, alpn = ["stuck"], verify = false, streams = 5, window = 65536)?
+  conn = fiber.Receive(conns)?
+  st = conn.Open(false)?
+  fiber.Spawn(() -> st.Write(text.Repeat(4000000, "x")))
+  unread = client.Accept()?
+  sys.Sleep(1)
+  began = sys.Now()
+  heard = fiber.Spawn(() -> client.Accept())
+  conn.Close(7)
+  io.Print("closed in time:", sys.Now() - began < 2)
+  got = fiber.Wait(heard, timeout = 1)
+  io.Print("the peer hears it:", result.IsOk(got) and result.IsErr(got.Value))
+  quic.Close(server)
+  result.Ok(missing)
+end
+
+io.Print(main())

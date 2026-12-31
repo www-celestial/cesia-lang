@@ -908,7 +908,7 @@ defn event(e, s, ev)
     conn.Hs = true
     s.Conns[ev.Id] = conn
     s.Hs -= 1
-    put(result.Ok(missing), conn.Wait)
+    put(result.Ok(if e.Server missing else selected(e, conn.Ssl) end), conn.Wait)
     seen = peek(conn.Early)
     seen.Status = ev.Status
     seen.Resumed = ev.Resumed
@@ -1153,8 +1153,10 @@ defn command(e, s, m)
     return got.S
   end
   if k == "close"
-    conn.Closing = {Code: m.Code, Reply: m.Reply, Until: s.Now + 3 * second / 2}
+    conn.Closing = {Code: m.Code, Reply: m.Reply, Until: s.Now + math.Div(3 * second, 2)}
     s.Conns[m.Id] = conn
+    (* A time of its own: with a peer that reads nothing, nothing else may come before the close has to go. *)
+    s.Timers = heap.Insert(conn.Closing.Until, m.Id, s.Timers)
     s.Dirty[m.Id] = true
     return s
   end
@@ -1688,6 +1690,8 @@ defn expired(e, s)
           s = shut(e, s, id, "The QUIC connection failed: $(e.Api.Strerror(rv)).")
         end
       end
+    else if not value.IsMissing(conn) and not value.IsMissing(conn.Closing)
+      s.Dirty[id] = true
     end
   end
   s
@@ -2134,7 +2138,7 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
     _ = fiber.Wait(task)
     return if result.IsErr(waited) failure else failed("The QUIC handshake with $host:$port failed: $(failure.Error.Message)") end
   end
-  conn.Alpn = selected(e, ssl)
+  conn.Alpn = waited.Value.Value   (* Read by the engine: a server that closes at once may have ended it by now. *)
   handle = connection(e, conn)
   handle.Close = code -> ending(e, code, conn.Gone, task)
   handle.Ticket = timeout -> ticketed(conn.Ticket, timeout)

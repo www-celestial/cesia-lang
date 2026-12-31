@@ -19,6 +19,11 @@ streams, and a QUIC connection that follows its machine from a network to anothe
   read gives its room back to its connection, which could stop after a few of them.
 - A QUIC endpoint reads and writes its datagrams in bursts, for less than half the processor time, and a wait under 10 ms
   lasts what was asked: a round trip takes 0.4 ms instead of 1.
+- `net.KeepAlive(socket, seconds)` ends a silent connection whose other side vanished: a machine without its network or its
+  power left one that waited for ever.
+- Fixed: a connection of `std/quic` closed while its peer read nothing told it only once its timer of silence came, not after
+  the 1.5 seconds at most that Close promises.
+- Fixed: `quic.Dial` could stop its fiber with "This block was freed" when the server closed right after the handshake.
 - `net.End(socket)`, and `End()` of a TLS connection, end what is sent and keep receiving.
 - `tls.Server` and `tls.Client` take `alpn`, the protocols to agree on, which the connection gives as `Alpn`; the function
   of `tls.Server` takes `first`, bytes already read from the socket. Both go over any connection with `Read`, `Write`,

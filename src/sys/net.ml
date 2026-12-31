@@ -75,12 +75,24 @@ external address : words -> int = "cesia_block_address"
 external get64 : words -> int -> int64 = "%caml_bigstring_get64"
 external set32 : words -> int -> int32 -> unit = "%caml_bigstring_set32"
 let words : words Lazy.t = lazy (Bigarray.Array1.create Bigarray.char Bigarray.c_layout 256)
-let sigaction =
+let libc symbol =
   lazy
     (let opened name = match dlopen name with 0 -> None | h -> Some h in
      match List.find_map opened [ "libc.so.6"; "libc.so"; "/usr/lib/libSystem.B.dylib" ] with
-     | Some lib -> dlsym lib "sigaction"
+     | Some lib -> dlsym lib symbol
      | None -> 0)
+let sigaction = libc "sigaction"
+let setsockopt = libc "setsockopt"
+external int_of : Unix.file_descr -> int = "%identity"
+
+(* Sets an option of TCP that Unix doesn't name, a number; nothing where the C library has no setsockopt. *)
+let tcp_option fd name v =
+  let f = if Sys.win32 then 0 else Lazy.force setsockopt in
+  if f <> 0 then begin
+    let w = Lazy.force words in
+    set32 w 0 (Int32.of_int v);
+    ignore (C.call_ints f [| int_of fd; 6; name; address w; 4 |])
+  end
 
 let foreign_of s =
   let w = Lazy.force words and f = Lazy.force sigaction in
@@ -438,6 +450,20 @@ let write n ctx (a : Types.t array) =
   go 0
 
 (* The end of what this side sends: the other reads it as the end of the stream, and may go on sending. *)
+(* TCP's keep-alive (RFC 1122, section 4.2.3.6; RFC 9293, section 3.8.4): after [seconds] of silence, three probes spread
+   over as long, then the connection ends. Their times are options that Unix doesn't name: TCP_KEEPIDLE, TCP_KEEPINTVL and
+   TCP_KEEPCNT of Linux, then of macOS; elsewhere the system's own times hold. *)
+let keep_alive n ctx (a : Types.t array) =
+  let seconds = Arrays.whole_index ctx a.(1) in
+  (match Ids.find_opt n.sockets (socket_arg ctx "KeepAlive" a.(0)) with
+   | None -> ()
+   | Some fd ->
+     (try Unix.setsockopt fd Unix.SO_KEEPALIVE true with Unix.Unix_error _ -> ());
+     let idle, every, count = if Sys.file_exists "/proc/self" then 4, 5, 6 else 0x10, 0x101, 0x102 in
+     let within v = max 1 (min 32767 v) in
+     tcp_option fd idle (within seconds); tcp_option fd every (within (seconds / 3)); tcp_option fd count 3);
+  Missing
+
 let end_sending n ctx (a : Types.t array) =
   match Ids.find_opt n.sockets (socket_arg ctx "End" a.(0)) with
   | None -> closed ctx
@@ -641,6 +667,7 @@ let natives n =
     "Connect", Native.nat ~result:true "Connect" 2 2 (connect n);
     "Read", Native.nat ~result:true "Read" 1 1 (read n);
     "Write", Native.nat ~result:true "Write" 2 2 (write n);
+    "KeepAlive", Native.nat ~params:[| "socket"; "seconds" |] "KeepAlive" 2 2 (keep_alive n);
     "End", Native.nat ~result:true "End" 1 1 (end_sending n);
     "Close", Native.nat "Close" 1 1 (close n) ]
 

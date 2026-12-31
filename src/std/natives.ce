@@ -1753,6 +1753,15 @@ use std/vips
 
       net.Port(net.Listen(0).Value) > 0 --> true *)
 
+(** net.KeepAlive(socket, seconds)
+    Watches over a connection that says nothing: after so many seconds of silence the system asks the other side whether it
+    is there, and without an answer for as long again the connection ends, an Err for the fiber that reads it. Without it, a
+    machine that lost its network or its power leaves a connection that waits for ever.
+
+      server = net.Listen(0).Value
+      client = net.Connect("127.0.0.1", net.Port(server)).Value
+      net.KeepAlive(client, 60) --> missing *)
+
 (** net.Peer(socket)
     The address of the other end of a connection, without its port, as "203.0.113.7" or "::1"; missing for a socket that
     has none, as a listener. A server limits a client by it, as std/http's requests give it in Peer. Behind a proxy it is

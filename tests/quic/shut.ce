@@ -1,0 +1,22 @@
+(** A server that closes each connection as soon as it is made: Dial gives a connection that ended or an Err, never a
+    panic of the freed engine. *)
+use std/quic
+use std/sys
+use std/fiber
+use std/io
+use std/result
+use std/value
+
+defn main()
+  api = quic.Open()?
+  server = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, alpn = ["shut"], validate = false)?
+  fiber.Spawn(() -> quic.Serve(server, conn -> conn.Close(7)))
+  dial() = quic.Dial("127.0.0.1", server.Port, api, alpn = ["shut"], verify = false)
+  tasks = [fiber.Spawn(dial) for _ in 1..100]
+  ends = [fiber.Wait(t) for t in tasks]
+  io.Print("panics:", value.Len([1 for e in ends if result.IsErr(e)]))
+  quic.Close(server)
+  result.Ok(missing)
+end
+
+io.Print(main())
