@@ -1097,6 +1097,13 @@ curl --http3-only https://localhost:8443/
 
 ![TCP, TLS and HTTP/1.1 against QUIC and HTTP/3: TCP's handshake, then TLS's, then the request, two round trips before it; QUIC's handshake carries TLS's, one round trip; over TCP a packet lost stops the three requests of the connection, over QUIC only the stream it belonged to.](images/http3-stack.svg)
 
+A certificate that was renewed takes the place of the old one without a stop, on a server of [std/quic]: the connections
+to come see it, those there go on.
+
+```cesia norun
+server.Reload("new-cert.pem", "new-key.pem")   (* Ok(missing), or an Err that leaves all as it was *)
+```
+
 ### How a browser finds it
 
 A browser asks over TCP first: it can't know that a server speaks HTTP/3 before it has asked. So every response of TCP

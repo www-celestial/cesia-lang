@@ -1,0 +1,51 @@
+(** A server that changes its certificate: the connections that it has go on, those that come next see the new one, and a
+    key that isn't the certificate's changes nothing. *)
+use std/fiber
+use std/io
+use std/quic
+use std/result
+use std/sys
+
+defn echo(conn)
+  got = conn.Accept()
+  while result.IsOk(got)
+    st = got.Value
+    st.Write(st.Read()?)?
+    st.End()
+    got = conn.Accept()
+  end
+end
+
+defn asked(conn, word)
+  (** What the server answers to a word, on a stream of its own. *)
+  st = conn.Open(false)?
+  st.Write(word)?
+  st.End()?
+  st.Read()
+end
+
+defn main()
+  dir = sys.Args[1]
+  api = quic.Open()?
+  server = quic.Server("$dir/a.pem", "$dir/a.key", api, port = 0, alpn = ["reload"])?
+  fiber.Spawn(() -> quic.Serve(server, echo))
+  dial(ca) = quic.Dial("127.0.0.1", server.Port, api, alpn = ["reload"], ca = "$dir/$ca.pem")
+  old = dial("a")?
+  io.Print("before, a:", asked(old, "one"), "b:", result.IsOk(dial("b")))
+  io.Print("reload:", server.Reload("$dir/b.pem", "$dir/b.key"))
+  new = dial("b")?
+  io.Print("after, b:", asked(new, "two"), "a:", result.IsOk(dial("a")), "the first:", asked(old, "three"))
+  io.Print("wrong key:", result.IsErr(server.Reload("$dir/a.pem", "$dir/b.key")), "no file:", result.IsErr(server.Reload("$dir/none.pem", "$dir/b.key")))
+  io.Print("still b:", asked(dial("b")?, "four"))
+  last = sys.Usage().Memory
+  for k in 1..100
+    server.Reload("$dir/a.pem", "$dir/a.key")?
+  end
+  io.Print("a hundred, memory kept:", sys.Usage().Memory - last < 2000000)
+  quic.Close(server)
+  sys.Sleep(0.1)
+  io.Print("closed:", result.IsErr(server.Reload("$dir/a.pem", "$dir/a.key")))
+  result.Ok(missing)
+end
+
+io.Print(main())

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `quic.Server` gives `Reload(certificate, key)`: a server takes a renewed certificate without a stop. The connections to
+  come see it, those there go on.
 - Fixed (security): `quic.Dial` could resume a TLS session begun with `verify = false`, or with another `ca`, and so accept a
   server that it should have refused. It concerned one program that dials the same server with different trusts.
 

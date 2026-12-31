@@ -1158,6 +1158,13 @@ curl --http3-only https://localhost:8443/
 
 ![TCP, TLS et HTTP/1.1 face à QUIC et HTTP/3 : le handshake de TCP, puis celui de TLS, puis la requête, deux allers-retours avant elle ; le handshake de QUIC porte celui de TLS, un aller-retour ; sur TCP, un paquet perdu arrête les trois requêtes de la connexion, sur QUIC seulement le stream auquel il appartenait.](../../book/images/http3-stack-fr.svg)
 
+Un certificat renouvelé prend la place de l'ancien sans arrêt, sur un serveur de [std/quic] : les connexions à venir le
+voient, celles qui sont là continuent.
+
+```cesia norun
+server.Reload("new-cert.pem", "new-key.pem")   (* Ok(missing), ou un Err qui laisse tout comme avant *)
+```
+
 ### Comment un navigateur le trouve
 
 Un navigateur demande d'abord par TCP : il ne peut pas savoir qu'un serveur parle HTTP/3 avant de lui avoir demandé.

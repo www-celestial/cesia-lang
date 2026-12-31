@@ -1,0 +1,9 @@
+before, a: Ok("one") b: false
+reload: Ok(missing)
+after, b: Ok("two") a: false the first: Ok("three")
+wrong key: true no file: true
+still b: Ok("four")
+a hundred, memory kept: true
+closed: true
+Ok(missing)
+exit 0

@@ -367,7 +367,7 @@ defn local(api, fd)
 end
 
 (** The state of one endpoint, a server or a client's connection, that its engine drives: Live a cell of its socket,
-    {Fd, Bio, Local}, which a client's Move changes, Bio to read and write it and Local its address; Ctx is OpenSSL's context; Ins and Outs the batches of datagrams read and sent; Wake a channel that says the
+    {Fd, Bio, Local}, which a client's Move changes, Bio to read and write it and Local its address; Ctx a cell of OpenSSL's context, which a server's Reload changes; Ins and Outs the batches of datagrams read and sent; Wake a channel that says the
     socket may be read; Commands what the fibers of the streams ask; Closed a cell set once the endpoint closes; Secret
     the random bytes of its tokens, and Told their address, by which its events are kept; Calls the blocks of the calls, one of each, since no fiber switch comes between a call
     and the read of what it wrote. *)
@@ -481,7 +481,7 @@ defn engine(api, fd, ctx, alpn, server, validate, cc, remote, streams, buffer, w
   outs.SlotsAt = [place(b) for b in outs.Slots]
   outs.PathsAt = [place(b) for b in outs.Paths]
   outs.Given = [place(calls.Pi), slot, place(calls.Written), place(calls.Vec)]
-  e = Engine(api, cell({Fd: fd, Bio: bio, Local: at}), ctx, server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, sys.Now() - 1, calls, missing, remote, missing, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer, window, place(secret))
+  e = Engine(api, cell({Fd: fd, Bio: bio, Local: at}), cell(ctx), server, alpn, secret, ins, outs, fiber.Channel(size = 1), fiber.Channel(), cell(false), validate, cc, sys.Now() - 1, calls, missing, remote, missing, missing, cell({Handshakes: 0, Resumed: 0, Accepted: 0, Rejected: 0, NotSent: 0, Retries: 0, Tokens: 0}), streams, buffer, window, place(secret))
   fiber.Spawn(() -> reading(e, bio))
   result.Ok(e)
 end
@@ -785,7 +785,7 @@ defn incoming(e, s, k, size)
     return drain(e, s)
   end
   ptr = c.Get("ptr", 0, box)
-  ssl = api.SslNew(e.Ctx)
+  ssl = api.SslNew(peek(e.Ctx))
   made = tls(e, ssl, ptr, id, u)
   api.ConfigureServer(ssl)
   api.AcceptState(ssl)
@@ -1133,8 +1133,15 @@ defn commands(e, s, first)
 end
 
 defn command(e, s, m)
-  (** One command: write, end, reset, free or read (credit back) a stream, open one, close a connection. *)
+  (** One command: write, end, reset, free or read (credit back) a stream, open one, close a connection; or take another
+      context, for the connections to come: OpenSSL frees the one before with the last connection made from it. *)
   k = m.K
+  if k == "context"
+    e.Api.CtxFree(peek(e.Ctx))
+    put(m.Ctx, e.Ctx)
+    fiber.Send(result.Ok(missing), m.Reply)
+    return s
+  end
   conn = dict.Get(m.Id, s.Conns)
   if value.IsMissing(conn) or conn.Shut
     if dict.Has("Reply", m)
@@ -1800,7 +1807,7 @@ defn release(e)
   if not value.IsMissing(e.Remote)
     api.AddrFree(e.Remote)
   end
-  api.CtxFree(e.Ctx)
+  api.CtxFree(peek(e.Ctx))
   leave(api, peek(e.Live))
   taken(e.Told)
   c.Free(e.Secret)
@@ -1909,23 +1916,8 @@ end
 
 (* Servers and clients. *)
 
-defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"], validate = true, congestion = "bbr", streams = 100, buffer = 1048576, window = missing)
-  (** A QUIC listener on a UDP port, for Serve: certificate and key are the paths of PEM files, as tls.Server takes, api
-      what Open gave, and alpn the protocols it speaks, in the order it prefers them (RFC 7301): a client that offers
-      none of them is refused during the handshake. port 0 lets the system choose one: Port gives it. With validate, a
-      client proves that it owns its address before the server sends more than three times what it received (RFC 9000,
-      section 8.1): a Retry packet, which costs a round trip, spared to a client that comes back with the token it was
-      given; validate = false saves it, only for tests. congestion is how fast it sends as the path allows: "bbr" (BBR,
-      version 3, which measures the path and doesn't take each loss for congestion), "cubic" (RFC 9438) or "reno" (RFC
-      9002); BBR was the fastest on every link measured (the chapter HTTP). streams is how many streams the other side may
-      have open at once, each way; buffer, the bytes of one stream sent and not yet acknowledged past which its Write
-      waits: a server of many streams lowers it to hold less memory, at the cost of speed on a long path. window is the
-      most bytes of one stream received and not yet read: given, a stream that nobody reads holds back itself alone;
-      missing, all the streams of a connection share a window of a megabyte, raised as they are read, and those that nobody
-      reads may stop the others. Its Stats() counts what its handshakes did:
-      {Handshakes, Resumed, Accepted, Rejected, NotSent, Retries, Tokens}, 0-RTT accepted, rejected or not sent, the
-      Retry packets sent and the clients that came with a token of NEW_TOKEN. An Err when a file can't be read or the
-      port is taken. It needs OpenSSL, so it has no example here. *)
+defn context(certificate, key, api, protocols)
+  (** An Ok of the TLS context of a server, for the protocols of a block of wire, or an Err when a file can't be read. *)
   ctx = api.CtxNew(api.ServerMethod())
   if value.IsMissing(ctx)
     return failed("OpenSSL made no TLS context.")
@@ -1941,8 +1933,43 @@ defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"]
   api.SessionContext(ctx, "cesia", 5)
   api.TicketCount(ctx, 1)
   api.CtxControl(ctx, 42, 4096, missing)
+  api.AlpnSelect(ctx, api.Choose, protocols)
+  result.Ok(ctx)
+end
+
+defn reload(e, certificate, key)
+  (** What Server says of Reload. The engine makes the change, since it alone uses the context. *)
+  if peek(e.Closed)
+    return failed("The endpoint is closed.")
+  end
+  ctx = context(certificate, key, e.Api, e.Alpn)?
+  done = ask(e, {K: "context", Id: missing, Ctx: ctx})
+  if result.IsErr(done)
+    e.Api.CtxFree(ctx)
+  end
+  done
+end
+
+defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"], validate = true, congestion = "bbr", streams = 100, buffer = 1048576, window = missing)
+  (** A QUIC listener on a UDP port, for Serve: certificate and key are the paths of PEM files, as tls.Server takes, api
+      what Open gave, and alpn the protocols it speaks, in the order it prefers them (RFC 7301): a client that offers
+      none of them is refused during the handshake. port 0 lets the system choose one: Port gives it. With validate, a
+      client proves that it owns its address before the server sends more than three times what it received (RFC 9000,
+      section 8.1): a Retry packet, which costs a round trip, spared to a client that comes back with the token it was
+      given; validate = false saves it, only for tests. congestion is how fast it sends as the path allows: "bbr" (BBR,
+      version 3, which measures the path and doesn't take each loss for congestion), "cubic" (RFC 9438) or "reno" (RFC
+      9002); BBR was the fastest on every link measured (the chapter HTTP). streams is how many streams the other side may
+      have open at once, each way; buffer, the bytes of one stream sent and not yet acknowledged past which its Write
+      waits: a server of many streams lowers it to hold less memory, at the cost of speed on a long path. window is the
+      most bytes of one stream received and not yet read: given, a stream that nobody reads holds back itself alone;
+      missing, all the streams of a connection share a window of a megabyte, raised as they are read, and those that nobody
+      reads may stop the others. Its Stats() counts what its handshakes did:
+      {Handshakes, Resumed, Accepted, Rejected, NotSent, Retries, Tokens}, 0-RTT accepted, rejected or not sent, the
+      Retry packets sent and the clients that came with a token of NEW_TOKEN. Its Reload(certificate, key) takes other
+      files, as when a certificate was renewed: the connections to come see them, those there go on; an Err, when they
+      can't be read, leaves all as it was. An Err when a file can't be read or the port is taken. It needs OpenSSL, so it has no example here. *)
   protocols = wire(alpn)
-  api.AlpnSelect(ctx, api.Choose, protocols.Block)
+  ctx = context(certificate, key, api, protocols.Block)?
   at = address(api, host, port, true)
   if result.IsErr(at)
     api.CtxFree(ctx)
@@ -1960,7 +1987,7 @@ defn Server(certificate, key, api, port = 443, host = "127.0.0.1", alpn = ["h3"]
   end
   api.NonBlocking(fd, 1)
   e = engine(api, fd, ctx, protocols.Block, true, validate, congestion, missing, streams, buffer, window)?
-  result.Ok({Port: peek(e.Live).Local.Port, Engine: e, Stats: () -> peek(e.Stats)})
+  result.Ok({Port: peek(e.Live).Local.Port, Engine: e, Stats: () -> peek(e.Stats), Reload: (certificate, key) -> reload(e, certificate, key)})
 end
 
 defn tls13(api, ctx)
