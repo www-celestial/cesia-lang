@@ -1162,7 +1162,7 @@ Un certificat renouvelé prend la place de l'ancien sans arrêt, sur un serveur 
 voient, celles qui sont là continuent.
 
 ```cesia norun
-server.Reload("new-cert.pem", "new-key.pem")   (* Ok(missing), ou un Err qui laisse tout comme avant *)
+server.Reload("new-cert.pem", "new-key.pem")   (* Ok(missing), or an Err that leaves all as it was *)
 ```
 
 ### Comment un navigateur le trouve
