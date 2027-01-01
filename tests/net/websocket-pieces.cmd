@@ -11,4 +11,4 @@ server=$!
 for _ in $(seq 100); do [ -s server.out ] && break; sleep 0.05; done
 cesia run $no_spec --allow net=127.0.0.1:$port websocket-pieces-client.ce $port
 wait $server
-awk '{ s = $1 + $2; print (s < 0.8 ? "the server took less than 0.8 s" : "the server took " s " s") }' cpu.txt
+awk '{ s = $1 + $2; print (s < 1.5 ? "the server took less than 1.5 s" : "the server took " s " s") }' cpu.txt

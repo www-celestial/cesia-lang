@@ -1766,8 +1766,7 @@ use std/vips
     Bounds what net.Write leaves to the system: it waits while more than so many bytes haven't left the machine yet, rather
     than megabytes of them. A program that shares a line between its connections then decides until the last moment who
     goes next, and what it gave up doesn't keep the line busy; the bytes on their way aren't counted, so a far connection
-    goes as fast. Smaller takes more turns of the processor. Only Linux has such a
-    bound: elsewhere it does nothing.
+    goes as fast. Smaller takes more turns of the processor. Only Linux has such a bound: elsewhere it does nothing.
 
       server = net.Listen(0).Value
       client = net.Connect("127.0.0.1", net.Port(server)).Value
