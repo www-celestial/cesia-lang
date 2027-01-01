@@ -1762,6 +1762,16 @@ use std/vips
       client = net.Connect("127.0.0.1", net.Port(server)).Value
       net.KeepAlive(client, 60) --> missing *)
 
+(** net.Unsent(socket, bytes)
+    Bounds what net.Write leaves to the system: it waits while more than so many bytes haven't left the machine yet, rather
+    than megabytes of them. A program that shares a line between its connections then decides until the last moment who
+    goes next, and what it gave up doesn't keep the line busy; the bytes on their way aren't counted, so a far connection
+    goes as fast. Smaller takes more turns of the processor. It does nothing on Windows.
+
+      server = net.Listen(0).Value
+      client = net.Connect("127.0.0.1", net.Port(server)).Value
+      net.Unsent(client, 16384) --> missing *)
+
 (** net.Peer(socket)
     The address of the other end of a connection, without its port, as "203.0.113.7" or "::1"; missing for a socket that
     has none, as a listener. A server limits a client by it, as std/http's requests give it in Peer. Behind a proxy it is

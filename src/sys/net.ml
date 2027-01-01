@@ -464,6 +464,14 @@ let keep_alive n ctx (a : Types.t array) =
      tcp_option fd idle (within seconds); tcp_option fd every (within (seconds / 3)); tcp_option fd count 3);
   Missing
 
+(* TCP_NOTSENT_LOWAT, of Linux and then of macOS: a write waits while more bytes than these haven't left yet. *)
+let unsent n ctx (a : Types.t array) =
+  let bytes = Arrays.whole_index ctx a.(1) in
+  Option.iter
+    (fun fd -> tcp_option fd (if Sys.file_exists "/proc/self" then 25 else 0x201) (max 1 (min 0x3fffffff bytes)))
+    (Ids.find_opt n.sockets (socket_arg ctx "Unsent" a.(0)));
+  Missing
+
 let end_sending n ctx (a : Types.t array) =
   match Ids.find_opt n.sockets (socket_arg ctx "End" a.(0)) with
   | None -> closed ctx
@@ -667,6 +675,7 @@ let natives n =
     "Connect", Native.nat ~result:true "Connect" 2 2 (connect n);
     "Read", Native.nat ~result:true "Read" 1 1 (read n);
     "Write", Native.nat ~result:true "Write" 2 2 (write n);
+    "Unsent", Native.nat ~params:[| "socket"; "bytes" |] "Unsent" 2 2 (unsent n);
     "KeepAlive", Native.nat ~params:[| "socket"; "seconds" |] "KeepAlive" 2 2 (keep_alive n);
     "End", Native.nat ~result:true "End" 1 1 (end_sending n);
     "Close", Native.nat "Close" 1 1 (close n) ]

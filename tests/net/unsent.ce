@@ -1,0 +1,42 @@
+(** What Write takes for a peer that reads nothing: much less once Unsent bounds it, and all of it comes in order. *)
+use std/fiber
+use std/io
+use std/net
+use std/result
+use std/text
+
+server = net.Listen(0)!
+piece = text.Repeat(4096, "x")
+
+defn taken(bound)
+  (** The bytes that a connection takes before a write waits, and those that its peer reads once it does. *)
+  a = net.Connect("127.0.0.1", net.Port(server))!
+  b = net.Accept(server)!
+  if bound > 0
+    net.Unsent(a, bound)
+  end
+  sent = fiber.Channel()
+  fiber.Spawn(() -> filling(a, sent))
+  n = 0
+  while result.IsOk(fiber.Receive(sent, timeout = 0.3))
+    n += 4096
+  end
+  got = 0
+  while got < n
+    got += text.ByteLength(net.Read(b)!)
+  end
+  net.Close(a)
+  net.Close(b)
+  [n, got]
+end
+
+defn filling(a, sent)
+  while result.IsOk(net.Write(a, piece))
+    fiber.Send(1, sent)
+  end
+end
+
+free = taken(0)
+bound = taken(16384)
+io.Print("less is taken:", bound[1] < free[1])
+io.Print("all of it came:", bound[2] >= bound[1] and free[2] >= free[1])
