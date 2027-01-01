@@ -1224,6 +1224,16 @@ moved = conn.Move()                (* Ok(false): the same address, nothing sent 
 again = conn.Move(force = true)    (* Ok(true): a new port, the same connection *)
 ```
 
+`conn.Health()`, d'un côté comme de l'autre, dit comment va le chemin : un Ok de `{Rtt, Sent, Lost}`, l'aller-retour en
+secondes, lissé (RFC 9002, section 5.3), les paquets que ce côté a envoyés depuis le début de la connexion, et ceux d'entre
+eux qu'il a comptés comme perdus, chacun renvoyé. Un programme qui demande à chaque seconde a la perte de cette seconde par
+deux réponses. `Sent` et `Lost` manquent avec un ngtcp2 qui ne les compte pas (`tests/quic/health.ce`).
+
+```cesia norun
+h = conn.Health()!
+io.Print("$(math.Round(h.Rtt * 1000)) ms, $(h.Lost) of $(h.Sent) packets lost")
+```
+
 Une connexion prend 100 streams de l'autre côté à la fois, et un stream garde jusqu'à un mégaoctet d'octets pas encore
 confirmés. `streams` et `buffer`, de [quic.Server] et [quic.Dial], changent les deux : un relais de beaucoup de petits
 streams demande `streams = 10000, buffer = 262144`.

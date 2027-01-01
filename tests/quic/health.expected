@@ -1,0 +1,4 @@
+nothing lost: 1000000 true sent: true the client's too: true ended: true
+5 % lost: 4000000 true 20 ms there and back: true
+Ok(missing)
+exit 0

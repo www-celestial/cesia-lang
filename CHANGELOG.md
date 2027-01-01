@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `conn.Health()`, of a connection of `quic.Server` and `quic.Dial`: its round trip, the packets sent and the packets lost.
+
 ## 1.6.0 (2027-01-01)
 
 A server renews its certificate without a stop, a program shares its line between its connections, and a security fix of

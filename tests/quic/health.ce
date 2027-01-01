@@ -1,0 +1,79 @@
+(** What a connection says of its way: its round trip, the packets it sent and those that were lost, on a network that loses
+    none, then on one that loses 5 % and takes 20 ms. In a network of its own (health.cmd). *)
+use std/quic
+use std/sys
+use std/fiber
+use std/io
+use std/math
+use std/result
+use std/text
+
+run(name, line) = if sys.Run(name, args = text.Split(" ", line))?.Code == 0 result.Ok(missing) else result.Err({Kind: "test", Message: "$name $line"}) end
+shape(rule) = run("tc", "qdisc replace dev lo root netem $rule")
+
+defn serve(st, line)
+  (** So many bytes as the client asks. *)
+  n = text.Number(st.Read()?)
+  st.Last(text.Repeat(math.Div(n, 40), line))?
+  st.Free()
+  result.Ok(missing)
+end
+
+defn each(conn, line, conns)
+  fiber.Send(conn, conns)
+  got = conn.Accept()
+  while result.IsOk(got)
+    st = got.Value
+    fiber.Spawn(() -> serve(st, line))
+    got = conn.Accept()
+  end
+end
+
+defn download(conn, bytes)
+  st = conn.Open(false)?
+  st.Last("$bytes")?
+  n = 0
+  piece = st.Read()?
+  while piece != ""
+    n += text.ByteLength(piece)
+    piece = st.Read()?
+  end
+  st.Free()
+  result.Ok(n)
+end
+
+defn tried(api, server, conns, rule, bytes)
+  (** A download on a network shaped by rule: its bytes, the sender's health before its first and after its last, the client's. *)
+  shape(rule)?
+  conn = quic.Dial("127.0.0.1", server.Port, api, alpn = ["down"], verify = false)?
+  sender = fiber.Receive(conns)?
+  before = sender.Health()?
+  n = download(conn, bytes)?
+  out = {Bytes: n, Before: before, After: sender.Health()?, Client: conn.Health()?}
+  conn.Close(0)
+  sys.Sleep(0.3)
+  out.Ended = result.IsErr(conn.Health())
+  result.Ok(out)
+end
+
+defn main()
+  run("ip", "link set lo up")?
+  line = "a line of the download, 40 bytes of it.\n"
+  api = quic.Open()?
+  server = quic.Server(sys.Args[1], sys.Args[2], api, port = 0, host = "127.0.0.1", alpn = ["down"])?
+  conns = fiber.Channel(size = 4)
+  fiber.Spawn(() -> quic.Serve(server, conn -> each(conn, line, conns)))
+  (* Slow on purpose: while this program waits for its turn on a busy machine, the kernel throws away what its queue can't
+     hold, and Lost counts these too, rightly. *)
+  a = tried(api, server, conns, "delay 1ms rate 10mbit limit 100000", 1000000)?
+  io.PrintError("lost $(a.After.Lost) of $(a.After.Sent), round trip $(a.After.Rtt)")
+  io.Print("nothing lost:", a.Bytes, a.After.Lost == 0, "sent:", a.After.Sent > 500 and a.After.Sent > a.Before.Sent, "the client's too:", a.Client.Sent > 0, "ended:", a.Ended)
+  b = tried(api, server, conns, "delay 10ms loss 5% rate 20mbit limit 100000", 4000000)?
+  part = b.After.Lost / b.After.Sent
+  io.PrintError("lost $part, round trip $(b.After.Rtt)")
+  io.Print("5 % lost:", b.Bytes, part > 0.03 and part < 0.07, "20 ms there and back:", b.After.Rtt > 0.015 and b.After.Rtt < 0.5)
+  quic.Close(server)
+  result.Ok(missing)
+end
+
+io.Print(main())

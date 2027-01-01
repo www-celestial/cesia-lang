@@ -162,6 +162,7 @@ defn loaded()
     SetTls: fn("ngtcp2_conn_set_tls_native_handle", ["ptr", "ptr"], "void")?,
     Migrate: back("ngtcp2_conn_initiate_immediate_migration", ["ptr", "ptr", "u64"], "i32")?,
     PathOf: fn("ngtcp2_conn_get_path", ["ptr"], "ptr")?,
+    Info: fn("ngtcp2_conn_get_conn_info_versioned", ["ptr", "i32", "ptr"], "void")?,
     Accept: fn("ngtcp2_accept", ["ptr", "ptr", "u64"], "i32")?,
     VersionCid: fn("ngtcp2_pkt_decode_version_cid", ["ptr", "ptr", "u64", "u64"], "i32")?,
     WriteVersions: fn("ngtcp2_pkt_write_version_negotiation", ["ptr", "u64", "u8", "ptr", "u64", "ptr", "u64", "ptr", "u64"], "i64")?,
@@ -1170,6 +1171,10 @@ defn command(e, s, m)
   if k == "move"
     return move(e, s, m)
   end
+  if k == "health"
+    fiber.Send(result.Ok(health(e, conn)), m.Reply)
+    return s
+  end
   at = key(m.Id, m.Sid)
   t = dict.Get(at, s.Streams)
   if value.IsMissing(t)
@@ -1254,6 +1259,22 @@ defn command(e, s, m)
   end
   s.Streams[at] = t
   ready(s, conn, t)
+end
+
+defn health(e, conn)
+  (** What ngtcp2 counted of a connection since its start (ngtcp2_conn_info at its version 2: smoothed_rtt at 16, pkt_sent at
+      56, pkt_lost at 88, 120 bytes in all). A library that knows only the version 1 leaves the counts at 0, which no
+      connection has after its handshake: they are missing then. *)
+  box = c.Alloc(120)
+  for at in 0..14
+    c.Set("i64", 8 * at, 0, box)
+  end
+  e.Api.Info(conn.Ptr, 2, box)
+  sent = c.Get("i64", 56, box)
+  counted = sent > 0
+  out = {Rtt: c.Get("i64", 16, box) / second, Sent: if counted sent else missing end, Lost: if counted c.Get("i64", 88, box) else missing end}
+  c.Free(box)
+  out
 end
 
 defn joined(api, remote)
@@ -1848,7 +1869,8 @@ defn connection(e, conn)
   id = conn.Id
   told = cell(false)
   {Peer: conn.Peer, Alpn: conn.Alpn, Accept: () -> accept(conn.Accepted, told), Open: uni -> ask(e, {K: "open", Id: id, Uni: uni}),
-    Close: code -> closing(e, id, code, conn.Gone), Ended: () -> peek(conn.Gone) or peek(e.Closed), Early: () -> peek(conn.Early)}
+    Close: code -> closing(e, id, code, conn.Gone), Ended: () -> peek(conn.Gone) or peek(e.Closed), Early: () -> peek(conn.Early),
+    Health: () -> ask(e, {K: "health", Id: id})}
 end
 
 defn accept(accepted, told)
@@ -2039,7 +2061,8 @@ defn Dial(host, port, api, alpn = ["h3"], verify = true, ca = missing, timeout =
       gives the connection at once, before the handshake ends, and the streams' first bytes go with it, in 0-RTT: a
       server may then refuse a request that changes something (425 Too Early, RFC 8470), and when it takes no 0-RTT
       at all, the streams' bytes are sent again after the handshake, unseen. Each ticket is used once; a connection's
-      Ticket(timeout) waits until the server gave the one of the next connection. Its Move(force = false) takes it, streams
+      Ticket(timeout) waits until the server gave the one of the next connection. Its Health(), which a server's has too, is an Ok of
+      {Rtt, Sent, Lost}: the round trip in seconds, the packets this side sent, and those it had to count as lost. Its Move(force = false) takes it, streams
       and all, to the address that this machine has now, after a change of network: an Ok of true once moved, of false
       when the address is the same, unless force asks for a new port all the same, or an Err. It needs OpenSSL and a server, so it
       has no example here. *)

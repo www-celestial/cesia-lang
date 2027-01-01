@@ -1158,6 +1158,16 @@ moved = conn.Move()                (* Ok(false): the same address, nothing sent 
 again = conn.Move(force = true)    (* Ok(true): a new port, the same connection *)
 ```
 
+`conn.Health()`, on either side, tells how the way is: an Ok of `{Rtt, Sent, Lost}`, the round trip in seconds, smoothed
+(RFC 9002, section 5.3), the packets this side sent since the connection began, and those among them that it counted as
+lost, each sent again. A program that asks every second has the loss of that second from two answers. `Sent` and `Lost` are
+missing with an ngtcp2 that doesn't count them (`tests/quic/health.ce`).
+
+```cesia norun
+h = conn.Health()!
+io.Print("$(math.Round(h.Rtt * 1000)) ms, $(h.Lost) of $(h.Sent) packets lost")
+```
+
 A connection takes 100 streams of the other side at once, and a stream holds up to a megabyte of bytes not yet
 acknowledged. `streams` and `buffer`, of [quic.Server] and [quic.Dial], change both: a relay of many small streams asks
 for `streams = 10000, buffer = 262144`.
