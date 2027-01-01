@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 (2027-01-01)
+
+A server renews its certificate without a stop, a program shares its line between its connections, and a security fix of
+`quic.Dial`: whoever dials with `quic` should upgrade.
 
 - `quic.Server` gives `Reload(certificate, key)`: a server takes a renewed certificate without a stop. The connections to
   come see it, those there go on.
