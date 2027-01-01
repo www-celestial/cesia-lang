@@ -70,6 +70,9 @@ run_path() {
     (
       cd "$dir" || exit 99
       cesia() { "$root/_build/default/src/bin/main.exe" "$@"; }
+      # A program that ended may still be writing its cache, from a process of its own (Entries.after): a folder that
+      # gets a file while it is removed is removed again.
+      rm() { command rm "$@" 2> /dev/null || { sleep 0.5; command rm "$@"; }; }
       # shellcheck disable=SC1090
       source "./$name.cmd" < "$input"
       echo "exit $?"
