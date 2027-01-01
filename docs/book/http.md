@@ -1165,7 +1165,7 @@ missing with an ngtcp2 that doesn't count them (`tests/quic/health.ce`).
 
 ```cesia norun
 h = conn.Health()!
-io.Print("$(math.Round(h.Rtt * 1000)) ms, $(h.Lost) of $(h.Sent) packets lost")
+io.Print("$(h.Rtt * 1000) ms, $(h.Lost) of $(h.Sent) packets lost")
 ```
 
 A connection takes 100 streams of the other side at once, and a stream holds up to a megabyte of bytes not yet

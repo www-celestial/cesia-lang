@@ -1231,7 +1231,7 @@ deux réponses. `Sent` et `Lost` manquent avec un ngtcp2 qui ne les compte pas (
 
 ```cesia norun
 h = conn.Health()!
-io.Print("$(math.Round(h.Rtt * 1000)) ms, $(h.Lost) of $(h.Sent) packets lost")
+io.Print("$(h.Rtt * 1000) ms, $(h.Lost) of $(h.Sent) packets lost")
 ```
 
 Une connexion prend 100 streams de l'autre côté à la fois, et un stream garde jusqu'à un mégaoctet d'octets pas encore
