@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 (2027-01-01)
+
+A program sees how well a QUIC connection goes.
 
 - `conn.Health()`, of a connection of `quic.Server` and `quic.Dial`: its round trip, the packets sent and the packets lost.
 
